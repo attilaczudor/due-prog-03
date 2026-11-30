@@ -216,7 +216,10 @@ public final class StocktakeService {
             if (found.status() == PackageStatus.SHIPPED || found.status() == PackageStatus.DISCARDED) {
                 throw new IllegalStateException("Package " + qr + " has already left the warehouse.");
             }
-            long expectedGrams = found.weightKg().movePointRight(3).longValueExact();
+            if (countedKg != null && countedKg.stripTrailingZeros().scale() > 3) {
+                throw new IllegalArgumentException("A counted weight is kept to the gram: at most three decimals.");
+            }
+            long expectedGrams = found.weightKg().setScale(3, java.math.RoundingMode.HALF_UP).movePointRight(3).longValueExact();
             Long counted = countedKg == null ? null : countedKg.movePointRight(3).longValueExact();
             if (counted != null && counted <= 0) {
                 throw new IllegalArgumentException("A counted weight must be greater than zero.");
@@ -491,7 +494,7 @@ public final class StocktakeService {
                 List<Missing> gone = new ArrayList<>();
                 while (rs.next()) {
                     gone.add(new Missing(rs.getLong(1), rs.getString(2), rs.getString(3),
-                            new BigDecimal(rs.getString(4)).movePointRight(3).longValueExact()));
+                            new BigDecimal(rs.getString(4)).setScale(3, java.math.RoundingMode.HALF_UP).movePointRight(3).longValueExact()));
                 }
                 return gone;
             }

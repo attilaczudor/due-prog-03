@@ -402,9 +402,9 @@ public final class SchemaInitializer {
         }
 
         // 2. Add dual-currency columns to existing tables if upgrading from an older DB
-        addColumnIfMissing(conn, "garment_types", "price_eur_per_kg", "REAL NOT NULL DEFAULT 0");
-        addColumnIfMissing(conn, "garment_types", "price_huf_per_kg", "REAL NOT NULL DEFAULT 0");
-        addColumnIfMissing(conn, "quality_grades", "default_price_huf_per_kg", "REAL NOT NULL DEFAULT 0");
+        boolean addedGarmentPrices = addColumnIfMissing(conn, "garment_types", "price_eur_per_kg", "REAL NOT NULL DEFAULT 0");
+        addedGarmentPrices |= addColumnIfMissing(conn, "garment_types", "price_huf_per_kg", "REAL NOT NULL DEFAULT 0");
+        boolean addedGradeHuf = addColumnIfMissing(conn, "quality_grades", "default_price_huf_per_kg", "REAL NOT NULL DEFAULT 0");
         boolean addedPreferredCurrency = addColumnIfMissing(conn, "customers", "preferred_currency", "TEXT NOT NULL DEFAULT 'EUR'");
         addColumnIfMissing(conn, "orders", "currency", "TEXT NOT NULL DEFAULT 'EUR'");
         addColumnIfMissing(conn, "invoices", "exchange_rate", "REAL NOT NULL DEFAULT 400.0");
@@ -419,21 +419,28 @@ public final class SchemaInitializer {
                 {"SHO", "8.00", "3200"},
                 {"MIX", "3.50", "1400"}
         };
-        try (PreparedStatement ps = conn.prepareStatement(
-                "UPDATE garment_types SET price_eur_per_kg = ?, price_huf_per_kg = ? "
-                        + "WHERE upper(code) = ? AND price_eur_per_kg = 0 AND price_huf_per_kg = 0")) {
-            for (String[] row : defaultGarmentPrices) {
-                ps.setDouble(1, Double.parseDouble(row[1]));
-                ps.setDouble(2, Double.parseDouble(row[2]));
-                ps.setString(3, row[0]);
-                ps.executeUpdate();
+        // Only in the start that added the columns. A price of zero is meaningful afterwards — it means "price
+        // this garment by its grade" — and until pass 36 every start put 4.50 EUR back over a zero a manager
+        // had set on purpose. The values are written as exact decimal text, like every other price.
+        if (addedGarmentPrices) {
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "UPDATE garment_types SET price_eur_per_kg = ?, price_huf_per_kg = ? "
+                            + "WHERE upper(code) = ? AND price_eur_per_kg = 0 AND price_huf_per_kg = 0")) {
+                for (String[] row : defaultGarmentPrices) {
+                    ps.setString(1, row[1]);
+                    ps.setString(2, row[2]);
+                    ps.setString(3, row[0]);
+                    ps.executeUpdate();
+                }
             }
         }
 
         // 4. Backfill HUF/kg fallback prices on existing quality_grades when 0
         try (Statement stmt = conn.createStatement()) {
-            stmt.execute("UPDATE quality_grades SET default_price_huf_per_kg = ROUND(default_price_per_kg * 400.0, 0) "
-                    + "WHERE default_price_huf_per_kg = 0 AND default_price_per_kg > 0");
+            if (addedGradeHuf) {
+                stmt.execute("UPDATE quality_grades SET default_price_huf_per_kg = ROUND(default_price_per_kg * 400.0, 0) "
+                        + "WHERE default_price_huf_per_kg = 0 AND default_price_per_kg > 0");
+            }
             // Default Hungarian customers (.hu email) to HUF if still set to default EUR and untouched
             if (addedPreferredCurrency) {
                 stmt.execute("UPDATE customers SET preferred_currency = 'HUF' "

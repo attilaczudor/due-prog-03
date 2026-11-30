@@ -42,6 +42,16 @@ public final class InventoryService {
     private final ProductCodeService codeService;
     private NotificationService notificationService;
 
+    /**
+     * Weights are kept to the gram. A weight with a fourth decimal could be stored, but nothing downstream
+     * can use it: the stocktake counts in whole grams and refused to close over such a package, for ever.
+     */
+    static void requireGrams(BigDecimal weightKg) {
+        if (weightKg.stripTrailingZeros().scale() > 3) {
+            throw new IllegalArgumentException("Weight is kept to the gram: at most three decimals.");
+        }
+    }
+
     public InventoryService(DatabaseManager db,
                             InventoryPackageDao packageDao,
                             StockMovementDao movementDao,
@@ -85,6 +95,7 @@ public final class InventoryService {
         if (weightKg == null || weightKg.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("Weight must be positive.");
         }
+        requireGrams(weightKg);
         if (quantity < 1 || quantity > 50) {
             throw new IllegalArgumentException("Batch quantity must be between 1 and 50.");
         }
@@ -221,6 +232,7 @@ public final class InventoryService {
         if (weightKg == null || weightKg.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("Weight must be positive.");
         }
+        requireGrams(weightKg);
         if (quantity < 1 || quantity > 50) {
             throw new IllegalArgumentException("Batch quantity must be between 1 and 50.");
         }
@@ -447,6 +459,7 @@ public final class InventoryService {
         if (weightKg == null || weightKg.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("Weight must be positive.");
         }
+        requireGrams(weightKg);
 
         String cleanNotes = notes != null && !notes.isBlank() ? notes.trim() : null;
         LocalDateTime now = BusinessClock.now();

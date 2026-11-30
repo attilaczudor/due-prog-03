@@ -85,6 +85,15 @@ public final class DatabaseManager {
                 T result = action.apply(conn);
                 conn.commit();
                 return result;
+            } catch (Error error) {
+                // An Error is not caught below, and restoring auto-commit in the finally block would then
+                // commit whatever the action had already written. Roll it back first, then let it go.
+                try {
+                    conn.rollback();
+                } catch (SQLException suppressed) {
+                    error.addSuppressed(suppressed);
+                }
+                throw error;
             } catch (Exception ex) {
                 try {
                     conn.rollback();

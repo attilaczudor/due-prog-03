@@ -69,7 +69,9 @@ public final class InvoiceDao {
      */
     public List<Invoice> findByPartner(long customerId, String partnerName) {
         String sql = BASE_SELECT
-                + " WHERE i.customer_id = ? OR lower(i.partner_name) = lower(?) "
+                // By name only when the invoice is linked to nobody: two partners may share a name, and a
+                // statement is a document sent to one of them.
+                + " WHERE i.customer_id = ? OR (i.customer_id IS NULL AND lower(i.partner_name) = lower(?)) "
                 + " ORDER BY i.issue_date DESC, i.id DESC";
         try (Connection conn = db.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {

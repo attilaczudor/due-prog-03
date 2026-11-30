@@ -713,7 +713,9 @@ public final class InvoiceService {
         }
 
         for (Invoice inv : invoices) {
-            if (inv.status() == InvoiceStatus.CANCELLED) {
+            // A draft is not income or expense yet: it may never be issued, and counting it made the
+            // profit-and-loss figure move every time somebody started typing an invoice.
+            if (inv.status() == InvoiceStatus.CANCELLED || inv.status() == InvoiceStatus.DRAFT) {
                 continue;
             }
             String cur = inv.effectiveCurrencyCode();
