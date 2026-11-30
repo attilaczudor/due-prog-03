@@ -328,6 +328,28 @@ public final class InventoryPackageDao {
         }
     }
 
+    /**
+     * Moves a package from the status the caller believes it is in to a new one, and says whether it was.
+     *
+     * <p>The plain {@link #updateStatus} writes whatever it is told. A package travels between orders, the
+     * stocktake and the shelves, and a write that does not name the status it expects can undo something
+     * that happened in between: a shipped package put back on sale, a quarantined one released without a
+     * decision. This one only moves a package that is still where the caller saw it.
+     *
+     * @return true when the package was in {@code expected} and is now in {@code next}
+     */
+    public boolean transition(Connection conn, long packageId, PackageStatus expected, PackageStatus next,
+                              LocalDateTime updatedAt) throws SQLException {
+        String sql = "UPDATE inventory_packages SET status = ?, updated_at = ? WHERE id = ? AND status = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, next.name());
+            ps.setString(2, DaoDateUtil.format(updatedAt));
+            ps.setLong(3, packageId);
+            ps.setString(4, expected.name());
+            return ps.executeUpdate() == 1;
+        }
+    }
+
     public void updateDetails(Connection conn, long packageId, String qrCode,
                               long targetGroupId, long garmentTypeId, long qualityGradeId,
                               long packageTypeId, long locationId, BigDecimal weightKg,

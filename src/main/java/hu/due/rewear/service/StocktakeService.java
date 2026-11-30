@@ -66,7 +66,15 @@ public final class StocktakeService {
             """;
 
     /** What closing a session changed. */
-    public record Applied(int relocated, int reweighed, int quarantined, int missing) { }
+    /**
+     * What closing a stocktake changed. {@code skipped} counts corrections that were not applied because the
+     * package had moved on since it was counted; each one is written into its movement history.
+     */
+    public record Applied(int relocated, int reweighed, int quarantined, int missing, int skipped) {
+        public Applied(int relocated, int reweighed, int quarantined, int missing) {
+            this(relocated, reweighed, quarantined, missing, 0);
+        }
+    }
 
     private final DatabaseManager db;
     private final SessionContext session;
@@ -267,6 +275,27 @@ public final class StocktakeService {
      * really are, reweighed ones take the counted weight, damaged ones are written off. Each change writes a
      * stock movement. Missing packages are only counted, never written off.
      */
+    /**
+     * Why a counted correction no longer fits the package, or null when it still does. Only corrections
+     * change anything; a plain FOUND or UNEXPECTED line never goes stale.
+     */
+    private static String staleSinceCount(InventoryPackage item, Count line) {
+        if (line.outcome() != Outcome.MISPLACED && line.outcome() != Outcome.REWEIGHED
+                && line.outcome() != Outcome.DAMAGED) {
+            return null;
+        }
+        if (item.status() != PackageStatus.IN_STOCK) {
+            return "the package is now " + item.status();
+        }
+        if (!java.util.Objects.equals((Long) item.locationId(), line.expectedLocationId())) {
+            return "the package was moved after it was counted";
+        }
+        if (item.weightKg().movePointRight(3).longValue() != line.expectedGrams()) {
+            return "the package was reweighed after it was counted";
+        }
+        return null;
+    }
+
     public Applied close(long sessionId) {
         User actor = requireCounter();
         LocalDateTime now = BusinessClock.now();
@@ -279,9 +308,21 @@ public final class StocktakeService {
             int relocated = 0;
             int reweighed = 0;
             int quarantined = 0;
+            int skipped = 0;
             for (Count line : countsIn(conn, sessionId)) {
                 InventoryPackage item = packages.findById(conn, line.packageId()).orElse(null);
                 if (item == null) {
+                    continue;
+                }
+                String stale = staleSinceCount(item, line);
+                if (stale != null) {
+                    // A correction is about the package as it was counted. Applied to a package that has since
+                    // shipped, been reserved or moved, it would undo what happened in between, so it is left
+                    // for a person and the reason is kept where they will look.
+                    movements.insert(conn, item.id(), MovementType.SCAN_VERIFY, item.locationId(),
+                            item.locationId(), actor.id(), "Stocktake #" + sessionId + ": " + line.outcome()
+                                    + " not applied, " + stale, now);
+                    skipped++;
                     continue;
                 }
                 switch (line.outcome()) {
@@ -322,7 +363,7 @@ public final class StocktakeService {
                     throw new IllegalStateException("This stocktake is already closed.");
                 }
             }
-            return new Applied(relocated, reweighed, quarantined, missing);
+            return new Applied(relocated, reweighed, quarantined, missing, skipped);
         });
         LOG.info("Stocktake {} closed: {} relocated, {} reweighed, {} quarantined, {} missing",
                 sessionId, applied.relocated(), applied.reweighed(), applied.quarantined(), applied.missing());

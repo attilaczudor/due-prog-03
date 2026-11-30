@@ -149,7 +149,16 @@ class InvoiceAndReversibleOrderTest {
             assertEquals(PackageStatus.SHIPPED, p.status());
         }
 
-        // 2. Undo shipment -> revert SHIPPED back to PACKING -> packages return to RESERVED
+        // 2. Undo shipment -> revert SHIPPED back to PACKING -> packages return to RESERVED.
+        // The demo order already carries an issued invoice, and since pass 34 a shipped order with a live
+        // invoice cannot be reopened (the invoice says the goods left). The route is a credit note first.
+        ctx.getInvoiceDao().findByOrderId(packingOrder.id())
+                .filter(invoice -> invoice.status() != hu.due.rewear.model.InvoiceStatus.CANCELLED)
+                .ifPresent(invoice -> {
+                    assertThrows(IllegalStateException.class, () ->
+                            ctx.getOrderService().changeOrderStatus(packingOrder.id(), OrderStatus.PACKING, userId));
+                    ctx.getInvoiceService().issueCreditNote(invoice.id(), userId);
+                });
         Order reverted = ctx.getOrderService().changeOrderStatus(packingOrder.id(), OrderStatus.PACKING, userId);
         assertEquals(OrderStatus.PACKING, reverted.status());
         assertNull(reverted.shippedAt());

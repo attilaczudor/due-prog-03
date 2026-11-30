@@ -303,8 +303,10 @@ public final class OrderService {
         if (price == null || price.signum() < 0) throw new IllegalArgumentException("Price per kg must be >= 0");
         BigDecimal unitPrice = CurrencyDef.roundForScale(price, decimals);
         BigDecimal lineTotal = CurrencyDef.roundForScale(pkg.weightKg().multiply(unitPrice), decimals);
+        if (!packageDao.transition(conn, pkg.id(), PackageStatus.IN_STOCK, PackageStatus.RESERVED, now)) {
+            throw new IllegalStateException("Package " + pkg.qrCode() + " is no longer in stock.");
+        }
         orderItemDao.insert(conn, order.id(), pkg.id(), unitPrice, lineTotal);
-        packageDao.updateStatus(conn, pkg.id(), PackageStatus.RESERVED, now);
         movementDao.insert(conn, pkg.id(), MovementType.RESERVE, pkg.locationId(), pkg.locationId(), userId,
                 "Reserved for " + order.orderNumber(), now);
     }
@@ -514,25 +516,27 @@ public final class OrderService {
     }
 
     public Order removeItemFromOrder(long orderId, long orderItemId, long userId) {
-        Order order = orderDao.findById(orderId)
-                .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
-        if (order.status() != OrderStatus.DRAFT && order.status() != OrderStatus.PACKING) {
-            throw new IllegalStateException("Cannot modify order in status: " + order.status());
-        }
-
-        List<OrderItem> items = orderItemDao.findByOrderId(orderId);
-        OrderItem target = items.stream()
-                .filter(i -> i.id() == orderItemId)
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Order item not found: " + orderItemId));
-        InventoryPackage pkg = packageDao.findById(target.packageId()).orElseThrow();
         LocalDateTime now = BusinessClock.now();
-
+        // Read and write in one transaction: the order may have shipped, or the package been quarantined by a
+        // stocktake, between the screen showing the line and this click.
         db.runInTransaction(conn -> {
+            Order order = orderDao.findById(conn, orderId)
+                    .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
+            if (order.status() != OrderStatus.DRAFT && order.status() != OrderStatus.PACKING) {
+                throw new IllegalStateException("Cannot modify order in status: " + order.status());
+            }
+            OrderItem target = orderItemDao.findByOrderId(conn, orderId).stream()
+                    .filter(i -> i.id() == orderItemId)
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("Order item not found: " + orderItemId));
+            InventoryPackage pkg = packageDao.findById(conn, target.packageId()).orElseThrow();
             orderItemDao.deleteById(conn, orderItemId);
-            packageDao.updateStatus(conn, pkg.id(), PackageStatus.IN_STOCK, now);
-            movementDao.insert(conn, pkg.id(), MovementType.RELEASE, pkg.locationId(), pkg.locationId(),
-                    userId, "Released from " + order.orderNumber(), now);
+            // Only a package the order was holding goes back on sale. One the stocktake set aside stays aside
+            // until somebody decides about it.
+            if (packageDao.transition(conn, pkg.id(), PackageStatus.RESERVED, PackageStatus.IN_STOCK, now)) {
+                movementDao.insert(conn, pkg.id(), MovementType.RELEASE, pkg.locationId(), pkg.locationId(),
+                        userId, "Released from " + order.orderNumber(), now);
+            }
             recalculateTotals(conn, orderId, order.currencyDecimals());
         });
 
@@ -561,8 +565,14 @@ public final class OrderService {
             if (current == targetStatus) {
                 return order;
             }
-            if (order.deliveryDate() != null && current == OrderStatus.SHIPPED && hasActiveOrderInvoice(conn, orderId)) {
+            if (current == OrderStatus.SHIPPED && hasActiveOrderInvoice(conn, orderId)) {
+                // Scheduled or not: an invoice says the goods left, and the order cannot say otherwise.
                 throw new IllegalStateException("Cancel or credit the linked invoice before reopening this order.");
+            }
+            if (current == OrderStatus.SHIPPED && targetStatus == OrderStatus.CANCELLED) {
+                // The packages are on a lorry. Cancelling would put them back on sale; reopening the shipment
+                // first brings them back as reserved, and only then can the order be cancelled.
+                throw new IllegalStateException("A shipped order is reopened before it is cancelled.");
             }
             List<OrderItem> items = orderItemDao.findByOrderId(conn, orderId);
             if ((targetStatus == OrderStatus.PACKING || targetStatus == OrderStatus.SHIPPED) && items.isEmpty()) {
@@ -601,7 +611,11 @@ public final class OrderService {
                     } else if (current != OrderStatus.CANCELLED && pkg.status() != PackageStatus.RESERVED) {
                         throw new IllegalStateException("Package " + pkg.qrCode() + " is no longer reserved.");
                     }
-                    packageDao.updateStatus(conn, pkg.id(), PackageStatus.SHIPPED, now);
+                    PackageStatus from = current == OrderStatus.CANCELLED ? PackageStatus.IN_STOCK : PackageStatus.RESERVED;
+                    if (!packageDao.transition(conn, pkg.id(), from, PackageStatus.SHIPPED, now)) {
+                        throw new IllegalStateException("Package " + pkg.qrCode() + " is " + pkg.status()
+                                + ", not " + from + ", and cannot be shipped.");
+                    }
                     movementDao.insert(conn, pkg.id(), MovementType.SHIP, pkg.locationId(), null,
                             userId, "Shipped on " + order.orderNumber(), now);
                 }
@@ -610,9 +624,11 @@ public final class OrderService {
                 orderItemDao.clearHandoverScans(conn, orderId);
                 for (OrderItem item : items) {
                     InventoryPackage pkg = packageDao.findById(conn, item.packageId()).orElseThrow();
-                    packageDao.updateStatus(conn, pkg.id(), PackageStatus.IN_STOCK, now);
-                    movementDao.insert(conn, pkg.id(), MovementType.RELEASE, pkg.locationId(), pkg.locationId(),
-                            userId, "Order " + order.orderNumber() + " cancelled", now);
+                    // Only what the order held goes back on sale; a package the stocktake quarantined stays put.
+                    if (packageDao.transition(conn, pkg.id(), PackageStatus.RESERVED, PackageStatus.IN_STOCK, now)) {
+                        movementDao.insert(conn, pkg.id(), MovementType.RELEASE, pkg.locationId(), pkg.locationId(),
+                                userId, "Order " + order.orderNumber() + " cancelled", now);
+                    }
                 }
                 orderDao.updateStatus(conn, orderId, OrderStatus.CANCELLED, null);
             } else {
@@ -624,7 +640,11 @@ public final class OrderService {
                             : "Order " + order.orderNumber() + " restored";
                     for (OrderItem item : items) {
                         InventoryPackage pkg = packageDao.findById(conn, item.packageId()).orElseThrow();
-                        packageDao.updateStatus(conn, pkg.id(), PackageStatus.RESERVED, now);
+                        PackageStatus from = current == OrderStatus.SHIPPED ? PackageStatus.SHIPPED : PackageStatus.IN_STOCK;
+                        if (!packageDao.transition(conn, pkg.id(), from, PackageStatus.RESERVED, now)) {
+                            throw new IllegalStateException("Package " + pkg.qrCode() + " is " + pkg.status()
+                                    + ", not " + from + ", so the order cannot be reopened.");
+                        }
                         movementDao.insert(conn, pkg.id(), MovementType.RESERVE, pkg.locationId(), pkg.locationId(),
                                 userId, reason, now);
                     }
