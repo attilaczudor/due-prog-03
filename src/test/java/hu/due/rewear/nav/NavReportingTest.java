@@ -351,6 +351,180 @@ class NavReportingTest {
                 "A duplicate report is something the company would then have to annul");
     }
 
+    // ------------------------------------------------------------------ one invoice, one submission (pass 33)
+
+    @Test
+    void aSecondRunWhileTheFirstIsSendingSendsNothing() {
+        enableReporting(true);
+        var invoice = outgoingInvoice(InvoiceStatus.ISSUED);
+        // A second service over the same database stands for a second machine; the same service again stands
+        // for a second click. Both are tried at the worst moment: while the first run is waiting on NAV.
+        NavReportingService[] self = new NavReportingService[1];
+        NavReportingService other = serviceWith(settings -> realClient(settings));
+        java.util.List<NavReportingService.QueueRun> nested = new java.util.ArrayList<>();
+        self[0] = serviceWith(settings -> new NavClient() {
+            private final NavClient real = realClient(settings);
+
+            @Override
+            public String tokenExchange() {
+                return real.tokenExchange();
+            }
+
+            @Override
+            public String manageInvoice(String token, java.util.List<Submission> submissions) {
+                nested.add(self[0].runQueue());
+                nested.add(other.runQueue());
+                return real.manageInvoice(token, submissions);
+            }
+
+            @Override
+            public java.util.List<NavResponses.ProcessingResult> queryTransactionStatus(String transactionId) {
+                return real.queryTransactionStatus(transactionId);
+            }
+        });
+
+        var run = self[0].runQueue();
+
+        assertEquals(1, run.submitted());
+        assertEquals(1, nav.submittedInvoices.size(), "The same invoice went to NAV more than once");
+        assertEquals(0, nested.get(0).submitted(), "A second click must find the first run still going");
+        assertEquals(0, nested.get(1).submitted(), "A second machine must find the report already taken");
+        assertEquals(NavReportState.SUBMITTED, reportFor(invoice.id()).state());
+    }
+
+    @Test
+    void aSecondClickWhileNavIsAnsweringDoesNotRecordTheOutcomeTwice() {
+        enableReporting(true);
+        var invoice = outgoingInvoice(InvoiceStatus.ISSUED);
+        reporting.runQueue();
+        long reportId = reportFor(invoice.id()).id();
+        NavReportingService[] self = new NavReportingService[1];
+        self[0] = serviceWith(settings -> new NavClient() {
+            private final NavClient real = realClient(settings);
+
+            @Override
+            public String tokenExchange() {
+                return real.tokenExchange();
+            }
+
+            @Override
+            public String manageInvoice(String token, java.util.List<Submission> submissions) {
+                return real.manageInvoice(token, submissions);
+            }
+
+            @Override
+            public java.util.List<NavResponses.ProcessingResult> queryTransactionStatus(String transactionId) {
+                // The second click lands while the first run is still asking NAV how the invoice fared.
+                self[0].runQueue();
+                return real.queryTransactionStatus(transactionId);
+            }
+        });
+
+        self[0].runQueue();
+
+        assertEquals(NavReportState.DONE, reportFor(invoice.id()).state());
+        assertEquals(1, ctx.getNavReportDao().findEvents(reportId).stream()
+                        .filter(event -> event.toState() == NavReportState.DONE).count(),
+                "One answer from NAV, recorded once");
+    }
+
+    @Test
+    void anAnswerArrivingAfterTheReportWasChangedDoesNotOverwriteIt() throws SQLException {
+        enableReporting(true);
+        var invoice = outgoingInvoice(InvoiceStatus.ISSUED);
+        long reportId = reportFor(invoice.id()).id();
+        NavReportingService service = serviceWith(settings -> new NavClient() {
+            private final NavClient real = realClient(settings);
+
+            @Override
+            public String tokenExchange() {
+                return real.tokenExchange();
+            }
+
+            @Override
+            public String manageInvoice(String token, java.util.List<Submission> submissions) {
+                // Somebody gives up on the report while NAV is still answering.
+                ctx.getDatabaseManager().runInTransaction(conn ->
+                        ctx.getNavReportDao().markOutcome(conn, reportId, NavReportState.ABORTED, null,
+                                "Withdrawn by hand", BusinessClock.now()));
+                return real.manageInvoice(token, submissions);
+            }
+
+            @Override
+            public java.util.List<NavResponses.ProcessingResult> queryTransactionStatus(String transactionId) {
+                return real.queryTransactionStatus(transactionId);
+            }
+        });
+
+        service.runQueue();
+
+        NavReport report = reportFor(invoice.id());
+        assertEquals(NavReportState.ABORTED, report.state(), "The person's decision was overwritten");
+        assertNull(report.transactionId());
+        assertTrue(ctx.getNavReportDao().findEvents(reportId).stream()
+                        .anyMatch(event -> String.valueOf(event.detail()).contains("TX-0001")),
+                "NAV's transaction id must still be kept somewhere a person can find it");
+    }
+
+    @Test
+    void aForeignBuyerIsReportedAsForeignWithItsWholeVatNumber() {
+        enableReporting(true);
+        ctx.getInvoiceService().createManualInvoice(
+                InvoiceDirection.OUTGOING, InvoiceCategory.WHOLESALE_SALES, null, null,
+                "Wien Textil GmbH", "ATU12345678", "1010 Wien", "buyer@test.at",
+                "Sorted clothing", new BigDecimal("500"), "kg", new BigDecimal("400"),
+                new BigDecimal("27"), "HU-27", "HUF", BusinessClock.today(),
+                BusinessClock.today().plusDays(14), InvoiceStatus.ISSUED, userId);
+
+        assertEquals(1, reporting.runQueue().submitted());
+        String xml = nav.submittedInvoices.get(0);
+        String customer = xml.substring(xml.indexOf("<customerInfo>"), xml.indexOf("</customerInfo>"));
+        assertTrue(customer.contains("<customerVatStatus>OTHER</customerVatStatus>"), customer);
+        assertTrue(customer.contains("<communityVatNumber>ATU12345678</communityVatNumber>"),
+                "The Austrian number goes out whole, prefix included: " + customer);
+        assertFalse(customer.contains("taxpayerId"), "An Austrian buyer is not a Hungarian taxpayer: " + customer);
+        assertFalse(customer.contains("<base:countryCode>HU</base:countryCode>"),
+                "A Vienna buyer is not in Hungary: " + customer);
+    }
+
+    @Test
+    void theBuyerIsClassifiedByWhatItsNumberSays() {
+        assertEquals(ReportableInvoice.CustomerVatStatus.DOMESTIC, NavReportingService.classify("12345678-2-42"));
+        assertEquals(ReportableInvoice.CustomerVatStatus.DOMESTIC, NavReportingService.classify("12345678242"));
+        assertEquals(ReportableInvoice.CustomerVatStatus.DOMESTIC, NavReportingService.classify("12345678"));
+        assertEquals(ReportableInvoice.CustomerVatStatus.DOMESTIC, NavReportingService.classify("HU12345678"));
+        assertEquals(ReportableInvoice.CustomerVatStatus.OTHER, NavReportingService.classify("ATU12345678"));
+        assertEquals(ReportableInvoice.CustomerVatStatus.OTHER, NavReportingService.classify("DE123456789"));
+        assertEquals(ReportableInvoice.CustomerVatStatus.OTHER, NavReportingService.classify("EL123456789"));
+        assertEquals(ReportableInvoice.CustomerVatStatus.PRIVATE_PERSON, NavReportingService.classify(" "));
+    }
+
+    @Test
+    void aCreditNoteOnADraftIsNotSentToNavBecauseNavNeverSawTheDraft() {
+        var draft = outgoingInvoice(InvoiceStatus.DRAFT);
+        var creditNote = ctx.getInvoiceService().issueCreditNote(draft.id(), userId);
+
+        assertTrue(ctx.getNavReportDao().findLatestForInvoice(creditNote.id()).isEmpty(),
+                "A cancellation of something NAV never received would only be rejected");
+    }
+
+    @Test
+    void anInvoiceRecordedAsAlreadyCancelledIsNotReportedAsANewOne() {
+        var cancelled = outgoingInvoice(InvoiceStatus.CANCELLED);
+
+        assertTrue(ctx.getNavReportDao().findLatestForInvoice(cancelled.id()).isEmpty());
+    }
+
+    private NavReportingService serviceWith(java.util.function.Function<NavSettings, NavClient> factory) {
+        return new NavReportingService(ctx.getDatabaseManager(), ctx.getNavReportDao(),
+                ctx.getInvoiceDao(), ctx.getSettingsDao(), ctx.getNavCredentialStore(),
+                ctx.getNotificationService(), factory);
+    }
+
+    private NavClient realClient(NavSettings settings) {
+        return new NavHttpClient(nav.baseUrl(), settings, ctx.getNavCredentialStore().load());
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private hu.due.rewear.model.Invoice outgoingInvoice(InvoiceStatus status) {

@@ -56,6 +56,15 @@ public final class NavReportingService implements InvoiceReportingHook {
 
     /** Attempts after which a report stops retrying by itself and waits for a person. */
     private static final int MAX_ATTEMPTS = 6;
+    /**
+     * How long a claimed report is held while it is being sent. Longer than the token exchange and the
+     * submission together at their 60-second timeouts, so a slow network cannot hand the row to a second run.
+     */
+    static final int CLAIM_MINUTES = 10;
+
+    /** One run of the queue at a time in this process: a second click finds the first one still running. */
+    private final java.util.concurrent.atomic.AtomicBoolean running =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
 
     private final DatabaseManager db;
     private final NavReportDao reports;
@@ -109,6 +118,11 @@ public final class NavReportingService implements InvoiceReportingHook {
         if (original == null || original.direction() != InvoiceDirection.OUTGOING) {
             return;
         }
+        // NAV can only cancel what it was told about. A draft, or an invoice whose report failed, was never
+        // registered there, and a cancellation naming it would be rejected and raise a false alarm.
+        if (!reports.hasLiveReport(conn, originalInvoiceId, NavOperation.CREATE)) {
+            return;
+        }
         queue(conn, creditNoteId, NavOperation.STORNO, userId);
     }
 
@@ -122,7 +136,10 @@ public final class NavReportingService implements InvoiceReportingHook {
     }
 
     private static boolean isReportable(Invoice invoice) {
-        return invoice.direction() == InvoiceDirection.OUTGOING && invoice.status() != InvoiceStatus.DRAFT;
+        // A draft is not an invoice yet, and one recorded as already cancelled never was one to report: its
+        // cancellation is a credit note, which follows the original through onCreditNoteIssued.
+        return invoice.direction() == InvoiceDirection.OUTGOING && invoice.status() != InvoiceStatus.DRAFT
+                && invoice.status() != InvoiceStatus.CANCELLED;
     }
 
     // ---------------------------------------------------------------- the queue
@@ -151,9 +168,17 @@ public final class NavReportingService implements InvoiceReportingHook {
      * when reporting is switched off, and each report is handled on its own so one failure cannot stop the rest.
      */
     public QueueRun runQueue() {
-        if (!isReady()) {
+        if (!isReady() || !running.compareAndSet(false, true)) {
             return new QueueRun(0, 0, 0, 0);
         }
+        try {
+            return runQueueOnce();
+        } finally {
+            running.set(false);
+        }
+    }
+
+    private QueueRun runQueueOnce() {
         NavSettings navSettings = settings.getNavSettings();
         NavClient client = clientFactory.apply(navSettings);
         int submitted = 0;
@@ -165,6 +190,12 @@ public final class NavReportingService implements InvoiceReportingHook {
         java.util.Set<Long> sentJustNow = new java.util.HashSet<>();
 
         for (NavReport report : reports.findDue(BusinessClock.now())) {
+            LocalDateTime claimedAt = BusinessClock.now();
+            if (!db.executeInTransaction(conn -> reports.claim(conn, report.id(), claimedAt,
+                    claimedAt.plusMinutes(CLAIM_MINUTES)))) {
+                // Somebody else took it between the read and now: theirs to send, not ours.
+                continue;
+            }
             try {
                 submitOne(client, report);
                 sentJustNow.add(report.id());
@@ -210,7 +241,16 @@ public final class NavReportingService implements InvoiceReportingHook {
         LocalDateTime now = BusinessClock.now();
         db.runInTransaction(conn -> {
             NavReportLifecycle.require(report.state(), NavReportState.SUBMITTED);
-            reports.markSubmitted(conn, report.id(), null, transactionId, 1, now);
+            if (!reports.markSubmitted(conn, report.id(), null, transactionId, 1, now)) {
+                // NAV has it, but the row moved while we were sending. Overwriting would lose what the
+                // person decided; the transaction id is kept in the event history for them instead.
+                reports.addEvent(conn, report.id(), report.state(), report.state(),
+                        "NAV accepted transaction " + transactionId + " after this report had been changed;"
+                                + " not recorded as submitted", null, now);
+                LOG.warn("Report {} changed while being sent; NAV transaction {} not recorded",
+                        report.id(), transactionId);
+                return;
+            }
             reports.addEvent(conn, report.id(), report.state(), NavReportState.SUBMITTED,
                     "Transaction " + transactionId, null, now);
         });
@@ -428,36 +468,67 @@ public final class NavReportingService implements InvoiceReportingHook {
 
     private static ReportableInvoice.Party customer(Invoice invoice) {
         String tax = invoice.partnerTaxNumber();
-        String core = tax == null ? null : tax.replaceAll("[^0-9]", "");
-        // A Hungarian tax number is eight digits, a VAT code and a county code; anything else is reported
-        // as it stands, because a foreign number has no such parts to split.
-        boolean hungarian = core != null && core.length() >= 8 && isHungarian(tax);
+        ReportableInvoice.CustomerVatStatus status = vatStatus(invoice);
+        if (status == ReportableInvoice.CustomerVatStatus.DOMESTIC) {
+            // A Hungarian tax number is eight digits, a VAT code and a county code.
+            String core = tax.replaceAll("[^0-9]", "");
+            return new ReportableInvoice.Party(
+                    invoice.partnerName(),
+                    core.substring(0, 8),
+                    core.length() >= 9 ? core.substring(8, 9) : null,
+                    core.length() >= 11 ? core.substring(9, 11) : null,
+                    "HU",
+                    "",
+                    invoice.partnerAddress(),
+                    invoice.partnerAddress());
+        }
+        // A foreign number is reported whole, prefix included: ATU12345678 is an Austrian VAT number, and
+        // its digits alone are nobody's. The country is the one the prefix names, never Hungary.
+        String foreign = tax == null ? null : tax.replaceAll("\\s", "").toUpperCase(Locale.ROOT);
         return new ReportableInvoice.Party(
                 invoice.partnerName(),
-                hungarian ? core.substring(0, 8) : tax,
-                hungarian && core.length() >= 9 ? core.substring(8, 9) : null,
-                hungarian && core.length() >= 11 ? core.substring(9, 11) : null,
-                hungarian ? "HU" : "",
+                foreign,
+                null,
+                null,
+                countryOf(foreign),
                 "",
                 invoice.partnerAddress(),
                 invoice.partnerAddress());
     }
 
-    private static boolean isHungarian(String taxNumber) {
-        String upper = taxNumber.trim().toUpperCase(Locale.ROOT);
-        return !upper.startsWith("HU") || upper.replaceAll("[^0-9]", "").length() >= 8;
+    /**
+     * Who the buyer is for VAT purposes, decided once and used for both the status and the number.
+     *
+     * <p>Domestic is a number that says it is Hungarian: an {@code HU} prefix, or the bare eight- or
+     * eleven-digit form ({@code 12345678} or {@code 12345678-2-42}). A number that opens with any other
+     * two letters is foreign. Before pass 33 everything without an {@code HU} prefix counted as Hungarian,
+     * so an Austrian buyer was reported as Hungarian taxpayer 12345678.
+     */
+    public static ReportableInvoice.CustomerVatStatus classify(String taxNumber) {
+        if (taxNumber == null || taxNumber.isBlank()) {
+            return ReportableInvoice.CustomerVatStatus.PRIVATE_PERSON;
+        }
+        String compact = taxNumber.replaceAll("\\s", "").toUpperCase(Locale.ROOT);
+        if (compact.startsWith("HU") && compact.substring(2).replaceAll("[^0-9]", "").length() >= 8) {
+            return ReportableInvoice.CustomerVatStatus.DOMESTIC;
+        }
+        if (compact.matches("\\d{8}(-?\\d-?\\d{2})?")) {
+            return ReportableInvoice.CustomerVatStatus.DOMESTIC;
+        }
+        return ReportableInvoice.CustomerVatStatus.OTHER;
+    }
+
+    /** The ISO country a VAT prefix names; Greece writes EL on its VAT numbers and GR everywhere else. */
+    private static String countryOf(String compactTaxNumber) {
+        if (compactTaxNumber == null || !compactTaxNumber.matches("[A-Z]{2}.*")) {
+            return "";
+        }
+        String prefix = compactTaxNumber.substring(0, 2);
+        return "EL".equals(prefix) ? "GR" : prefix;
     }
 
     private static ReportableInvoice.CustomerVatStatus vatStatus(Invoice invoice) {
-        String tax = invoice.partnerTaxNumber();
-        if (tax == null || tax.isBlank()) {
-            return ReportableInvoice.CustomerVatStatus.PRIVATE_PERSON;
-        }
-        String upper = tax.trim().toUpperCase(Locale.ROOT);
-        boolean domestic = upper.startsWith("HU") || upper.replaceAll("[^0-9]", "").length() == 11
-                || upper.matches("\\d{8}-\\d-\\d{2}");
-        return domestic ? ReportableInvoice.CustomerVatStatus.DOMESTIC
-                : ReportableInvoice.CustomerVatStatus.OTHER;
+        return classify(invoice.partnerTaxNumber());
     }
 
     private static String unitOfMeasure(String unit) {

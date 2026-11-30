@@ -318,15 +318,22 @@ final class NavIntegrationPanel extends JPanel {
     }
 
     private void runQueueNow() {
+        // One run at a time from this screen: a second click while NAV is still answering would only find the
+        // first run holding every report, but it should not look as if it did something.
+        runQueue.setEnabled(false);
         AsyncUiRunner.run(this,
                 () -> ctx.getNavReportingService().runQueue(),
                 result -> {
+                    runQueue.setEnabled(true);
                     status.setText(t("nav.queue_run", result.submitted(), result.confirmed(),
                             result.failed(), result.deferred()));
                     renderQueue();
                 },
-                error -> JOptionPane.showMessageDialog(this, String.valueOf(error.getMessage()),
-                        t("common.error"), JOptionPane.ERROR_MESSAGE));
+                error -> {
+                    runQueue.setEnabled(true);
+                    JOptionPane.showMessageDialog(this, String.valueOf(error.getMessage()),
+                            t("common.error"), JOptionPane.ERROR_MESSAGE);
+                });
     }
 
     private void retrySelected() {
