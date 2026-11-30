@@ -214,7 +214,11 @@ public final class AppContext {
             // Existing data is never topped up with sample records: a company with no invoices yet must
             // not wake up one day with demo invoices, mail and chat rooms.
             onboardingService.recordModeOfExistingDatabase();
-            new DemoDataSeeder(databaseManager).upgradeDemoWorkspace();
+            // Only a demo workspace is kept current with the demo's accounts. The seeder's own gate is a
+            // published password on one account, which a real company can have too.
+            if (onboardingService.isDemoWorkspace()) {
+                new DemoDataSeeder(databaseManager).upgradeDemoWorkspace();
+            }
         }
 
         progress.accept(StartupStep.SERVICES);
@@ -240,7 +244,7 @@ public final class AppContext {
         this.roleModuleService = new RoleModuleService(roleModulePermissionDao, session);
         this.session.setRoleModuleService(roleModuleService);
 
-        this.authService = new AuthService(userDao, session);
+        this.authService = new AuthService(userDao, session, roleDao);
         this.qrCodeService = new QrCodeService();
         this.inventoryService = new InventoryService(databaseManager, packageDao, movementDao, productCodeService);
         this.orderService = new OrderService(databaseManager, orderDao, orderItemDao, packageDao, movementDao);
@@ -277,7 +281,7 @@ public final class AppContext {
         this.inventoryService.setNotificationService(notificationService);
         this.orderService.setNotificationService(notificationService);
         this.transportService.setNotificationService(notificationService);
-        this.backupService = new BackupService(databaseManager);
+        this.backupService = new BackupService(databaseManager, session);
         // The credentials sit beside the database rather than inside it, so a backup bundle or a copy of the
         // database never carries the keys that can file tax returns for the company.
         this.navCredentialStore = new NavCredentialStore(dataDir.resolve("nav-credentials.properties"));

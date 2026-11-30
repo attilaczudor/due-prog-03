@@ -41,9 +41,28 @@ public final class BackupService {
     private static final String[] SIDECAR_SUFFIXES = {"-journal", "-wal", "-shm"};
 
     private final DatabaseManager db;
+    /** Who is restoring; null where nobody can be signed in yet (first launch, tests). */
+    private final SessionContext session;
+
+    public BackupService(DatabaseManager db, SessionContext session) {
+        this.db = db;
+        this.session = session;
+    }
 
     public BackupService(DatabaseManager db) {
-        this.db = db;
+        this(db, null);
+    }
+
+    /**
+     * A restore replaces every account and every record, so it is the one action that is the super
+     * administrator's alone. An administrator could otherwise restore a bundle they built themselves, with a
+     * super-administrator account whose password they chose. Before anybody can sign in (the first-launch
+     * restore) there is no session to ask, and the check does not apply.
+     */
+    private void requireRestoreRights() {
+        if (session != null && session.isAuthenticated() && !session.isSuperAdmin()) {
+            throw new IllegalStateException("Only the super administrator may restore a backup.");
+        }
     }
 
     /**
@@ -144,6 +163,7 @@ public final class BackupService {
      * moves are undone and the previous state is back exactly as it was.
      */
     public BundleRestore restoreBundle(Path bundle) throws IOException {
+        requireRestoreRights();
         Path absBundle = bundle.toAbsolutePath().normalize();
         if (!Files.isRegularFile(absBundle)) {
             throw new IOException("Backup file does not exist: " + absBundle);
@@ -252,6 +272,7 @@ public final class BackupService {
      * @return the safety copy of the database as it was before the restore
      */
     public Path restoreDatabase(Path sourceBackup) throws IOException {
+        requireRestoreRights();
         Path absSource = sourceBackup.toAbsolutePath().normalize();
         if (!Files.isRegularFile(absSource)) {
             throw new IOException("Backup file does not exist: " + absSource);

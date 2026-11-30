@@ -122,12 +122,28 @@ public final class CsvExportService {
         }
     }
 
+    /**
+     * Keeps a cell a cell when the file is opened in a spreadsheet. Text that begins with {@code = + - @}, a
+     * tab or a carriage return is read as a formula, and some of the exported text is typed by people on the
+     * floor: a package note of {@code =HYPERLINK(...)} would run when a manager opened the inventory export.
+     * A leading apostrophe makes it plain text. Numbers, negative ones included, are left as numbers.
+     */
+    static String neutralise(String cell) {
+        if (cell == null || cell.isEmpty()) {
+            return cell;
+        }
+        char first = cell.charAt(0);
+        boolean risky = first == '=' || first == '@' || first == '\t' || first == '\r'
+                || ((first == '+' || first == '-') && !cell.matches("[+-]?\\d+([.,]\\d+)?"));
+        return risky ? "'" + cell : cell;
+    }
+
     private static void writeRow(BufferedWriter w, List<String> cells) throws IOException {
         for (int i = 0; i < cells.size(); i++) {
             if (i > 0) {
                 w.write(',');
             }
-            w.write(CsvTranslationLoader.escapeCsvField(cells.get(i)));
+            w.write(CsvTranslationLoader.escapeCsvField(neutralise(cells.get(i))));
         }
         w.newLine();
     }

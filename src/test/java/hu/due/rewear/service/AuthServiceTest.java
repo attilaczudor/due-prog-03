@@ -36,7 +36,7 @@ class AuthServiceTest {
         userDao = new UserDao(db);
         roleDao = new RoleDao(db);
         session = new SessionContext();
-        authService = new AuthService(userDao, session);
+        authService = new AuthService(userDao, session, roleDao);
     }
 
     @Test
@@ -73,7 +73,9 @@ class AuthServiceTest {
         assertFalse(session.isAuthenticated());
 
         long operatorRoleId = roleDao.findByCode(RoleCode.OPERATOR).orElseThrow().id();
+        authService.login("admin", "admin123".toCharArray());
         authService.createUser("disabled_op", "secret123", "Disabled Operator", operatorRoleId, false);
+        authService.logout();
 
         AuthService.AuthResult inactive = authService.login("disabled_op", "secret123".toCharArray());
         assertEquals(AuthService.AuthStatus.INACTIVE_USER, inactive.status());

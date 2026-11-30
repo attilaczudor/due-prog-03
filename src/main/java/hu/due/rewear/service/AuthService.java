@@ -32,10 +32,12 @@ public final class AuthService {
 
     private final UserDao userDao;
     private final SessionContext session;
+    private final hu.due.rewear.dao.RoleDao roleDao;
 
-    public AuthService(UserDao userDao, SessionContext session) {
+    public AuthService(UserDao userDao, SessionContext session, hu.due.rewear.dao.RoleDao roleDao) {
         this.userDao = userDao;
         this.session = session;
+        this.roleDao = roleDao;
     }
 
     public AuthResult login(String username, char[] password) {
@@ -90,6 +92,14 @@ public final class AuthService {
     }
 
     public long createUser(String username, String plainPassword, String fullName, long roleId, boolean active) {
+        // The service decides who may create accounts, not the screen: an account is the key to every other
+        // check in the application, and the Admin module can be granted to roles that should not hand them out.
+        if (!session.canManageUsersAndMaintenance()) {
+            throw new IllegalArgumentException("ADMIN_USER_EDIT_DENIED");
+        }
+        if (isSuperAdminRole(roleId) && !session.isSuperAdmin()) {
+            throw new IllegalArgumentException("ADMIN_USER_EDIT_DENIED");
+        }
         if (username == null || username.isBlank()) {
             throw new IllegalArgumentException("Username is required.");
         }
@@ -130,6 +140,15 @@ public final class AuthService {
         }
     }
 
+    private boolean isSuperAdminRole(long roleId) {
+        if (roleDao == null) {
+            // Without the role table the safe answer is that it might be: refuse rather than guess.
+            return true;
+        }
+        return roleDao.findAll().stream()
+                .anyMatch(role -> role.id() == roleId && role.code() == RoleCode.SUPER_ADMIN);
+    }
+
     public User updateOwnProfile(long userId, String newHandle, String lastName, String firstName,
                                  String phone, byte[] avatarPng, Long newRoleId) {
         if (session.requireCurrentUser().id() != userId) {
@@ -163,6 +182,10 @@ public final class AuthService {
         Long effectiveRoleId = (existing.roleCode() == RoleCode.SUPER_ADMIN)
                 ? null
                 : (newRoleId != null && session.isAdmin() ? newRoleId : null);
+        if (effectiveRoleId != null && isSuperAdminRole(effectiveRoleId)) {
+            // An administrator editing their own profile may not make themselves the one account above them.
+            throw new IllegalArgumentException("ADMIN_USER_EDIT_DENIED");
+        }
         userDao.updateAccountSettings(userId, normalizedHandle, ln, fn, phone, avatarPng, effectiveRoleId);
         User updated = userDao.findById(userId)
                 .orElseThrow(() -> new IllegalStateException("Updated user not found: " + userId));
