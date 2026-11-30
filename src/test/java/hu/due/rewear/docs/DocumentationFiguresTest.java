@@ -97,6 +97,9 @@ class DocumentationFiguresTest {
         PHRASES.put("lines of main source", "mainLines");
         PHRASES.put("lines of test source", "testLines");
         PHRASES.put("daos", "daos");
+        PHRASES.put("dao-osztály", "daos");
+        PHRASES.put("service-osztály", "services");
+        PHRASES.put("modelltípus", "modelTypes");
         PHRASES.put("services", "services");
         PHRASES.put("model types", "modelTypes");
         PHRASES.put("modules", "modules");
