@@ -23,6 +23,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -41,7 +42,9 @@ class Wave3ReceiptVaultAndAgingTest {
         DatabaseManager db = new DatabaseManager(tempDir.resolve("wave3-test.db"));
         AppPreferences prefs = new AppPreferences(tempDir.resolve("app.properties"));
         ctx = new AppContext(db, prefs, new I18nManager());
-        adminId = ctx.getUserDao().findByUsername("admin").orElseThrow().id();
+        var user = ctx.getUserDao().findByUsername("admin").orElseThrow();
+        ctx.getSession().login(user);
+        adminId = user.id();
     }
 
     @Test
@@ -74,7 +77,7 @@ class Wave3ReceiptVaultAndAgingTest {
         Path sourceReceipt = tempDir.resolve("mvm-bill-nov.pdf");
         Files.writeString(sourceReceipt, "%PDF-1.4 fake receipt content", StandardCharsets.UTF_8);
 
-        Invoice attached = ctx.getReceiptVaultService().attachReceipt(expense.id(), sourceReceipt);
+        Invoice attached = vault.attachReceipt(expense.id(), sourceReceipt, adminId);
         assertTrue(attached.hasAttachment());
         assertEquals(datedPath + ".pdf", attached.attachmentPath());
         assertEquals(1L, ctx.getReceiptVaultService().countVaultFiles());
@@ -85,19 +88,29 @@ class Wave3ReceiptVaultAndAgingTest {
 
         Path replacement = tempDir.resolve("replacement.pdf");
         Files.writeString(replacement, "%PDF-1.4 replacement receipt", StandardCharsets.UTF_8);
+        var admin = ctx.getSession().requireCurrentUser();
+        var operator = ctx.getUserDao().findByUsername("operator").orElseThrow();
+        ctx.getSession().login(operator);
+        assertAll(
+                () -> assertThrows(SecurityException.class, () -> vault.attachReceipt(expense.id(), replacement, operator.id())),
+                () -> assertThrows(SecurityException.class, () -> vault.removeAttachment(expense.id(), adminId)));
+        assertEquals(attached.attachmentPath(), ctx.getInvoiceDao().findById(expense.id()).orElseThrow().attachmentPath());
+        assertEquals(Files.readString(sourceReceipt), Files.readString(resolved));
+        assertEquals(1L, vault.countVaultFiles());
+        ctx.getSession().login(admin);
         try (var conn = ctx.getDatabaseManager().getConnection(); var statement = conn.createStatement()) {
             statement.execute("""
                     CREATE TRIGGER reject_receipt_update BEFORE UPDATE OF attachment_path ON invoices
                     BEGIN SELECT RAISE(ABORT, 'Simulated database write failure'); END
                     """);
             assertThrows(DaoException.class,
-                    () -> ctx.getReceiptVaultService().attachReceipt(expense.id(), replacement));
+                    () -> vault.attachReceipt(expense.id(), replacement, adminId));
             assertEquals(attached.attachmentPath(), ctx.getInvoiceDao().findById(expense.id()).orElseThrow().attachmentPath());
             assertEquals(Files.readString(sourceReceipt), Files.readString(resolved));
             assertEquals(1L, ctx.getReceiptVaultService().countVaultFiles());
             statement.execute("DROP TRIGGER reject_receipt_update");
         }
-        Invoice replaced = ctx.getReceiptVaultService().attachReceipt(expense.id(), replacement);
+        Invoice replaced = vault.attachReceipt(expense.id(), replacement, adminId);
         assertEquals(datedPath + "-" + expense.invoiceNumber() + ".pdf", replaced.attachmentPath());
         assertEquals(Files.readString(replacement),
                 Files.readString(ctx.getReceiptVaultService().resolveAttachment(replaced).orElseThrow()));
@@ -105,7 +118,7 @@ class Wave3ReceiptVaultAndAgingTest {
         assertEquals(1L, ctx.getReceiptVaultService().countVaultFiles());
 
         // Remove attachment -> cleans both DB reference and file on disk
-        Invoice removed = ctx.getReceiptVaultService().removeAttachment(expense.id());
+        Invoice removed = vault.removeAttachment(expense.id(), adminId);
         assertFalse(removed.hasAttachment());
         assertTrue(ctx.getReceiptVaultService().resolveAttachment(removed).isEmpty());
         assertEquals(0L, ctx.getReceiptVaultService().countVaultFiles());

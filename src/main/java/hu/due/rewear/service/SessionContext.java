@@ -5,6 +5,7 @@ import hu.due.rewear.model.RoleCode;
 import hu.due.rewear.model.User;
 
 import java.util.Optional;
+import java.util.function.LongPredicate;
 
 /**
  * Holds the currently authenticated user and centralizes role-based access control (RBAC)
@@ -80,6 +81,13 @@ public final class SessionContext {
             throw new IllegalStateException("No authenticated user in session.");
         }
         return currentUser;
+    }
+
+    synchronized long requireAuthorizedActor(long expectedUserId, LongPredicate allowed, String message) {
+        if (currentUser == null || currentUser.id() != expectedUserId || !allowed.test(currentUser.id())) {
+            throw new SecurityException(message);
+        }
+        return currentUser.id();
     }
 
     public synchronized boolean isAuthenticated() {

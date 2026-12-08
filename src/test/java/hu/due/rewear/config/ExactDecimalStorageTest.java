@@ -72,7 +72,9 @@ class ExactDecimalStorageTest {
     @Test
     void everyAmountTheApplicationWritesIsStoredAsText() throws SQLException {
         AppContext ctx = openApp("money.db");
-        long userId = ctx.getUserDao().findByUsername("manager").orElseThrow().id();
+        var user = ctx.getUserDao().findByUsername("manager").orElseThrow();
+        ctx.getSession().login(user);
+        long userId = user.id();
 
         // An amount with digits a double cannot hold exactly.
         var invoice = ctx.getInvoiceService().createManualInvoice(
@@ -102,7 +104,9 @@ class ExactDecimalStorageTest {
     @Test
     void manySmallAmountsAddUpExactly() throws SQLException {
         AppContext ctx = openApp("sums.db");
-        long userId = ctx.getUserDao().findByUsername("manager").orElseThrow().id();
+        var user = ctx.getUserDao().findByUsername("manager").orElseThrow();
+        ctx.getSession().login(user);
+        long userId = user.id();
         List<InvoiceService_Line> lines = new ArrayList<>();
         for (int i = 0; i < 10; i++) {
             lines.add(new InvoiceService_Line("Line " + i, new BigDecimal("1"), "db", new BigDecimal("0.10")));

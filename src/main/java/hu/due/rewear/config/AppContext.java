@@ -34,6 +34,9 @@ import hu.due.rewear.dao.WorkListDao;
 import hu.due.rewear.dao.UserDao;
 import hu.due.rewear.dao.WarehouseLocationDao;
 import hu.due.rewear.i18n.I18nManager;
+import hu.due.rewear.model.AppModule;
+import hu.due.rewear.model.RoleCode;
+import hu.due.rewear.model.User;
 import hu.due.rewear.service.AuthService;
 import hu.due.rewear.service.BackupService;
 import hu.due.rewear.service.ChatService;
@@ -255,16 +258,15 @@ public final class AppContext {
         this.deliveryNotePdfExporter = new DeliveryNotePdfExporter(i18n, qrCodeService);
         this.invoicePdfExporter = new InvoicePdfExporter(i18n, qrCodeService, settingsDao::getCompanyProfile);
         this.invoiceArchiveService = new InvoiceArchiveService(invoicesDir, invoicePdfExporter);
+        InvoiceService.Access invoiceAccess = userId -> userDao.findById(userId)
+                .filter(User::active)
+                .map(user -> roleModuleService.isModuleEnabled(user.roleCode(), AppModule.INVOICES))
+                .orElse(false);
         this.invoiceService = new InvoiceService(databaseManager, invoiceDao, orderDao, orderItemDao,
-                customerDao, financeConfigDao, invoiceArchiveService,
-                userId -> userDao.findById(userId)
-                        .filter(hu.due.rewear.model.User::active)
-                        .map(user -> roleModuleService.isModuleEnabled(user.roleCode(),
-                                hu.due.rewear.model.AppModule.INVOICES))
-                        .orElse(false));
+                customerDao, financeConfigDao, invoiceArchiveService, session, invoiceAccess);
         this.financialReportPdfExporter = new FinancialReportPdfExporter(i18n, settingsDao::getCompanyProfile);
         this.partnerStatementService = new PartnerStatementService(i18n, settingsDao::getCompanyProfile);
-        this.receiptVaultService = new ReceiptVaultService(receiptsDir, invoiceDao);
+        this.receiptVaultService = new ReceiptVaultService(receiptsDir, invoiceDao, session, invoiceAccess);
         this.mailAttachmentVault = new MailAttachmentVault(mailAttachmentsDir);
         this.emailService = new EmailService(databaseManager, emailDao, settingsDao, userDao, session,
                 mailAttachmentVault);
@@ -287,7 +289,12 @@ public final class AppContext {
         this.navCredentialStore = new NavCredentialStore(dataDir.resolve("nav-credentials.properties"));
         this.navReportDao = new NavReportDao(databaseManager);
         this.navReportingService = new NavReportingService(databaseManager, navReportDao, invoiceDao,
-                settingsDao, navCredentialStore, notificationService);
+                settingsDao, navCredentialStore, notificationService, session,
+                userId -> userDao.findById(userId)
+                        .filter(User::active)
+                        .filter(user -> user.roleCode() == RoleCode.ADMIN || user.roleCode() == RoleCode.SUPER_ADMIN)
+                        .map(user -> roleModuleService.isModuleEnabled(user.roleCode(), AppModule.ADMIN))
+                        .orElse(false));
         this.invoiceService.setReportingHook(navReportingService);
         this.purchaseLotDao = new PurchaseLotDao(databaseManager);
         this.purchaseLotService = new PurchaseLotService(databaseManager, session, purchaseLotDao);

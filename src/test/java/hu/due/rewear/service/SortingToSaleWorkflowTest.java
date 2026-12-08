@@ -158,6 +158,7 @@ class SortingToSaleWorkflowTest {
         assertEquals(0, orders.checkAvailability(order.id()).get(0).shortage());
         assertEquals(OrderStatus.PACKING, orders.allocateRequestedProducts(order.id(), manager.id()).status());
         String qr = ctx.getOrderItemDao().findByOrderId(order.id()).get(0).packageQrCode();
+        ctx.getSession().login(manager);
         assertThrows(IllegalStateException.class, () -> ctx.getInvoiceService().ensureInvoiceForOrder(order.id(), manager.id()));
         assertThrows(IllegalStateException.class, () -> orders.scanOrderItemForHandover(order.id(), qr, fulfilment.id()));
         assertThrows(IllegalStateException.class, () -> ctx.getTransportService().scanAndCollectForOrder(qr, dock.id(), supply.id(), false));

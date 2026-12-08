@@ -4,6 +4,7 @@ import hu.due.rewear.config.AppContext;
 import hu.due.rewear.config.AppPreferences;
 import hu.due.rewear.config.DatabaseManager;
 import hu.due.rewear.i18n.I18nManager;
+import hu.due.rewear.model.AppModule;
 import hu.due.rewear.model.InvoiceCategory;
 import hu.due.rewear.model.InvoiceDirection;
 import hu.due.rewear.model.InvoiceStatus;
@@ -12,6 +13,7 @@ import hu.due.rewear.model.NavReport;
 import hu.due.rewear.model.NavReportState;
 import hu.due.rewear.model.NavSettings;
 import hu.due.rewear.model.NavSettings.Field;
+import hu.due.rewear.model.RoleCode;
 import hu.due.rewear.service.NavReportLifecycle;
 import hu.due.rewear.service.NavReportingService;
 import hu.due.rewear.util.BusinessClock;
@@ -32,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -65,11 +68,14 @@ class NavReportingTest {
         i18n.loadBundledDefault();
         ctx = new AppContext(new DatabaseManager(tempDir.resolve("nav.db")),
                 new AppPreferences(tempDir.resolve("nav.properties")), i18n);
-        userId = ctx.getUserDao().findByUsername("manager").orElseThrow().id();
+        var admin = ctx.getUserDao().findByUsername("admin").orElseThrow();
+        ctx.getSession().login(admin);
+        userId = admin.id();
         nav = new FakeNavService(SIGN_KEY, EXCHANGE_KEY);
         reporting = new NavReportingService(ctx.getDatabaseManager(), ctx.getNavReportDao(),
                 ctx.getInvoiceDao(), ctx.getSettingsDao(), ctx.getNavCredentialStore(),
-                ctx.getNotificationService(), settings -> new NavHttpClient(nav.baseUrl(), settings,
+                ctx.getNotificationService(), ctx.getSession(), actor -> actor == userId,
+                settings -> new NavHttpClient(nav.baseUrl(), settings,
                         ctx.getNavCredentialStore().load()));
         ctx.getInvoiceService().setReportingHook(reporting);
     }
@@ -141,7 +147,7 @@ class NavReportingTest {
         enableReporting(false);
         outgoingInvoice(InvoiceStatus.ISSUED);
 
-        var run = reporting.runQueue();
+        var run = reporting.runQueue(userId);
 
         assertFalse(run.didSomething());
         assertEquals(List.of(), nav.requests, "Not one request may leave while reporting is off");
@@ -175,7 +181,7 @@ class NavReportingTest {
         enableReporting(true);
         var invoice = outgoingInvoice(InvoiceStatus.ISSUED);
 
-        var run = reporting.runQueue();
+        var run = reporting.runQueue(userId);
 
         assertEquals(1, run.submitted());
         assertNull(nav.signatureProblem, "The signature NAV would check did not verify: " + nav.signatureProblem);
@@ -189,7 +195,7 @@ class NavReportingTest {
         assertEquals(NavReportState.SUBMITTED, submitted.state());
         assertEquals("TX-0001", submitted.transactionId(), "The transaction id is the evidence of reporting");
 
-        var second = reporting.runQueue();
+        var second = reporting.runQueue(userId);
         assertEquals(1, second.confirmed());
         NavReport done = reportFor(invoice.id());
         assertEquals(NavReportState.DONE, done.state());
@@ -203,8 +209,8 @@ class NavReportingTest {
         nav.outcome = FakeNavService.Outcome.PROCESSING;
         var invoice = outgoingInvoice(InvoiceStatus.ISSUED);
 
-        reporting.runQueue();
-        var second = reporting.runQueue();
+        reporting.runQueue(userId);
+        var second = reporting.runQueue(userId);
 
         assertEquals(0, second.confirmed());
         assertEquals(NavReportState.SUBMITTED, reportFor(invoice.id()).state());
@@ -216,8 +222,8 @@ class NavReportingTest {
         nav.outcome = FakeNavService.Outcome.WARN;
         var invoice = outgoingInvoice(InvoiceStatus.ISSUED);
 
-        reporting.runQueue();
-        reporting.runQueue();
+        reporting.runQueue(userId);
+        reporting.runQueue(userId);
 
         NavReport report = reportFor(invoice.id());
         assertEquals(NavReportState.WARN, report.state());
@@ -233,8 +239,8 @@ class NavReportingTest {
         nav.outcome = FakeNavService.Outcome.ERROR;
         var invoice = outgoingInvoice(InvoiceStatus.ISSUED);
 
-        reporting.runQueue();
-        reporting.runQueue();
+        reporting.runQueue(userId);
+        reporting.runQueue(userId);
 
         NavReport report = reportFor(invoice.id());
         assertEquals(NavReportState.ERROR, report.state());
@@ -243,7 +249,7 @@ class NavReportingTest {
         assertTrue(report.message().contains("INVALID_CUSTOMER_VAT"));
 
         int before = nav.requests.size();
-        reporting.runQueue();
+        reporting.runQueue(userId);
         assertEquals(before, nav.requests.size(),
                 "A rejection on content must not be retried in a loop; it needs a person");
     }
@@ -254,7 +260,7 @@ class NavReportingTest {
         nav.failWithStatus = 503;
         var invoice = outgoingInvoice(InvoiceStatus.ISSUED);
 
-        var run = reporting.runQueue();
+        var run = reporting.runQueue(userId);
 
         assertEquals(1, run.deferred());
         NavReport report = reportFor(invoice.id());
@@ -266,7 +272,7 @@ class NavReportingTest {
         nav.failWithStatus = 0;
         // The wait is real, so the queue is told to try now the way an operator would.
         reporting.retry(report.id(), userId);
-        assertEquals(1, reporting.runQueue().submitted());
+        assertEquals(1, reporting.runQueue(userId).submitted());
     }
 
     @Test
@@ -279,7 +285,7 @@ class NavReportingTest {
                 BigDecimal.ZERO, "EU-0", "EUR", BusinessClock.today(),
                 BusinessClock.today().plusDays(14), InvoiceStatus.ISSUED, userId);
 
-        reporting.runQueue();
+        reporting.runQueue(userId);
 
         NavReport report = reportFor(invoice.id());
         assertEquals(NavReportState.ERROR, report.state());
@@ -304,7 +310,7 @@ class NavReportingTest {
                 BigDecimal.ZERO, "EU-0", "EUR", BusinessClock.today(),
                 BusinessClock.today().plusDays(14), InvoiceStatus.ISSUED, userId);
 
-        assertEquals(1, reporting.runQueue().submitted());
+        assertEquals(1, reporting.runQueue(userId).submitted());
         assertTrue(nav.submittedInvoices.get(0).contains("<base:case>AAM</base:case>"));
         assertFalse(nav.submittedInvoices.get(0).contains("<vatPercentage>"),
                 "An exempt line carries a case, not a rate");
@@ -313,11 +319,64 @@ class NavReportingTest {
     // ------------------------------------------------------------------ annulment and the state machine
 
     @Test
+    void operatorActionsEnforceTheSignedInAdministratorAndRecordTheirIdentity() {
+        enableReporting(true);
+        nav.failWithStatus = 503;
+        var deferredInvoice = outgoingInvoice(InvoiceStatus.ISSUED);
+        assertEquals(1, reporting.runQueue(userId).deferred());
+        NavReport deferred = reportFor(deferredInvoice.id());
+
+        nav.failWithStatus = 0;
+        var submittedInvoice = outgoingInvoice(InvoiceStatus.ISSUED);
+        assertEquals(1, reporting.runQueue(userId).submitted());
+        assertEquals(1, reporting.runQueue(userId).confirmed());
+        NavReport done = reportFor(submittedInvoice.id());
+
+        // The panel's production service sees the same database. Keep its remote transport switched off.
+        enableReporting(false);
+        var service = ctx.getNavReportingService();
+        var manager = ctx.getUserDao().findByUsername("manager").orElseThrow();
+        var admin = ctx.getSession().requireCurrentUser();
+        var superAdmin = ctx.getUserDao().findByUsername("superadmin").orElseThrow();
+        var deferredHistory = ctx.getNavReportDao().findEvents(deferred.id());
+        var doneHistory = ctx.getNavReportDao().findEvents(done.id());
+
+        ctx.getSession().logout();
+        assertThrows(SecurityException.class, () -> service.runQueue(userId));
+        ctx.getSession().login(manager);
+        assertAll(
+                () -> assertThrows(SecurityException.class, () -> service.runQueue(manager.id())),
+                () -> assertThrows(SecurityException.class, () -> service.retry(deferred.id(), manager.id())),
+                () -> assertThrows(SecurityException.class, () -> service.retry(deferred.id(), userId)),
+                () -> assertThrows(SecurityException.class, () -> service.requestAnnulment(done.id(), "Correction", userId)));
+
+        ctx.getSession().login(superAdmin);
+        ctx.getRoleModuleService().setModuleEnabled(RoleCode.ADMIN, AppModule.ADMIN, false);
+        ctx.getSession().login(admin);
+        assertThrows(SecurityException.class, () -> service.requestAnnulment(done.id(), "Correction", userId));
+        assertEquals(deferred, reportFor(deferredInvoice.id()));
+        assertEquals(done, reportFor(submittedInvoice.id()));
+        assertEquals(deferredHistory, ctx.getNavReportDao().findEvents(deferred.id()));
+        assertEquals(doneHistory, ctx.getNavReportDao().findEvents(done.id()));
+
+        ctx.getSession().login(superAdmin);
+        ctx.getRoleModuleService().setModuleEnabled(RoleCode.ADMIN, AppModule.ADMIN, true);
+        assertFalse(service.runQueue(superAdmin.id()).didSomething());
+        ctx.getSession().login(admin);
+        assertThrows(SecurityException.class, () -> service.retry(deferred.id(), superAdmin.id()));
+        service.retry(deferred.id(), admin.id());
+        service.requestAnnulment(done.id(), "Correction", admin.id());
+        assertEquals(admin.id(), ctx.getNavReportDao().findEvents(deferred.id()).get(deferredHistory.size()).createdBy());
+        assertEquals(admin.id(), ctx.getNavReportDao().findEvents(done.id()).get(doneHistory.size()).createdBy());
+        assertEquals(NavReportState.ANNUL_REQUESTED, reportFor(submittedInvoice.id()).state());
+    }
+
+    @Test
     void annulmentIsRecordedAsAskedForAndNeverAsFinished() {
         enableReporting(true);
         var invoice = outgoingInvoice(InvoiceStatus.ISSUED);
-        reporting.runQueue();
-        reporting.runQueue();
+        reporting.runQueue(userId);
+        reporting.runQueue(userId);
         long reportId = reportFor(invoice.id()).id();
 
         assertThrows(IllegalArgumentException.class, () -> reporting.requestAnnulment(reportId, "  ", userId),
@@ -372,8 +431,8 @@ class NavReportingTest {
 
             @Override
             public String manageInvoice(String token, java.util.List<Submission> submissions) {
-                nested.add(self[0].runQueue());
-                nested.add(other.runQueue());
+                nested.add(self[0].runQueue(userId));
+                nested.add(other.runQueue(userId));
                 return real.manageInvoice(token, submissions);
             }
 
@@ -383,7 +442,7 @@ class NavReportingTest {
             }
         });
 
-        var run = self[0].runQueue();
+        var run = self[0].runQueue(userId);
 
         assertEquals(1, run.submitted());
         assertEquals(1, nav.submittedInvoices.size(), "The same invoice went to NAV more than once");
@@ -396,7 +455,7 @@ class NavReportingTest {
     void aSecondClickWhileNavIsAnsweringDoesNotRecordTheOutcomeTwice() {
         enableReporting(true);
         var invoice = outgoingInvoice(InvoiceStatus.ISSUED);
-        reporting.runQueue();
+        reporting.runQueue(userId);
         long reportId = reportFor(invoice.id()).id();
         NavReportingService[] self = new NavReportingService[1];
         self[0] = serviceWith(settings -> new NavClient() {
@@ -415,12 +474,12 @@ class NavReportingTest {
             @Override
             public java.util.List<NavResponses.ProcessingResult> queryTransactionStatus(String transactionId) {
                 // The second click lands while the first run is still asking NAV how the invoice fared.
-                self[0].runQueue();
+                self[0].runQueue(userId);
                 return real.queryTransactionStatus(transactionId);
             }
         });
 
-        self[0].runQueue();
+        self[0].runQueue(userId);
 
         assertEquals(NavReportState.DONE, reportFor(invoice.id()).state());
         assertEquals(1, ctx.getNavReportDao().findEvents(reportId).stream()
@@ -456,7 +515,7 @@ class NavReportingTest {
             }
         });
 
-        service.runQueue();
+        service.runQueue(userId);
 
         NavReport report = reportFor(invoice.id());
         assertEquals(NavReportState.ABORTED, report.state(), "The person's decision was overwritten");
@@ -476,7 +535,7 @@ class NavReportingTest {
                 new BigDecimal("27"), "HU-27", "HUF", BusinessClock.today(),
                 BusinessClock.today().plusDays(14), InvoiceStatus.ISSUED, userId);
 
-        assertEquals(1, reporting.runQueue().submitted());
+        assertEquals(1, reporting.runQueue(userId).submitted());
         String xml = nav.submittedInvoices.get(0);
         String customer = xml.substring(xml.indexOf("<customerInfo>"), xml.indexOf("</customerInfo>"));
         assertTrue(customer.contains("<customerVatStatus>OTHER</customerVatStatus>"), customer);
@@ -518,7 +577,7 @@ class NavReportingTest {
     private NavReportingService serviceWith(java.util.function.Function<NavSettings, NavClient> factory) {
         return new NavReportingService(ctx.getDatabaseManager(), ctx.getNavReportDao(),
                 ctx.getInvoiceDao(), ctx.getSettingsDao(), ctx.getNavCredentialStore(),
-                ctx.getNotificationService(), factory);
+                ctx.getNotificationService(), ctx.getSession(), actor -> actor == userId, factory);
     }
 
     private NavClient realClient(NavSettings settings) {

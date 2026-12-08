@@ -90,6 +90,7 @@ public final class InvoiceService {
     private final CustomerDao customerDao;
     private final FinanceConfigDao financeConfigDao;
     private final InvoiceArchiveService archive;
+    private final SessionContext session;
     private final Access access;
 
     /**
@@ -109,6 +110,7 @@ public final class InvoiceService {
                           CustomerDao customerDao,
                           FinanceConfigDao financeConfigDao,
                           InvoiceArchiveService archive,
+                          SessionContext session,
                           Access access) {
         this.db = db;
         this.invoiceDao = invoiceDao;
@@ -117,6 +119,7 @@ public final class InvoiceService {
         this.customerDao = customerDao;
         this.financeConfigDao = financeConfigDao;
         this.archive = archive;
+        this.session = java.util.Objects.requireNonNull(session, "session");
         this.access = java.util.Objects.requireNonNull(access, "access");
     }
 
@@ -125,10 +128,8 @@ public final class InvoiceService {
         return access.mayManage(userId);
     }
 
-    private void requireAccess(long userId) {
-        if (!access.mayManage(userId)) {
-            throw new SecurityException("You do not have access to invoice actions.");
-        }
+    private long requireAccess(long userId) {
+        return session.requireAuthorizedActor(userId, access::mayManage, "You do not have access to invoice actions.");
     }
 
     /**
@@ -150,12 +151,13 @@ public final class InvoiceService {
         if (vatRate == null) {
             return ensureInvoiceForOrder(orderId, (TaxType) null, userId);
         }
+        long actor = requireAccess(userId);
         String code = vatRate.compareTo(BigDecimal.ZERO) == 0 ? "EU-0" : "HU-27";
         TaxType matched = financeConfigDao.findTaxTypes(false).stream()
                 .filter(t -> t.ratePercent().compareTo(vatRate) == 0)
                 .findFirst()
                 .orElse(new TaxType(0, code, code, code, vatRate, "ANY", true));
-        return ensureInvoiceForOrder(orderId, matched, userId);
+        return saveOrderInvoice(reviewOrder(orderId), matched, actor);
     }
 
     /**
@@ -163,7 +165,8 @@ public final class InvoiceService {
      * or creates a new Outgoing invoice populated from the order and customer data in the order's currency.
      */
     public Invoice ensureInvoiceForOrder(long orderId, TaxType chosenTax, long userId) {
-        return saveReviewedOrder(reviewOrder(orderId), chosenTax, userId);
+        long actor = requireAccess(userId);
+        return saveOrderInvoice(reviewOrder(orderId), chosenTax, actor);
     }
 
     public ReviewedOrder reviewOrder(long orderId) {
@@ -179,6 +182,10 @@ public final class InvoiceService {
     }
 
     public Invoice saveReviewedOrder(ReviewedOrder reviewed, TaxType chosenTax, long userId) {
+        return saveOrderInvoice(reviewed, chosenTax, requireAccess(userId));
+    }
+
+    private Invoice saveOrderInvoice(ReviewedOrder reviewed, TaxType chosenTax, long actor) {
         Order order = reviewed.order();
         Customer customer = reviewed.customer();
         List<OrderItem> orderItems = reviewed.items();
@@ -225,9 +232,9 @@ public final class InvoiceService {
                     order.id(), customer.id(), customer.name(), customer.taxNumber(), customer.address(),
                     customer.email(), InvoiceStatus.ISSUED, today, dueDate, null,
                     netTotal, vatRate, taxCode, vatAmount, grossAmount, cur,
-                    CurrencyCode.DEFAULT_EUR_HUF_RATE, userId, now);
+                    CurrencyCode.DEFAULT_EUR_HUF_RATE, actor, now);
             insertOrderLines(conn, id, orderItems, decimals);
-            reportingHook.onInvoiceIssued(conn, id, userId);
+            reportingHook.onInvoiceIssued(conn, id, actor);
             return id;
         }, true, null, null);
     }
@@ -357,12 +364,14 @@ public final class InvoiceService {
                                                 LocalDate dueDate,
                                                 InvoiceStatus status,
                                                 long userId) {
+        long actor = requireAccess(userId);
         return saveManualInvoice(direction, category, optionalInvoiceNumber,
                 new ManualPartner(partnerId, partnerName, partnerTaxNumber, partnerAddress, partnerEmail, null, false),
-                lines, vatRate, taxTypeCode, currencyCode, issueDate, dueDate, status, userId, false, null, null);
+                lines, vatRate, taxTypeCode, currencyCode, issueDate, dueDate, status, actor, false, null, null);
     }
 
     public Invoice saveManualEntry(ManualEntry entry, ReceiptVaultService receipts) throws IOException {
+        long actor = requireAccess(entry.userId());
         if (entry.tax() == null) throw new IllegalArgumentException("Choose a VAT type.");
         List<InvoiceLineInput> lines = entry.lines() == null ? List.of() : entry.lines();
         if (lines.isEmpty()) {
@@ -374,7 +383,7 @@ public final class InvoiceService {
         try {
             return saveManualInvoice(entry.direction(), entry.category(), entry.invoiceNumber(), entry.partner(), lines,
                     entry.tax().ratePercent(), entry.tax().code(), entry.currency(), entry.issueDate(), entry.dueDate(),
-                    entry.status(), entry.userId(), true, receipts, entry.attachment());
+                    entry.status(), actor, true, receipts, entry.attachment());
         } catch (DocumentWriteException ex) {
             throw (IOException) ex.getCause();
         }
@@ -533,7 +542,7 @@ public final class InvoiceService {
      * </ul>
      */
     public Invoice issueCreditNote(long originalInvoiceId, long userId) {
-        requireAccess(userId);
+        long actor = requireAccess(userId);
         Invoice created = saveWithDocuments(conn -> {
             Invoice orig = invoiceDao.findById(conn, originalInvoiceId)
                     .orElseThrow(() -> new IllegalArgumentException("Invoice not found: " + originalInvoiceId));
@@ -565,11 +574,11 @@ public final class InvoiceService {
                     cnStatus, today, today, paidDate,
                     orig.netAmount(), orig.vatRate(), orig.effectiveTaxTypeCode(),
                     orig.vatAmount(), orig.grossAmount(), orig.effectiveCurrencyCode(),
-                    orig.exchangeRate(), userId, BusinessClock.now());
+                    orig.exchangeRate(), actor, BusinessClock.now());
             invoiceDao.setCreditFor(conn, id, originalInvoiceId);
             invoiceDao.insertEvent(conn, originalInvoiceId, "CREDIT_NOTE_ISSUED", orig.status(),
-                    wasPaid ? orig.status() : InvoiceStatus.CANCELLED, cnNo, userId, BusinessClock.now());
-            invoiceDao.insertEvent(conn, id, "CREDIT_NOTE_FOR", null, cnStatus, orig.invoiceNumber(), userId,
+                    wasPaid ? orig.status() : InvoiceStatus.CANCELLED, cnNo, actor, BusinessClock.now());
+            invoiceDao.insertEvent(conn, id, "CREDIT_NOTE_FOR", null, cnStatus, orig.invoiceNumber(), actor,
                     BusinessClock.now());
             if (origItems.isEmpty()) {
                 invoiceDao.insertItem(conn, id, refPrefix + orig.category().name(),
@@ -580,7 +589,7 @@ public final class InvoiceService {
                             item.quantity(), item.unit(), item.unitPrice(), item.lineNet());
                 }
             }
-            reportingHook.onCreditNoteIssued(conn, id, originalInvoiceId, userId);
+            reportingHook.onCreditNoteIssued(conn, id, originalInvoiceId, actor);
             return id;
         }, false, null, null);
         LOG.info("Issued credit note {} reversing invoice id={}", created.invoiceNumber(), originalInvoiceId);
@@ -599,7 +608,7 @@ public final class InvoiceService {
     }
 
     public Invoice changeStatus(long invoiceId, InvoiceStatus targetStatus, long userId) {
-        requireAccess(userId);
+        long actor = requireAccess(userId);
         // Only a draft's stored PDF is rewritten (to carry its real issue date); an issued invoice's archive is never touched.
         boolean wasDraft = invoiceDao.findById(invoiceId).map(i -> i.status() == InvoiceStatus.DRAFT).orElse(false);
         Invoice changed = saveWithDocuments(conn -> {
@@ -620,14 +629,14 @@ public final class InvoiceService {
                 invoiceDao.updateIssueDates(conn, invoiceId, today, today.plusDays(termDays));
             }
             invoiceDao.updateStatus(conn, invoiceId, targetStatus, paidDate);
-            invoiceDao.insertEvent(conn, invoiceId, event, existing.status(), targetStatus, null, userId,
+            invoiceDao.insertEvent(conn, invoiceId, event, existing.status(), targetStatus, null, actor,
                     BusinessClock.now());
             if (targetStatus == InvoiceStatus.ISSUED && existing.status() == InvoiceStatus.DRAFT) {
-                reportingHook.onInvoiceIssued(conn, invoiceId, userId);
+                reportingHook.onInvoiceIssued(conn, invoiceId, actor);
             }
             return invoiceId;
         }, false, null, null, wasDraft);
-        LOG.info("Invoice {} status changed to {} by user {}", changed.invoiceNumber(), targetStatus, userId);
+        LOG.info("Invoice {} status changed to {} by user {}", changed.invoiceNumber(), targetStatus, actor);
         return changed;
     }
 

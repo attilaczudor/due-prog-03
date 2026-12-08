@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
+import java.util.function.LongPredicate;
 
 /**
  * Keeps the tax authority's picture of the company's outgoing invoices in step with the company's own.
@@ -72,12 +73,14 @@ public final class NavReportingService implements InvoiceReportingHook {
     private final SettingsDao settings;
     private final NavCredentialStore credentialStore;
     private final NotificationService notifications;
+    private final SessionContext session;
+    private final LongPredicate operatorAccess;
     private final Function<NavSettings, NavClient> clientFactory;
 
     public NavReportingService(DatabaseManager db, NavReportDao reports, InvoiceDao invoices,
                                SettingsDao settings, NavCredentialStore credentialStore,
-                               NotificationService notifications) {
-        this(db, reports, invoices, settings, credentialStore, notifications, null);
+                               NotificationService notifications, SessionContext session, LongPredicate operatorAccess) {
+        this(db, reports, invoices, settings, credentialStore, notifications, session, operatorAccess, null);
     }
 
     /**
@@ -86,7 +89,7 @@ public final class NavReportingService implements InvoiceReportingHook {
      */
     public NavReportingService(DatabaseManager db, NavReportDao reports, InvoiceDao invoices,
                                SettingsDao settings, NavCredentialStore credentialStore,
-                               NotificationService notifications,
+                               NotificationService notifications, SessionContext session, LongPredicate operatorAccess,
                                Function<NavSettings, NavClient> clientFactory) {
         this.db = db;
         this.reports = reports;
@@ -94,6 +97,8 @@ public final class NavReportingService implements InvoiceReportingHook {
         this.settings = settings;
         this.credentialStore = credentialStore;
         this.notifications = notifications;
+        this.session = java.util.Objects.requireNonNull(session, "session");
+        this.operatorAccess = java.util.Objects.requireNonNull(operatorAccess, "operatorAccess");
         this.clientFactory = clientFactory != null ? clientFactory
                 : navSettings -> new NavHttpClient(navSettings.endpoint(), navSettings, credentialStore.load());
     }
@@ -164,10 +169,10 @@ public final class NavReportingService implements InvoiceReportingHook {
     }
 
     /**
-     * Submits what is due and asks after what was submitted. Safe to call on a timer: it does nothing at all
-     * when reporting is switched off, and each report is handled on its own so one failure cannot stop the rest.
+     * An administrator starts a run from the reporting panel. Each report is handled independently.
      */
-    public QueueRun runQueue() {
+    public QueueRun runQueue(long userId) {
+        requireOperator(userId);
         if (!isReady() || !running.compareAndSet(false, true)) {
             return new QueueRun(0, 0, 0, 0);
         }
@@ -329,15 +334,20 @@ public final class NavReportingService implements InvoiceReportingHook {
 
     // ---------------------------------------------------------------- operator actions
 
+    private long requireOperator(long userId) {
+        return session.requireAuthorizedActor(userId, operatorAccess, "You do not have access to NAV reporting actions.");
+    }
+
     /** Puts a failed report back in the queue, by hand, after somebody has fixed what NAV complained about. */
     public void retry(long reportId, long userId) {
+        long actor = requireOperator(userId);
         NavReport report = reports.findById(reportId)
                 .orElseThrow(() -> new IllegalArgumentException("No such report: " + reportId));
         NavReportLifecycle.require(report.state(), NavReportState.PENDING);
         LocalDateTime now = BusinessClock.now();
         db.runInTransaction(conn -> {
             reports.scheduleRetry(conn, reportId, null, now, now);
-            reports.addEvent(conn, reportId, report.state(), NavReportState.PENDING, "Retried by hand", userId, now);
+            reports.addEvent(conn, reportId, report.state(), NavReportState.PENDING, "Retried by hand", actor, now);
         });
     }
 
@@ -349,6 +359,7 @@ public final class NavReportingService implements InvoiceReportingHook {
      * request and the evidence of it, and the state says plainly that the matter is not closed.
      */
     public void requestAnnulment(long reportId, String reason, long userId) {
+        long actor = requireOperator(userId);
         NavReport report = reports.findById(reportId)
                 .orElseThrow(() -> new IllegalArgumentException("No such report: " + reportId));
         NavReportLifecycle.require(report.state(), NavReportState.ANNUL_REQUESTED);
@@ -358,9 +369,9 @@ public final class NavReportingService implements InvoiceReportingHook {
         LocalDateTime now = BusinessClock.now();
         db.runInTransaction(conn -> {
             reports.markOutcome(conn, reportId, NavReportState.ANNUL_REQUESTED, null, reason, now);
-            reports.addEvent(conn, reportId, report.state(), NavReportState.ANNUL_REQUESTED, reason, userId, now);
+            reports.addEvent(conn, reportId, report.state(), NavReportState.ANNUL_REQUESTED, reason, actor, now);
         });
-        LOG.info("Annulment requested for invoice {} by user {}", report.invoiceNumber(), userId);
+        LOG.info("Annulment requested for invoice {} by user {}", report.invoiceNumber(), actor);
     }
 
     public List<NavReport> all() {

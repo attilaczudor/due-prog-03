@@ -585,6 +585,7 @@ public final class InvoicesView extends JPanel implements NavigableView {
             credit.setEnabled(mayManage && invoice.category() != InvoiceCategory.CREDIT_NOTE
                     && invoice.status() != InvoiceStatus.CANCELLED);
             receipt.setText(i18n.t(invoice.hasAttachment() ? "invoice.receipt.view" : "invoice.receipt.attach"));
+            receipt.setEnabled(mayManage || invoice.hasAttachment());
         };
         apply.addActionListener(e -> {
             if (status.getSelectedItem() instanceof StatusChoice choice) {
@@ -639,14 +640,16 @@ public final class InvoicesView extends JPanel implements NavigableView {
 
     private void handleReceiptVault(Window owner, Invoice inv) {
         I18nManager i18n = ctx.getI18n();
+        long userId = ctx.getSession().requireCurrentUser().id();
+        boolean mayManage = ctx.getInvoiceService().mayManage(userId);
         var existingPath = ctx.getReceiptVaultService().resolveAttachment(inv);
         if (existingPath.isPresent()) {
-            String[] choices = {
+            String[] choices = mayManage ? new String[]{
                     i18n.t("invoice.receipt.open"),
                     i18n.t("invoice.receipt.replace"),
                     i18n.t("invoice.receipt.remove"),
                     i18n.t("common.cancel")
-            };
+            } : new String[]{i18n.t("invoice.receipt.open"), i18n.t("common.cancel")};
             int picked = JOptionPane.showOptionDialog(owner,
                     inv.invoiceNumber() + " — " + existingPath.get().getFileName(),
                     i18n.t("invoice.receipt.view"),
@@ -654,23 +657,23 @@ public final class InvoicesView extends JPanel implements NavigableView {
             try {
                 if (picked == 0 && Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
                     Desktop.getDesktop().open(existingPath.get().toFile());
-                } else if (picked == 1) {
-                    chooseAndAttachReceipt(owner, inv);
-                } else if (picked == 2) {
-                    ctx.getReceiptVaultService().removeAttachment(inv.id());
+                } else if (mayManage && picked == 1) {
+                    chooseAndAttachReceipt(owner, inv, userId);
+                } else if (mayManage && picked == 2) {
+                    ctx.getReceiptVaultService().removeAttachment(inv.id(), userId);
                     refreshDataSelecting(inv.id());
                     JOptionPane.showMessageDialog(owner, i18n.t("invoice.receipt.removed"),
                             i18n.t("common.success"), JOptionPane.INFORMATION_MESSAGE);
                 }
             } catch (Exception ex) {
-                JOptionPane.showMessageDialog(owner, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+                showInvoiceActionError(owner, ex);
             }
-        } else {
-            chooseAndAttachReceipt(owner, inv);
+        } else if (mayManage) {
+            chooseAndAttachReceipt(owner, inv, userId);
         }
     }
 
-    private void chooseAndAttachReceipt(Window owner, Invoice inv) {
+    private void chooseAndAttachReceipt(Window owner, Invoice inv, long userId) {
         I18nManager i18n = ctx.getI18n();
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle(i18n.t("invoice.receipt.attach"));
@@ -679,12 +682,12 @@ public final class InvoicesView extends JPanel implements NavigableView {
             return;
         }
         try {
-            Invoice updated = ctx.getReceiptVaultService().attachReceipt(inv.id(), chooser.getSelectedFile().toPath());
+            Invoice updated = ctx.getReceiptVaultService().attachReceipt(inv.id(), chooser.getSelectedFile().toPath(), userId);
             refreshDataSelecting(updated.id());
             JOptionPane.showMessageDialog(owner, i18n.t("invoice.receipt.attached", updated.attachmentPath()),
                     i18n.t("common.success"), JOptionPane.INFORMATION_MESSAGE);
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(owner, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+            showInvoiceActionError(owner, ex);
         }
     }
 
@@ -702,8 +705,7 @@ public final class InvoicesView extends JPanel implements NavigableView {
                     i18n.t("invoice.credit_note.created", cn.invoiceNumber(), inv.invoiceNumber()),
                     i18n.t("common.success"), JOptionPane.INFORMATION_MESSAGE);
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(owner, ex.getMessage(),
-                    i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+            showInvoiceActionError(owner, ex);
         }
     }
 
@@ -730,9 +732,14 @@ public final class InvoicesView extends JPanel implements NavigableView {
             ctx.getInvoiceService().changeStatus(inv.id(), status, ctx.getSession().requireCurrentUser().id());
             refreshDataSelecting(inv.id());
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(owner, ex.getMessage(),
-                    ctx.getI18n().t("common.error"), JOptionPane.ERROR_MESSAGE);
+            showInvoiceActionError(owner, ex);
         }
+    }
+
+    private void showInvoiceActionError(Window owner, Exception error) {
+        var i18n = ctx.getI18n();
+        String message = error instanceof SecurityException ? i18n.t("invoice.action_denied") : error.getMessage();
+        JOptionPane.showMessageDialog(owner, message, i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
     }
 
     private void openInvoicePreview(Window owner, Invoice inv) {

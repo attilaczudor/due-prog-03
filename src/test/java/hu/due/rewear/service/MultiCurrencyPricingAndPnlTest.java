@@ -46,7 +46,9 @@ class MultiCurrencyPricingAndPnlTest {
         I18nManager i18n = new I18nManager();
         i18n.setLanguage("hu");
         ctx = new AppContext(db, prefs, i18n);
-        userId = ctx.getUserDao().findByUsername("superadmin").orElseThrow().id();
+        var user = ctx.getUserDao().findByUsername("superadmin").orElseThrow();
+        ctx.getSession().login(user);
+        userId = user.id();
     }
 
     @Test

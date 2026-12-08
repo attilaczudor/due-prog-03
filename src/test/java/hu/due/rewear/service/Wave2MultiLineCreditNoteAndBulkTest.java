@@ -41,7 +41,9 @@ class Wave2MultiLineCreditNoteAndBulkTest {
         DatabaseManager db = new DatabaseManager(tempDir.resolve("wave2-test.db"));
         AppPreferences prefs = new AppPreferences(tempDir.resolve("app.properties"));
         ctx = new AppContext(db, prefs, new I18nManager());
-        adminId = ctx.getUserDao().findByUsername("admin").orElseThrow().id();
+        var user = ctx.getUserDao().findByUsername("admin").orElseThrow();
+        ctx.getSession().login(user);
+        adminId = user.id();
     }
 
     @Test

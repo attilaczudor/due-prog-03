@@ -659,6 +659,7 @@ invoice.entry.partner_required,Select a partner or enter the partner name.,Vála
 invoice.entry.country_invalid,Enter a two-letter country code.,Kétbetűs országkódot adjon meg.
 invoice.entry.total_required,Enter a non-negative net total or add invoice lines.,Adjon meg nem negatív nettó összeget vagy számlatételeket.
 invoice.entry.order_changed,The order changed. Review the updated lines before saving.,A rendelés megváltozott. Mentés előtt ellenőrizze a frissített tételeket.
+invoice.action_denied,You do not have permission to change invoices.,Nincs jogosultsága a számlák módosításához.
 invoice.entry.tax_match,Use the existing partner {0} with this tax number?,A meglévő {0} partnert használja ehhez az adószámhoz?
 invoice.entry.tax_match_multiple,Select an active partner with this tax number or resolve it in Customers.,Válasszon aktív partnert ezzel az adószámmal vagy rendezze az adatot az Ügyfelek nézetben.
 invoice.entry.partner_both,Use {0} as both customer and supplier?,A(z) {0} partner vevő és szállító is legyen?
@@ -945,6 +946,7 @@ nav.transaction,Transaction ID,Tranzakcióazonosító
 nav.message,NAV response,NAV válasza
 nav.save_credentials,Save Credentials,Hitelesítő adatok mentése
 nav.run_queue,Send and Check Now,Küldés és ellenőrzés most
+nav.action_denied,You do not have permission for NAV reporting actions.,Nincs jogosultsága a NAV-adatszolgáltatási műveletekhez.
 nav.retry,Queue Again,Újra sorba
 nav.annul,Request Annulment,Technikai érvénytelenítés kérése
 nav.history,History,Előzmények

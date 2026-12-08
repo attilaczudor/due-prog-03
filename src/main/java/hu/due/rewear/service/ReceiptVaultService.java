@@ -24,10 +24,14 @@ public final class ReceiptVaultService {
 
     private final Path receiptsDir;
     private final InvoiceDao invoiceDao;
+    private final SessionContext session;
+    private final InvoiceService.Access access;
 
-    public ReceiptVaultService(Path receiptsDir, InvoiceDao invoiceDao) {
+    public ReceiptVaultService(Path receiptsDir, InvoiceDao invoiceDao, SessionContext session, InvoiceService.Access access) {
         this.receiptsDir = Objects.requireNonNull(receiptsDir, "receiptsDir").toAbsolutePath().normalize();
         this.invoiceDao = Objects.requireNonNull(invoiceDao, "invoiceDao");
+        this.session = Objects.requireNonNull(session, "session");
+        this.access = Objects.requireNonNull(access, "access");
     }
 
     public Path getReceiptsDir() {
@@ -60,7 +64,8 @@ public final class ReceiptVaultService {
     }
 
     /** Copies {@code sourceFile} into the portable receipts vault and links it to {@code invoiceId}. */
-    public Invoice attachReceipt(long invoiceId, Path sourceFile) throws IOException {
+    public Invoice attachReceipt(long invoiceId, Path sourceFile, long userId) throws IOException {
+        requireAccess(userId);
         Objects.requireNonNull(sourceFile, "sourceFile");
         Invoice inv = invoiceDao.findById(invoiceId)
                 .orElseThrow(() -> new IllegalArgumentException("Invoice not found: " + invoiceId));
@@ -85,7 +90,8 @@ public final class ReceiptVaultService {
     }
 
     /** Removes the receipt link from SQLite and deletes the stored file from the vault if present. */
-    public Invoice removeAttachment(long invoiceId) throws IOException {
+    public Invoice removeAttachment(long invoiceId, long userId) throws IOException {
+        requireAccess(userId);
         Invoice inv = invoiceDao.findById(invoiceId)
                 .orElseThrow(() -> new IllegalArgumentException("Invoice not found: " + invoiceId));
         Optional<Path> existing = resolveAttachment(inv);
@@ -95,6 +101,10 @@ public final class ReceiptVaultService {
         existing.ifPresent(this::deleteUnlinkedReceipt);
         LOG.info("Removed receipt attachment from invoice {}", inv.invoiceNumber());
         return invoiceDao.findById(invoiceId).orElseThrow();
+    }
+
+    private void requireAccess(long userId) {
+        session.requireAuthorizedActor(userId, access::mayManage, "You do not have access to invoice actions.");
     }
 
     private void deleteUnlinkedReceipt(Path receipt) {

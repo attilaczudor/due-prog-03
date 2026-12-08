@@ -238,6 +238,8 @@ class DialogWalkthroughTest {
                 "Apply must be off: enabled=" + seen.enabledButtons());
         assertTrue(seen.hasDisabled(ctx.getI18n().t("invoice.credit_note.btn")),
                 "Issuing a credit note must be off: enabled=" + seen.enabledButtons());
+        assertTrue(seen.hasDisabled(ctx.getI18n().t("invoice.receipt.attach")),
+                "Attaching a receipt must be off: enabled=" + seen.enabledButtons());
         assertTrue(seen.hasEnabled(ctx.getI18n().t("common.close")), "Closing the dialog must still work");
     }
 

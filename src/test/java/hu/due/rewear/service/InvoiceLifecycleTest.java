@@ -51,7 +51,9 @@ class InvoiceLifecycleTest {
         I18nManager i18n = I18nManager.getInstance();
         i18n.loadBundledDefault();
         ctx = new AppContext(db, prefs, i18n);
-        userId = ctx.getUserDao().findByUsername("manager").orElseThrow().id();
+        var user = ctx.getUserDao().findByUsername("manager").orElseThrow();
+        ctx.getSession().login(user);
+        userId = user.id();
     }
 
     private Invoice invoice(InvoiceStatus status, LocalDate issue, LocalDate due) {

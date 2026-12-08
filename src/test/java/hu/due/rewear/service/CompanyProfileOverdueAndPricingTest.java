@@ -45,7 +45,9 @@ class CompanyProfileOverdueAndPricingTest {
         DatabaseManager db = new DatabaseManager(tempDir.resolve("v21-test.db"));
         AppPreferences prefs = new AppPreferences(tempDir.resolve("app.properties"));
         ctx = new AppContext(db, prefs, new I18nManager());
-        adminId = ctx.getUserDao().findByUsername("admin").orElseThrow().id();
+        var user = ctx.getUserDao().findByUsername("admin").orElseThrow();
+        ctx.getSession().login(user);
+        adminId = user.id();
     }
 
     @Test
@@ -152,12 +154,13 @@ class CompanyProfileOverdueAndPricingTest {
         ord = ctx.getOrderService().addPackageToOrder(ord.id(), bale.id(), new BigDecimal("5.00"), adminId);
         List<OrderItem> items = ctx.getOrderItemDao().findByOrderId(ord.id());
         assertEquals(1, items.size());
-        Invoice issued = ctx.getInvoiceService().ensureInvoiceForOrder(orderId, adminId);
 
-        // Negotiate unit price down to 4.25 EUR/kg
+        // The negotiated price is finalised before the invoice is issued.
         Order updated = ctx.getOrderService().updateOrderItemPrice(ord.id(), items.get(0).id(), new BigDecimal("4.25"));
         BigDecimal expectedTotal = bale.weightKg().multiply(new BigDecimal("4.25")).setScale(2, java.math.RoundingMode.HALF_UP);
         assertEquals(0, expectedTotal.compareTo(updated.totalPrice()));
+        Invoice issued = ctx.getInvoiceService().ensureInvoiceForOrder(orderId, adminId);
+        assertEquals(0, expectedTotal.compareTo(issued.netAmount()));
         Invoice invoicedAgain = ctx.getInvoiceService().ensureInvoiceForOrder(orderId, adminId);
         assertEquals(issued.id(), invoicedAgain.id());
         assertEquals(issued.grossAmount(), invoicedAgain.grossAmount());

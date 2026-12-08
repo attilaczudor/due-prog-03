@@ -318,11 +318,12 @@ final class NavIntegrationPanel extends JPanel {
     }
 
     private void runQueueNow() {
+        long userId = ctx.getSession().requireCurrentUser().id();
         // One run at a time from this screen: a second click while NAV is still answering would only find the
         // first run holding every report, but it should not look as if it did something.
         runQueue.setEnabled(false);
         AsyncUiRunner.run(this,
-                () -> ctx.getNavReportingService().runQueue(),
+                () -> ctx.getNavReportingService().runQueue(userId),
                 result -> {
                     runQueue.setEnabled(true);
                     status.setText(t("nav.queue_run", result.submitted(), result.confirmed(),
@@ -331,8 +332,7 @@ final class NavIntegrationPanel extends JPanel {
                 },
                 error -> {
                     runQueue.setEnabled(true);
-                    JOptionPane.showMessageDialog(this, String.valueOf(error.getMessage()),
-                            t("common.error"), JOptionPane.ERROR_MESSAGE);
+                    showActionError(error);
                 });
     }
 
@@ -345,7 +345,7 @@ final class NavIntegrationPanel extends JPanel {
             ctx.getNavReportingService().retry(selected.id(), ctx.getSession().requireCurrentUser().id());
             refreshData();
         } catch (RuntimeException ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), t("common.error"), JOptionPane.ERROR_MESSAGE);
+            showActionError(ex);
         }
     }
 
@@ -366,8 +366,13 @@ final class NavIntegrationPanel extends JPanel {
                     JOptionPane.INFORMATION_MESSAGE);
             refreshData();
         } catch (RuntimeException ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), t("common.error"), JOptionPane.ERROR_MESSAGE);
+            showActionError(ex);
         }
+    }
+
+    private void showActionError(Throwable error) {
+        String message = error instanceof SecurityException ? t("nav.action_denied") : error.getMessage();
+        JOptionPane.showMessageDialog(this, message, t("common.error"), JOptionPane.ERROR_MESSAGE);
     }
 
     private void showHistory() {
