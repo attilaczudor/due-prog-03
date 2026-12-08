@@ -250,14 +250,22 @@ class DialogWalkthroughTest {
         assertFalse(ctx.getPickListService().forDriver(driver.id()).isEmpty(),
                 "Precondition: the demo gives the delivery driver something to collect");
 
-        AtomicReference<TransportView> viewRef = new AtomicReference<>();
-        SwingUtilities.invokeAndWait(() -> {
-            TransportView view = new TransportView(ctx, TransportView.Mode.STAGING);
-            view.refreshData();
-            viewRef.set(view);
-        });
-        Inspection seen = openAndInspect("pick-list", () -> viewRef.get().showPickList());
-
-        assertTrue(seen.enabledButtons().size() > 1, "The preview should offer its actions: " + seen.enabledButtons());
+        String originalLanguage = ctx.getI18n().getActiveLanguage();
+        try {
+            for (String language : List.of("en", "hu")) {
+                AtomicReference<TransportView> viewRef = new AtomicReference<>();
+                SwingUtilities.invokeAndWait(() -> {
+                    ctx.getI18n().setLanguage(language);
+                    TransportView view = new TransportView(ctx, TransportView.Mode.STAGING);
+                    view.refreshData();
+                    viewRef.set(view);
+                });
+                Inspection seen = openAndInspect("pick-list-" + language, () -> viewRef.get().showPickList());
+                assertTrue(seen.enabledButtons().size() > 1,
+                        "The " + language + " preview should offer its actions: " + seen.enabledButtons());
+            }
+        } finally {
+            SwingUtilities.invokeAndWait(() -> ctx.getI18n().setLanguage(originalLanguage));
+        }
     }
 }

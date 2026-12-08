@@ -215,6 +215,30 @@ class PickListServiceTest {
     }
 
     @Test
+    void localizedHeadingsLeaveSpaceBetweenLocationAndProductCode() {
+        I18nManager i18n = new I18nManager();
+        i18n.loadBundledDefault();
+        for (String language : List.of("en", "hu")) {
+            i18n.setLanguage(language);
+            BufferedImage image = new BufferedImage(595, 842, BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = image.createGraphics();
+            try {
+                new PickListPdfExporter(i18n).createPageSource(new PickList(List.of())).paintPage(g, 0, 595f, 842f);
+            } finally {
+                g.dispose();
+            }
+            // On the first page without orders, the header sits between y=154 and y=176.
+            // The product code column begins at x=146, with two points of text padding.
+            for (int y = 156; y < 175; y++) {
+                for (int x = 144; x < 148; x++) {
+                    assertEquals(0xFFFFFF, image.getRGB(x, y) & 0xFFFFFF,
+                            "Heading ink in the location/product-code gutter for " + language + " at " + x + "," + y);
+                }
+            }
+        }
+    }
+
+    @Test
     void theDocumentPaginatesPaintsAndExportsAValidPdf() throws IOException {
         setUp();
         assertEquals(1, PickListPdfExporter.pageCount(0));

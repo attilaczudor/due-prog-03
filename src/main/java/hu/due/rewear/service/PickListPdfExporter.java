@@ -113,12 +113,12 @@ public final class PickListPdfExporter {
         g.setStroke(new BasicStroke(1.5f));
         g.drawLine(Math.round(margin), Math.round(y), Math.round(margin + contentW), Math.round(y));
         g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 9));
-        g.drawString("#", colX[0] + 3, y + 14);
-        g.drawString(i18n.t("intake.location").toUpperCase(Locale.ROOT), colX[1] + 2, y + 14);
-        g.drawString(i18n.t("intake.generated_code").toUpperCase(Locale.ROOT), colX[2] + 2, y + 14);
-        g.drawString("KG", colX[3] + 2, y + 14);
-        g.drawString(i18n.t("orders.order_number").toUpperCase(Locale.ROOT), colX[4] + 2, y + 14);
-        g.drawString(i18n.t("orders.customer").toUpperCase(Locale.ROOT), colX[5] + 2, y + 14);
+        String[] headings = {"#", i18n.t("intake.location"), i18n.t("intake.generated_code"), "KG",
+                i18n.t("orders.order_number"), i18n.t("orders.customer")};
+        for (int i = 0; i < headings.length; i++) {
+            float right = i + 1 < colX.length ? colX[i + 1] : margin + contentW;
+            drawHeading(g, headings[i].toUpperCase(Locale.ROOT), colX[i] + 2, y, right - colX[i] - 4);
+        }
         y += ROW_H;
         g.drawLine(Math.round(margin), Math.round(y), Math.round(margin + contentW), Math.round(y));
 
@@ -165,6 +165,24 @@ public final class PickListPdfExporter {
         String pageStr = i18n.t("print.page_of", pageNum, pages);
         g.drawString("REWEAR WMS — " + i18n.t("picklist.title"), margin, pageH - 22);
         g.drawString(pageStr, margin + contentW - g.getFontMetrics().stringWidth(pageStr), pageH - 22);
+    }
+
+    private static void drawHeading(Graphics2D g, String heading, float x, float y, float width) {
+        FontMetrics metrics = g.getFontMetrics();
+        if (metrics.stringWidth(heading) <= width) {
+            g.drawString(heading, x, y + 14);
+            return;
+        }
+        int split = heading.lastIndexOf(' ');
+        while (split > 0 && metrics.stringWidth(heading.substring(0, split)) > width) {
+            split = heading.lastIndexOf(' ', split - 1);
+        }
+        if (split > 0) {
+            g.drawString(heading.substring(0, split), x, y + 9);
+            g.drawString(truncate(heading.substring(split + 1), metrics, width), x, y + 19);
+        } else {
+            g.drawString(truncate(heading, metrics, width), x, y + 14);
+        }
     }
 
     private float paintSummary(Graphics2D g, float margin, float y, float contentW, PickList list) {
