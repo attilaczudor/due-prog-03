@@ -21,6 +21,7 @@ import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
+import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import java.awt.BorderLayout;
 import java.awt.Desktop;
@@ -62,7 +63,7 @@ public final class EmailView extends JPanel implements NavigableView {
 
     private final JPanel readerCard = new JPanel(new BorderLayout(0, 8));
     private final JLabel readerSubjectLabel = new JLabel("—");
-    private final JLabel readerMetaLabel = new JLabel(" ");
+    private final JTextArea readerMetadata = new JTextArea(2, 0);
     private final JButton openAttachmentBtn = new JButton();
     private final JTextArea readerBodyArea = new JTextArea();
 
@@ -90,15 +91,24 @@ public final class EmailView extends JPanel implements NavigableView {
         // Center split: list + reader
         BrutalistStyle.styleTable(listTable);
         listTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        // Message headers can start with ordinary angle-bracket text.
+        var plainCell = new DefaultTableCellRenderer();
+        plainCell.putClientProperty("html.disable", Boolean.TRUE);
+        listTable.setDefaultRenderer(Object.class, plainCell);
 
         JPanel readerHeader = new JPanel(new BorderLayout(8, 4));
         readerHeader.setOpaque(false);
+        readerSubjectLabel.putClientProperty("html.disable", Boolean.TRUE);
         readerSubjectLabel.setFont(ThemeManager.monoFont(Font.BOLD, 14f));
-        readerMetaLabel.setFont(ThemeManager.monoFont(Font.PLAIN, 11.5f));
+        readerMetadata.setFont(ThemeManager.monoFont(Font.PLAIN, 11.5f));
+        readerMetadata.setEditable(false);
+        readerMetadata.setFocusable(false);
+        readerMetadata.setOpaque(false);
+        readerMetadata.setBorder(BorderFactory.createEmptyBorder());
         JPanel headerText = new JPanel(new BorderLayout(0, 4));
         headerText.setOpaque(false);
         headerText.add(readerSubjectLabel, BorderLayout.NORTH);
-        headerText.add(readerMetaLabel, BorderLayout.CENTER);
+        headerText.add(readerMetadata, BorderLayout.CENTER);
         readerHeader.add(headerText, BorderLayout.CENTER);
         openAttachmentBtn.setVisible(false);
         readerHeader.add(openAttachmentBtn, BorderLayout.EAST);
@@ -227,7 +237,7 @@ public final class EmailView extends JPanel implements NavigableView {
         deleteBtn.setEnabled(hasSelection);
         if (m == null) {
             readerSubjectLabel.setText("—");
-            readerMetaLabel.setText(" ");
+            readerMetadata.setText("");
             readerBodyArea.setText("");
             openAttachmentBtn.setVisible(false);
             return;
@@ -243,14 +253,11 @@ public final class EmailView extends JPanel implements NavigableView {
         }
         readerSubjectLabel.setText(m.subject());
         String ts = m.createdAt() != null ? DT_FMT.format(m.createdAt()) : "";
-        readerMetaLabel.setText("<html>"
-                + "<b>" + i18n.t("email.from") + ":</b> " + m.fromAddress()
-                + " &nbsp;|&nbsp; <b>" + i18n.t("email.to") + ":</b> " + m.toAddresses()
-                + (m.ccAddresses() != null && !m.ccAddresses().isBlank()
-                        ? " &nbsp;|&nbsp; <b>CC:</b> " + m.ccAddresses() : "")
-                + "<br><b>" + i18n.t("common.date") + ":</b> " + ts
-                + " &nbsp;|&nbsp; <b>" + i18n.t("common.status") + ":</b> " + m.deliveryStatus()
-                + "</html>");
+        readerMetadata.setText(i18n.t("email.from") + ": " + m.fromAddress()
+                + "  |  " + i18n.t("email.to") + ": " + m.toAddresses()
+                + (m.ccAddresses() != null && !m.ccAddresses().isBlank() ? "  |  CC: " + m.ccAddresses() : "")
+                + "\n" + i18n.t("common.date") + ": " + ts
+                + "  |  " + i18n.t("common.status") + ": " + m.deliveryStatus());
         readerBodyArea.setText(m.body());
         readerBodyArea.setCaretPosition(0);
         if (m.hasAttachment()) {
@@ -372,7 +379,7 @@ public final class EmailView extends JPanel implements NavigableView {
         cm.getColumn(0).setPreferredWidth(44);
         cm.getColumn(0).setMaxWidth(52);
         cm.getColumn(0).setMinWidth(40);
-        var center = new javax.swing.table.DefaultTableCellRenderer();
+        var center = new DefaultTableCellRenderer();
         center.setHorizontalAlignment(SwingConstants.CENTER);
         cm.getColumn(0).setCellRenderer(center);
         cm.getColumn(1).setPreferredWidth(210);
@@ -410,6 +417,7 @@ public final class EmailView extends JPanel implements NavigableView {
                 simIncomingBtn, openAttachmentBtn);
         BrutalistStyle.applyBoxCard(readerCard, 10, 12);
         BrutalistStyle.styleTable(listTable);
+        readerMetadata.setForeground(ThemeManager.fg());
         readerBodyArea.setBackground(ThemeManager.bg());
         readerBodyArea.setForeground(ThemeManager.fg());
     }
