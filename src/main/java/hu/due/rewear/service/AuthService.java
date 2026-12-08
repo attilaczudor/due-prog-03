@@ -151,6 +151,12 @@ public final class AuthService {
 
     public User updateOwnProfile(long userId, String newHandle, String lastName, String firstName,
                                  String phone, byte[] avatarPng, Long newRoleId) {
+        return updateOwnProfile(userId, newHandle, lastName, firstName, phone, avatarPng, newRoleId, null, null);
+    }
+
+    public User updateOwnProfile(long userId, String newHandle, String lastName, String firstName,
+                                 String phone, byte[] avatarPng, Long newRoleId,
+                                 String currentPassword, String newPassword) {
         if (session.requireCurrentUser().id() != userId) {
             throw new IllegalArgumentException("Only your own profile can be updated here.");
         }
@@ -186,7 +192,20 @@ public final class AuthService {
             // An administrator editing their own profile may not make themselves the one account above them.
             throw new IllegalArgumentException("ADMIN_USER_EDIT_DENIED");
         }
-        userDao.updateAccountSettings(userId, normalizedHandle, ln, fn, phone, avatarPng, effectiveRoleId);
+        String newPasswordHash = null;
+        if (newPassword != null) {
+            if (currentPassword == null || !BCrypt.checkpw(currentPassword, existing.passwordHash())) {
+                throw new IllegalArgumentException("WRONG_PASSWORD");
+            }
+            newPasswordHash = hashPassword(newPassword);
+        }
+        if (!userDao.updateAccountSettings(userId, normalizedHandle, ln, fn, phone, avatarPng, effectiveRoleId,
+                existing.passwordHash(), newPasswordHash)) {
+            if (newPasswordHash != null) {
+                throw new IllegalArgumentException("WRONG_PASSWORD");
+            }
+            throw new IllegalStateException("Profile is no longer available.");
+        }
         User updated = userDao.findById(userId)
                 .orElseThrow(() -> new IllegalStateException("Updated user not found: " + userId));
         session.updateCurrentUser(updated);

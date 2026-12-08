@@ -4,6 +4,7 @@ import hu.due.rewear.config.AppPreferences;
 import hu.due.rewear.config.DatabaseManager;
 import hu.due.rewear.config.DemoDataSeeder;
 import hu.due.rewear.config.SchemaInitializer;
+import hu.due.rewear.dao.DaoException;
 import hu.due.rewear.dao.RoleDao;
 import hu.due.rewear.dao.UserDao;
 import hu.due.rewear.model.RoleCode;
@@ -23,6 +24,7 @@ class AuthServiceTest {
     @TempDir
     Path tempDir;
 
+    private DatabaseManager db;
     private UserDao userDao;
     private RoleDao roleDao;
     private SessionContext session;
@@ -30,7 +32,7 @@ class AuthServiceTest {
 
     @BeforeEach
     void setUp() {
-        DatabaseManager db = new DatabaseManager(tempDir.resolve("auth-test.db"));
+        db = new DatabaseManager(tempDir.resolve("auth-test.db"));
         new SchemaInitializer(db).initialize();
         new DemoDataSeeder(db).seedIfEmpty();
         userDao = new UserDao(db);
@@ -97,6 +99,55 @@ class AuthServiceTest {
         AppPreferences reloaded = new AppPreferences(prefsFile);
         assertEquals("hu", reloaded.getLanguage());
         assertTrue(reloaded.isDarkTheme());
+    }
+
+    @Test
+    void profileAndPasswordSaveTogetherAndRollBackTogether() throws Exception {
+        var user = authService.login("manager", "manager123".toCharArray()).user();
+        assertThrows(IllegalArgumentException.class,
+                () -> authService.updateOwnProfile(user.id(), "bad handle", "Updated", "Manager",
+                        null, null, null, "manager123", "new-demo-pass"));
+        assertEquals(user.passwordHash(), userDao.findById(user.id()).orElseThrow().passwordHash());
+
+        try (var conn = db.getConnection(); var stmt = conn.createStatement()) {
+            stmt.execute("""
+                    CREATE TRIGGER reject_profile_change BEFORE UPDATE OF username ON users
+                    BEGIN SELECT RAISE(ABORT, 'Simulated profile write failure'); END
+                    """);
+            assertThrows(DaoException.class, () -> authService.updateOwnProfile(user.id(), "new.manager", "Updated", "Manager",
+                    "1234", null, null, "manager123", "new-demo-pass"));
+            var afterFailure = userDao.findById(user.id()).orElseThrow();
+            assertEquals(user.username(), afterFailure.username());
+            assertEquals(user.passwordHash(), afterFailure.passwordHash());
+            assertEquals(user.username(), session.requireCurrentUser().username());
+            stmt.execute("DROP TRIGGER reject_profile_change");
+        }
+
+        assertThrows(IllegalArgumentException.class,
+                () -> authService.updateOwnProfile(user.id(), "new.manager", "Updated", "Manager",
+                        "1234", null, null, "wrong-current", "new-demo-pass"));
+        assertEquals(user.username(), userDao.findById(user.id()).orElseThrow().username());
+
+        var updated = authService.updateOwnProfile(user.id(), "new.manager", "Updated", "Manager",
+                "1234", null, null, "manager123", "new-demo-pass");
+        assertEquals("new.manager", updated.username());
+        assertEquals("1234", updated.phone());
+        assertEquals(updated.username(), session.requireCurrentUser().username());
+        assertFalse(authService.login("new.manager", "manager123".toCharArray()).isSuccess());
+        assertTrue(authService.login("new.manager", "new-demo-pass".toCharArray()).isSuccess());
+    }
+
+    @Test
+    void profileSaveDoesNotOverwriteAConcurrentPasswordChange() {
+        var user = authService.login("manager", "manager123".toCharArray()).user();
+        String reset = authService.hashPassword("concurrent-reset");
+        userDao.updatePasswordHash(user.id(), reset);
+
+        assertFalse(userDao.updateAccountSettings(user.id(), "profile.candidate", "Updated", "Manager",
+                null, null, null, user.passwordHash(), authService.hashPassword("stale-profile-update")));
+        var stillCurrent = userDao.findById(user.id()).orElseThrow();
+        assertEquals(user.username(), stillCurrent.username());
+        assertEquals(reset, stillCurrent.passwordHash());
     }
 
     @Test

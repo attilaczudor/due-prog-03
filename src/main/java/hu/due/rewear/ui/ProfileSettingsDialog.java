@@ -630,15 +630,6 @@ public final class ProfileSettingsDialog extends JDialog
         }
 
         try {
-            if (wantsPasswordChange) {
-                boolean changed = ctx.getAuthService().changePassword(user.id(), curPw, newPw);
-                if (!changed) {
-                    JOptionPane.showMessageDialog(this, i18n.t("profile.error.password_wrong"),
-                            i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
-                    return;
-                }
-            }
-
             ctx.getAuthService().updateOwnProfile(
                     user.id(),
                     handleField.getText().trim(),
@@ -646,7 +637,9 @@ public final class ProfileSettingsDialog extends JDialog
                     firstName,
                     phoneField.getText().trim(),
                     pendingAvatarPng,
-                    newRoleId
+                    newRoleId,
+                    wantsPasswordChange ? curPw : null,
+                    wantsPasswordChange ? newPw : null
             );
 
             if (onProfileUpdated != null) {
@@ -656,11 +649,13 @@ public final class ProfileSettingsDialog extends JDialog
                     i18n.t("common.success"), JOptionPane.INFORMATION_MESSAGE);
             dispose();
         } catch (IllegalArgumentException ex) {
-            String msg = switch (ex.getMessage()) {
+            String error = java.util.Objects.toString(ex.getMessage(), i18n.t("common.error"));
+            String msg = switch (error) {
                 case "NAME_REQUIRED" -> i18n.t("profile.error.name_required");
                 case "INVALID_HANDLE" -> i18n.t("profile.error.handle_invalid");
                 case "HANDLE_TAKEN" -> i18n.t("profile.error.handle_taken");
-                default -> ex.getMessage();
+                case "WRONG_PASSWORD" -> i18n.t("profile.error.password_wrong");
+                default -> error;
             };
             JOptionPane.showMessageDialog(this, msg,
                     i18n.t("common.error"), JOptionPane.WARNING_MESSAGE);

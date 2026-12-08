@@ -195,6 +195,13 @@ public final class UserDao {
 
     public void updateAccountSettings(long userId, String username, String lastName, String firstName,
                                       String phone, byte[] avatarPng, Long roleId) {
+        updateAccountSettings(userId, username, lastName, firstName, phone, avatarPng, roleId, null, null);
+    }
+
+    /** Updates the profile and, when requested, replaces the password only if it still matches the verified hash. */
+    public boolean updateAccountSettings(long userId, String username, String lastName, String firstName,
+                                         String phone, byte[] avatarPng, Long roleId,
+                                         String expectedPasswordHash, String newPasswordHash) {
         String ln = lastName == null ? "" : lastName.trim();
         String fn = firstName == null ? "" : firstName.trim();
         String full = (ln + " " + fn).trim();
@@ -206,7 +213,13 @@ public final class UserDao {
         if (roleId != null) {
             sql.append(", role_id = ?");
         }
+        if (newPasswordHash != null) {
+            sql.append(", password_hash = ?");
+        }
         sql.append(" WHERE id = ?");
+        if (newPasswordHash != null) {
+            sql.append(" AND password_hash = ?");
+        }
 
         try (Connection conn = db.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql.toString())) {
@@ -226,8 +239,14 @@ public final class UserDao {
             if (roleId != null) {
                 ps.setLong(idx++, roleId);
             }
-            ps.setLong(idx, userId);
-            ps.executeUpdate();
+            if (newPasswordHash != null) {
+                ps.setString(idx++, newPasswordHash);
+            }
+            ps.setLong(idx++, userId);
+            if (newPasswordHash != null) {
+                ps.setString(idx, expectedPasswordHash);
+            }
+            return ps.executeUpdate() == 1;
         } catch (SQLException e) {
             throw new DaoException("Failed to update user account settings: " + userId, e);
         }
