@@ -13,6 +13,7 @@ import hu.due.rewear.model.OrderStatus;
 import hu.due.rewear.model.PackageFilter;
 import hu.due.rewear.model.PackageStatus;
 import hu.due.rewear.service.DocumentPageSource;
+import hu.due.rewear.service.OrderService.ActiveInvoiceException;
 import hu.due.rewear.util.BusinessClock;
 import hu.due.rewear.util.FormatUtil;
 
@@ -413,7 +414,7 @@ public final class OrdersView extends JPanel implements NavigableView {
             syncingCurrencyCombo = true;
             orderCurrencyCombo.setSelectedItem(order.effectiveCurrencyCode());
             syncingCurrencyCombo = false;
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+            showOrderChangeError(ex);
         }
     }
 
@@ -443,7 +444,7 @@ public final class OrdersView extends JPanel implements NavigableView {
             refreshDataSelecting(order.id());
             scanQrField.requestFocusInWindow();
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+            showOrderChangeError(ex);
         }
     }
 
@@ -477,7 +478,7 @@ public final class OrdersView extends JPanel implements NavigableView {
                 ctx.getOrderService().addPackageToOrder(order.id(), pkg.id(), null, ctx.getSession().requireCurrentUser().id());
                 refreshDataSelecting(order.id());
             } catch (Exception ex) {
-                JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+                showOrderChangeError(ex);
             }
         });
     }
@@ -511,7 +512,7 @@ public final class OrdersView extends JPanel implements NavigableView {
             ctx.getOrderService().updateOrderItemPrice(order.id(), item.id(), newPrice);
             refreshDataSelecting(order.id());
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+            showOrderChangeError(ex);
         }
     }
 
@@ -525,7 +526,7 @@ public final class OrdersView extends JPanel implements NavigableView {
                     ctx.getSession().requireCurrentUser().id());
             refreshDataSelecting(order.id());
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), ctx.getI18n().t("common.error"), JOptionPane.ERROR_MESSAGE);
+            showOrderChangeError(ex);
         }
     }
 
@@ -561,8 +562,15 @@ public final class OrdersView extends JPanel implements NavigableView {
             refreshDataSelecting(order.id());
         } catch (Exception ex) {
             syncStatusDropdown(order.status());
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+            showOrderChangeError(ex);
         }
+    }
+
+    private void showOrderChangeError(Exception error) {
+        var i18n = ctx.getI18n();
+        String message = error instanceof ActiveInvoiceException
+                ? i18n.t("orders.active_invoice") : error.getMessage();
+        JOptionPane.showMessageDialog(this, message, i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
     }
 
     private void handlePreviewDocuments() {
@@ -579,7 +587,7 @@ public final class OrdersView extends JPanel implements NavigableView {
 
             List<DocumentPageSource> documents = new ArrayList<>();
             documents.add(ctx.getDeliveryNotePdfExporter().createPageSource(order, customer, items));
-            ctx.getInvoiceDao().findByOrderId(order.id()).ifPresent(invoice ->
+            ctx.getInvoiceDao().findActiveForOrder(order.id()).ifPresent(invoice ->
                     documents.add(ctx.getInvoicePdfExporter().createPageSource(
                             invoice, ctx.getInvoiceService().findItems(invoice.id()))));
 

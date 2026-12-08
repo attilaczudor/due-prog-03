@@ -42,6 +42,10 @@ public final class InvoiceDao {
             JOIN users u ON u.id = i.created_by
             """;
 
+    private static final String ORDER_INVOICES = BASE_SELECT + """
+            WHERE i.order_id = ? AND i.direction = 'OUTGOING' AND i.category <> 'CREDIT_NOTE'
+            """;
+
     private final DatabaseManager db;
 
     public InvoiceDao(DatabaseManager db) {
@@ -115,10 +119,30 @@ public final class InvoiceDao {
     }
 
     public Optional<Invoice> findByOrderId(Connection conn, long orderId) throws SQLException {
-        String sql = BASE_SELECT + """
-                WHERE i.order_id = ? AND i.direction = 'OUTGOING' AND i.category <> 'CREDIT_NOTE'
-                ORDER BY i.id DESC LIMIT 1
-                """;
+        return findOrderInvoice(conn, orderId, ORDER_INVOICES + " ORDER BY i.id DESC LIMIT 1");
+    }
+
+    public Optional<Invoice> findActiveForOrder(long orderId) {
+        try (Connection conn = db.getConnection()) {
+            return findActiveForOrder(conn, orderId);
+        } catch (SQLException e) {
+            throw new DaoException("Failed to find active invoice for order: " + orderId, e);
+        }
+    }
+
+    /** A credited, paid original stays paid for the ledger, but no longer covers the order. */
+    public Optional<Invoice> findActiveForOrder(Connection conn, long orderId) throws SQLException {
+        return findOrderInvoice(conn, orderId, ORDER_INVOICES + """
+                AND i.status <> 'CANCELLED'
+                AND NOT EXISTS (
+                    SELECT 1 FROM invoices credit
+                    WHERE credit.category = 'CREDIT_NOTE' AND credit.credit_for_invoice_id = i.id
+                )
+                ORDER BY i.status = 'DRAFT', i.id DESC LIMIT 1
+                """);
+    }
+
+    private Optional<Invoice> findOrderInvoice(Connection conn, long orderId, String sql) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, orderId);
             try (ResultSet rs = ps.executeQuery()) {

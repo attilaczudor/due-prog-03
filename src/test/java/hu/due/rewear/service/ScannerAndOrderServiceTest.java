@@ -5,6 +5,7 @@ import hu.due.rewear.config.DemoDataSeeder;
 import hu.due.rewear.config.SchemaInitializer;
 import hu.due.rewear.dao.CustomerDao;
 import hu.due.rewear.dao.InventoryPackageDao;
+import hu.due.rewear.dao.InvoiceDao;
 import hu.due.rewear.dao.OrderDao;
 import hu.due.rewear.dao.OrderItemDao;
 import hu.due.rewear.dao.StockMovementDao;
@@ -59,7 +60,7 @@ class ScannerAndOrderServiceTest {
         userDao = new UserDao(db);
         qrService = new QrCodeService();
         scannerService = new ScannerService(new ProductCodeService(), qrService, packageDao, movementDao);
-        orderService = new OrderService(db, orderDao, orderItemDao, packageDao, movementDao);
+        orderService = new OrderService(db, orderDao, orderItemDao, packageDao, movementDao, new InvoiceDao(db));
     }
 
     @Test

@@ -5,6 +5,7 @@ import hu.due.rewear.dao.OrderDemandDao.Product;
 import hu.due.rewear.model.Order;
 import hu.due.rewear.model.OrderStatus;
 import hu.due.rewear.service.OrderService.Availability;
+import hu.due.rewear.service.OrderService.ActiveInvoiceException;
 
 import javax.swing.*;
 import java.awt.BorderLayout;
@@ -68,7 +69,9 @@ final class OrderDemandDialog extends JDialog {
                 action.run();
                 if (isDisplayable()) refresh();
             } catch (RuntimeException ex) {
-                JOptionPane.showMessageDialog(this, ex.getMessage(), t("common.error"), JOptionPane.ERROR_MESSAGE);
+                String message = ex instanceof ActiveInvoiceException
+                        ? t("orders.active_invoice") : ex.getMessage();
+                JOptionPane.showMessageDialog(this, message, t("common.error"), JOptionPane.ERROR_MESSAGE);
                 refresh();
             }
         });

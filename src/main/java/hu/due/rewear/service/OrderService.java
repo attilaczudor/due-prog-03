@@ -2,6 +2,7 @@ package hu.due.rewear.service;
 
 import hu.due.rewear.config.DatabaseManager;
 import hu.due.rewear.dao.InventoryPackageDao;
+import hu.due.rewear.dao.InvoiceDao;
 import hu.due.rewear.dao.OrderDao;
 import hu.due.rewear.dao.OrderDemandDao;
 import hu.due.rewear.dao.OrderDemandDao.Product;
@@ -42,22 +43,31 @@ public final class OrderService {
     private final OrderItemDao orderItemDao;
     private final InventoryPackageDao packageDao;
     private final StockMovementDao movementDao;
+    private final InvoiceDao invoiceDao;
     private final OrderDemandDao demand = new OrderDemandDao();
 
     public record Availability(OrderDemandDao.Line line, int reserved, int available) {
         public int shortage() { return Math.max(0, line.quantity() - reserved - available); }
     }
 
+    public static final class ActiveInvoiceException extends IllegalStateException {
+        public ActiveInvoiceException() {
+            super("Credit the linked invoice before changing the order.");
+        }
+    }
+
     public OrderService(DatabaseManager db,
                         OrderDao orderDao,
                         OrderItemDao orderItemDao,
                         InventoryPackageDao packageDao,
-                        StockMovementDao movementDao) {
+                        StockMovementDao movementDao,
+                        InvoiceDao invoiceDao) {
         this.db = db;
         this.orderDao = orderDao;
         this.orderItemDao = orderItemDao;
         this.packageDao = packageDao;
         this.movementDao = movementDao;
+        this.invoiceDao = invoiceDao;
     }
 
     private NotificationService notificationService;
@@ -186,6 +196,7 @@ public final class OrderService {
             if (order.deliveryDate() == null || order.status() != OrderStatus.DRAFT) {
                 throw new IllegalStateException("Only scheduled draft orders can be allocated.");
             }
+            requireNoActiveInvoice(conn, orderId);
             requireAssignedCollection(order);
             var lines = demand.lines(conn, orderId);
             if (lines.isEmpty()) throw new IllegalStateException("Add the customer's requested products first.");
@@ -255,6 +266,7 @@ public final class OrderService {
             if (order.status() != OrderStatus.DRAFT && order.status() != OrderStatus.PACKING) {
                 throw new IllegalStateException("Cannot add packages to order in status: " + order.status());
             }
+            requireNoActiveInvoice(conn, orderId);
             InventoryPackage available = packageDao.findById(conn, packageId)
                     .orElseThrow(() -> new IllegalArgumentException("Package not found: " + packageId));
             if (available.status() != PackageStatus.IN_STOCK) {
@@ -457,30 +469,29 @@ public final class OrderService {
      * recalculating every allocated package's unit price and updating order totals.
      */
     public Order changeOrderCurrency(long orderId, String targetCurrencyCode) {
-        Order order = orderDao.findById(orderId)
-                .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
-        if (order.status() != OrderStatus.DRAFT && order.status() != OrderStatus.PACKING) {
-            throw new IllegalStateException("Cannot change currency for order in status: " + order.status());
-        }
         String cur = (targetCurrencyCode != null && !targetCurrencyCode.isBlank())
                 ? targetCurrencyCode.trim().toUpperCase(Locale.ROOT) : "EUR";
-        if (order.effectiveCurrencyCode().equalsIgnoreCase(cur)) {
-            return order;
-        }
         int decimals = CurrencyDef.defaultDecimalsFor(cur);
-        List<OrderItem> items = orderItemDao.findByOrderId(orderId);
-        db.runInTransaction(conn -> {
+        return db.executeInTransaction(conn -> {
+            Order order = requireOrder(conn, orderId);
+            if (order.status() != OrderStatus.DRAFT && order.status() != OrderStatus.PACKING) {
+                throw new IllegalStateException("Cannot change currency for order in status: " + order.status());
+            }
+            if (order.effectiveCurrencyCode().equalsIgnoreCase(cur)) {
+                return order;
+            }
+            requireNoActiveInvoice(conn, orderId);
             orderDao.updateCurrency(conn, orderId, cur);
-            for (OrderItem item : items) {
+            for (OrderItem item : orderItemDao.findByOrderId(conn, orderId)) {
                 InventoryPackage pkg = packageDao.findById(conn, item.packageId()).orElseThrow();
                 BigDecimal unitPrice = pkg.effectivePricePerKg(cur);
                 BigDecimal lineTotal = CurrencyDef.roundForScale(pkg.weightKg().multiply(unitPrice), decimals);
                 orderItemDao.updateItemPricing(conn, item.id(), unitPrice, lineTotal);
             }
             recalculateTotals(conn, orderId, decimals);
+            LOG.info("Changed order {} currency to {}", order.orderNumber(), cur);
+            return requireOrder(conn, orderId);
         });
-        LOG.info("Changed order {} currency to {}", order.orderNumber(), cur);
-        return orderDao.findById(orderId).orElseThrow();
     }
 
     /**
@@ -491,28 +502,25 @@ public final class OrderService {
         if (newPricePerKg == null || newPricePerKg.compareTo(BigDecimal.ZERO) < 0) {
             throw new IllegalArgumentException("Price per kg must be >= 0");
         }
-        Order order = orderDao.findById(orderId)
-                .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
-        if (order.status() != OrderStatus.DRAFT && order.status() != OrderStatus.PACKING) {
-            throw new IllegalStateException("Cannot edit prices on order in status: " + order.status());
-        }
-        OrderItem target = orderItemDao.findByOrderId(orderId).stream()
-                .filter(i -> i.id() == orderItemId)
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Order item not found: " + orderItemId));
-
-        int decimals = order.currencyDecimals();
-        BigDecimal roundedUnit = CurrencyDef.roundForScale(newPricePerKg, decimals);
-        BigDecimal lineTotal = CurrencyDef.roundForScale(target.weightKg().multiply(roundedUnit), decimals);
-
-        db.runInTransaction(conn -> {
+        return db.executeInTransaction(conn -> {
+            Order order = requireOrder(conn, orderId);
+            if (order.status() != OrderStatus.DRAFT && order.status() != OrderStatus.PACKING) {
+                throw new IllegalStateException("Cannot edit prices on order in status: " + order.status());
+            }
+            requireNoActiveInvoice(conn, orderId);
+            OrderItem target = orderItemDao.findByOrderId(conn, orderId).stream()
+                    .filter(i -> i.id() == orderItemId)
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("Order item not found: " + orderItemId));
+            int decimals = order.currencyDecimals();
+            BigDecimal roundedUnit = CurrencyDef.roundForScale(newPricePerKg, decimals);
+            BigDecimal lineTotal = CurrencyDef.roundForScale(target.weightKg().multiply(roundedUnit), decimals);
             orderItemDao.updateItemPricing(conn, orderItemId, roundedUnit, lineTotal);
             recalculateTotals(conn, orderId, decimals);
+            LOG.info("Updated item {} on order {} to {} {}/kg", target.packageQrCode(),
+                    order.orderNumber(), roundedUnit, order.effectiveCurrencyCode());
+            return requireOrder(conn, orderId);
         });
-
-        LOG.info("Updated item {} on order {} to {} {}/kg", target.packageQrCode(),
-                order.orderNumber(), roundedUnit, order.effectiveCurrencyCode());
-        return orderDao.findById(orderId).orElseThrow();
     }
 
     public Order removeItemFromOrder(long orderId, long orderItemId, long userId) {
@@ -525,6 +533,7 @@ public final class OrderService {
             if (order.status() != OrderStatus.DRAFT && order.status() != OrderStatus.PACKING) {
                 throw new IllegalStateException("Cannot modify order in status: " + order.status());
             }
+            requireNoActiveInvoice(conn, orderId);
             OrderItem target = orderItemDao.findByOrderId(conn, orderId).stream()
                     .filter(i -> i.id() == orderItemId)
                     .findFirst()
@@ -565,9 +574,8 @@ public final class OrderService {
             if (current == targetStatus) {
                 return order;
             }
-            if (current == OrderStatus.SHIPPED && hasActiveOrderInvoice(conn, orderId)) {
-                // Scheduled or not: an invoice says the goods left, and the order cannot say otherwise.
-                throw new IllegalStateException("Cancel or credit the linked invoice before reopening this order.");
+            if (current == OrderStatus.SHIPPED || targetStatus == OrderStatus.CANCELLED) {
+                requireNoActiveInvoice(conn, orderId);
             }
             if (current == OrderStatus.SHIPPED && targetStatus == OrderStatus.CANCELLED) {
                 // The packages are on a lorry. Cancelling would put them back on sale; reopening the shipment
@@ -657,10 +665,9 @@ public final class OrderService {
         });
     }
 
-    private static boolean hasActiveOrderInvoice(Connection conn, long orderId) throws SQLException {
-        try (var ps = conn.prepareStatement("SELECT 1 FROM invoices WHERE order_id=? AND status<>'CANCELLED' LIMIT 1")) {
-            ps.setLong(1, orderId);
-            try (var rows = ps.executeQuery()) { return rows.next(); }
+    private void requireNoActiveInvoice(Connection conn, long orderId) throws SQLException {
+        if (invoiceDao.findActiveForOrder(conn, orderId).isPresent()) {
+            throw new ActiveInvoiceException();
         }
     }
 

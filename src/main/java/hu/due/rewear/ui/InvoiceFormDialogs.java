@@ -494,7 +494,7 @@ final class InvoiceFormDialogs {
             updating = true;
             try {
                 reviewed = order == null ? null : ctx.getInvoiceService().reviewOrder(order.id());
-                existing = order == null ? null : ctx.getInvoiceDao().findByOrderId(order.id())
+                existing = order == null ? null : ctx.getInvoiceDao().findActiveForOrder(order.id())
                         .filter(invoice -> invoice.status() != InvoiceStatus.DRAFT).orElse(null);
                 orderLines.model.setRowCount(0);
                 if (reviewed != null) {

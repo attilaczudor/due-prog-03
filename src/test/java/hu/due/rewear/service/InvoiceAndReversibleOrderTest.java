@@ -27,7 +27,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -127,6 +129,62 @@ class InvoiceAndReversibleOrderTest {
         assertEquals(0, latest.items().get(0).lineTotal().compareTo(saved.netAmount()));
         assertEquals(saved.id(), service.saveReviewedOrder(latest, null, userId).id());
         assertEquals(1, ctx.getInvoiceArchiveService().countInvoices());
+    }
+
+    @Test
+    void issuedInvoiceLocksOrderEditsUntilCreditedAndKeepsCorrectionHistory() {
+        assertInvoiceCorrection(InvoiceStatus.ISSUED);
+    }
+
+    @Test
+    void paidInvoiceCanBeReissuedAfterCreditWithoutChangingItsPaymentHistory() {
+        assertInvoiceCorrection(InvoiceStatus.PAID);
+    }
+
+    private void assertInvoiceCorrection(InvoiceStatus originalStatus) {
+        var orders = ctx.getOrderService();
+        var invoices = ctx.getInvoiceService();
+        var dao = ctx.getInvoiceDao();
+        var buyer = ctx.getCustomerDao().findBuyers(true).get(0);
+        long orderId = orders.createOrder(buyer.id(), "EUR", null, userId).id();
+        var stock = ctx.getPackageDao().findByFilter(null).stream()
+                .filter(p -> p.status() == PackageStatus.IN_STOCK).limit(2).toList();
+        orders.addPackageToOrder(orderId, stock.get(0).id(), BigDecimal.TEN, userId);
+        Invoice original = invoices.ensureInvoiceForOrder(orderId, userId);
+        if (originalStatus == InvoiceStatus.PAID) {
+            invoices.changeStatus(original.id(), originalStatus, userId);
+        }
+        OrderItem line = ctx.getOrderItemDao().findByOrderId(orderId).get(0);
+
+        assertAll("an order with a current invoice cannot change financially",
+                () -> assertThrows(IllegalStateException.class,
+                        () -> orders.addPackageToOrder(orderId, stock.get(1).id(), BigDecimal.TEN, userId)),
+                () -> assertThrows(IllegalStateException.class, () -> orders.removeItemFromOrder(orderId, line.id(), userId)),
+                () -> assertThrows(IllegalStateException.class, () -> orders.updateOrderItemPrice(orderId, line.id(), BigDecimal.ONE)),
+                () -> assertThrows(IllegalStateException.class, () -> orders.changeOrderCurrency(orderId, "HUF")),
+                () -> assertThrows(IllegalStateException.class, () -> orders.cancelOrder(orderId, userId)));
+        assertEquals(List.of(line), ctx.getOrderItemDao().findByOrderId(orderId));
+        assertEquals(PackageStatus.IN_STOCK, ctx.getPackageDao().findById(stock.get(1).id()).orElseThrow().status());
+
+        Invoice credit = invoices.issueCreditNote(original.id(), userId);
+        assertEquals(InvoiceCategory.CREDIT_NOTE, credit.category());
+        Long creditedId = ctx.getDatabaseManager().executeInTransaction(conn -> dao.findCreditForInvoiceId(conn, credit.id()));
+        assertEquals(original.id(), creditedId);
+        assertEquals(originalStatus == InvoiceStatus.PAID ? InvoiceStatus.PAID : InvoiceStatus.CANCELLED,
+                dao.findById(original.id()).orElseThrow().status());
+        assertEquals(original.id(), dao.findByOrderId(orderId).orElseThrow().id());
+        assertTrue(invoices.history(original.id()).stream().anyMatch(event -> event.eventType().equals("CREDIT_NOTE_ISSUED")));
+
+        var corrected = orders.updateOrderItemPrice(orderId, line.id(), BigDecimal.valueOf(18));
+        Invoice replacement = invoices.ensureInvoiceForOrder(orderId, userId);
+        assertNotEquals(original.invoiceNumber(), replacement.invoiceNumber());
+        assertEquals(0, corrected.totalPrice().compareTo(replacement.netAmount()));
+        assertNotEquals(0, original.netAmount().compareTo(replacement.netAmount()));
+        assertEquals(replacement.id(), invoices.ensureInvoiceForOrder(orderId, userId).id());
+        for (Invoice document : List.of(original, credit, replacement)) {
+            String path = ctx.getDatabaseManager().executeInTransaction(conn -> dao.findArchivedPdfPath(conn, document.id()));
+            assertTrue(ctx.getInvoiceArchiveService().resolve(path).isPresent());
+        }
     }
 
     @Test

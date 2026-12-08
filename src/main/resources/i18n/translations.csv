@@ -194,6 +194,7 @@ orders.scan_placeholder,Scan or enter QR code + Enter...,Olvasson be QR kódot +
 orders.add_from_stock,Pick from Stock,Kiválasztás készletből
 orders.remove_item,Remove Selected Item,Tétel eltávolítása
 orders.cancel_order,Cancel Order,Rendelés törlése
+orders.active_invoice,Credit the linked invoice before changing the order.,A rendelés módosítása előtt sztornózza a kapcsolódó számlát.
 orders.empty_stock,No available IN_STOCK packages to pick.,Nincs szabad (Készleten lévő) választható csomag.
 orders.select_order,Please select an order first.,Kérjük előbb válasszon ki egy rendelést.
 orders.delivery_note.title,DELIVERY NOTE / PACKING LIST,SZÁLLÍTÓLEVÉL / CSOMAGJEGYZÉK

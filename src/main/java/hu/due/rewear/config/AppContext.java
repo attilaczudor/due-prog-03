@@ -247,7 +247,7 @@ public final class AppContext {
         this.authService = new AuthService(userDao, session, roleDao);
         this.qrCodeService = new QrCodeService();
         this.inventoryService = new InventoryService(databaseManager, packageDao, movementDao, productCodeService);
-        this.orderService = new OrderService(databaseManager, orderDao, orderItemDao, packageDao, movementDao);
+        this.orderService = new OrderService(databaseManager, orderDao, orderItemDao, packageDao, movementDao, invoiceDao);
         this.scannerService = new ScannerService(productCodeService, qrCodeService, packageDao, movementDao);
         this.ticketLabelPainter = new TicketLabelPainter(qrCodeService, i18n);
         this.labelPdfExporter = new LabelPdfExporter(ticketLabelPainter);

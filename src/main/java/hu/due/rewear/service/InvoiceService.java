@@ -182,7 +182,7 @@ public final class InvoiceService {
         Order order = reviewed.order();
         Customer customer = reviewed.customer();
         List<OrderItem> orderItems = reviewed.items();
-        Invoice prior = invoiceDao.findByOrderId(order.id()).orElse(null);
+        Invoice prior = invoiceDao.findActiveForOrder(order.id()).orElse(null);
         TaxType effectiveTax = chosenTax != null ? chosenTax
                 : prior != null ? financeConfigDao.findTaxTypeByCode(prior.effectiveTaxTypeCode())
                         .orElseGet(() -> resolveDefaultTaxForCustomer(customer))
@@ -204,7 +204,7 @@ public final class InvoiceService {
         LocalDateTime now = BusinessClock.now();
 
         return saveWithDocuments(conn -> {
-            Invoice existing = invoiceDao.findByOrderId(conn, order.id()).orElse(null);
+            Invoice existing = invoiceDao.findActiveForOrder(conn, order.id()).orElse(null);
             if (existing != null && existing.status() != InvoiceStatus.DRAFT) return existing.id();
             if (!reviewed.equals(reviewOrder(conn, order.id()))) throw new OrderChangedException();
             if (order.deliveryDate() != null && order.status() != OrderStatus.SHIPPED) {
