@@ -88,7 +88,7 @@ public final class OrderService {
         LocalDateTime now = BusinessClock.now();
         String cur = (currencyCode != null && !currencyCode.isBlank()) ? currencyCode.trim().toUpperCase(Locale.ROOT) : "EUR";
         String cleanNotes = notes != null && !notes.isBlank() ? notes.trim() : null;
-        long orderId = db.executeInTransaction(conn -> {
+        long orderId = db.executeInImmediateTransaction(conn -> {
             String orderNumber = orderDao.generateNextOrderNumber(conn);
             return orderDao.insert(conn, orderNumber, customerId, OrderStatus.DRAFT, cur,
                     BigDecimal.ZERO, BigDecimal.ZERO, cleanNotes, userId, now, null);
@@ -123,7 +123,7 @@ public final class OrderService {
                                   Map<Product, Integer> products, long userId) {
         Objects.requireNonNull(date, "Select a delivery date.");
         String code = Objects.requireNonNull(currency, "Select an order currency.").strip().toUpperCase(Locale.ROOT);
-        return db.executeInTransaction(conn -> {
+        return db.executeInImmediateTransaction(conn -> {
             if (source != null) {
                 var existing = demand.bySource(conn, source, externalId);
                 if (existing.isPresent()) return orderDao.findById(conn, existing.getAsLong()).orElseThrow();

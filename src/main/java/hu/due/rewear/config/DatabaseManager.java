@@ -1,6 +1,8 @@
 package hu.due.rewear.config;
 
 import hu.due.rewear.dao.DaoException;
+import org.sqlite.SQLiteConfig;
+import org.sqlite.SQLiteConnection;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -78,9 +80,18 @@ public final class DatabaseManager {
     }
 
     public <T> T executeInTransaction(SqlFunction<T> action) {
+        return executeInTransaction(action, false);
+    }
+
+    /** Reserve the SQLite writer before reading values that determine the write. */
+    public <T> T executeInImmediateTransaction(SqlFunction<T> action) {
+        return executeInTransaction(action, true);
+    }
+
+    private <T> T executeInTransaction(SqlFunction<T> action, boolean immediate) {
         try (Connection conn = getConnection()) {
             boolean previousAutoCommit = conn.getAutoCommit();
-            conn.setAutoCommit(false);
+            beginTransaction(conn, immediate);
             try {
                 T result = action.apply(conn);
                 conn.commit();
@@ -116,6 +127,23 @@ public final class DatabaseManager {
             }
         } catch (SQLException e) {
             throw new DaoException("Database connection error: " + e.getMessage(), e);
+        }
+    }
+
+    private static void beginTransaction(Connection conn, boolean immediate) throws SQLException {
+        if (!immediate) {
+            conn.setAutoCommit(false);
+            return;
+        }
+        var config = conn.unwrap(SQLiteConnection.class).getConnectionConfig();
+        var previous = config.getTransactionMode();
+        config.setTransactionMode(SQLiteConfig.TransactionMode.IMMEDIATE);
+        try {
+            conn.setAutoCommit(false);
+        } finally {
+            // The driver starts another transaction after commit or rollback. Leave that one deferred
+            // so it does not acquire a new writer lock after the application has completed its work.
+            config.setTransactionMode(previous);
         }
     }
 

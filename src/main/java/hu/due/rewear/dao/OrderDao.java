@@ -125,23 +125,7 @@ public final class OrderDao {
     public String generateNextOrderNumber(Connection conn) throws SQLException {
         int year = BusinessClock.today().getYear();
         String prefix = "ORD-" + year + "-";
-        String sql = "SELECT order_number FROM orders WHERE order_number LIKE ? ORDER BY order_number DESC LIMIT 1";
-        int nextSeq = 1;
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, prefix + "%");
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    String last = rs.getString(1);
-                    String tail = last.substring(prefix.length());
-                    try {
-                        nextSeq = Integer.parseInt(tail) + 1;
-                    } catch (NumberFormatException ignored) {
-                        nextSeq = 1;
-                    }
-                }
-            }
-        }
-        return String.format("%s%04d", prefix, nextSeq);
+        return YearlyNumber.next(conn, "SELECT order_number AS number FROM orders", prefix);
     }
 
     public long insert(Connection conn, String orderNumber, long customerId, OrderStatus status,

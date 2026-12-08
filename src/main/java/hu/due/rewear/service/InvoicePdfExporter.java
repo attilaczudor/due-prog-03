@@ -189,11 +189,14 @@ public final class InvoicePdfExporter {
                 ? i18n.t("invoice.credit_note.pdf_title").toUpperCase(Locale.ROOT)
                 : i18n.t("invoice.pdf.title").toUpperCase(Locale.ROOT)
                         + " // " + i18n.t("invoice.direction." + inv.direction().name()).toUpperCase(Locale.ROOT);
-        g.drawString(title, margin + 46, y + 27);
+        float titleX = margin + 46;
+        g.drawString(title, titleX, y + 27);
+        float numberLeft = titleX + g.getFontMetrics().stringWidth(title) + 10;
+        float numberRight = margin + contentW - 10;
 
         g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 11));
-        int numW = g.getFontMetrics().stringWidth(inv.invoiceNumber());
-        g.drawString(inv.invoiceNumber(), margin + contentW - numW - 10, y + 27);
+        g.setFont(fittedFont(g, inv.invoiceNumber(), Math.max(1, numberRight - numberLeft)));
+        g.drawString(inv.invoiceNumber(), numberRight - g.getFontMetrics().stringWidth(inv.invoiceNumber()), y + 27);
         y += 56;
 
         if (pageNum == 1) {
@@ -230,8 +233,7 @@ public final class InvoicePdfExporter {
             BufferedImage qr = qrService.generateQrImage(inv.invoiceNumber(), 220);
             g.drawImage(qr, Math.round(qx), Math.round(y), Math.round(qrSize), Math.round(qrSize), null);
             g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 7));
-            int capW = g.getFontMetrics().stringWidth(inv.invoiceNumber());
-            g.drawString(inv.invoiceNumber(), qx + (qrSize - capW) / 2f, y + qrSize + 12);
+            paintQrCaption(g, inv.invoiceNumber(), qx, y + qrSize + 12, qrSize);
 
             y += boxH + 12;
 
@@ -357,7 +359,7 @@ public final class InvoicePdfExporter {
         g.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 8));
         String footer = "REWEAR WMS  //  " + inv.invoiceNumber() + "  //  "
                 + i18n.t("print.page_of", pageNum, totalPages);
-        g.drawString(footer, margin, pageH - 22f);
+        drawFittedLine(g, footer, margin, pageH - 22f, contentW);
     }
 
     private void paintCompanyBlock(Graphics2D g, String header, String currencyCode, float x, float y, float width) {
@@ -389,9 +391,32 @@ public final class InvoicePdfExporter {
 
     private static void drawFittedLine(Graphics2D g, String text, float x, float y, float availableWidth) {
         Font font = g.getFont();
-        int width = g.getFontMetrics().stringWidth(text);
-        if (width > availableWidth) g.setFont(font.deriveFont(font.getSize2D() * availableWidth / width));
+        g.setFont(fittedFont(g, text, availableWidth));
         g.drawString(text, x, y);
+        g.setFont(font);
+    }
+
+    private static Font fittedFont(Graphics2D g, String text, float availableWidth) {
+        Font font = g.getFont();
+        int width = g.getFontMetrics().stringWidth(text);
+        return width > availableWidth ? font.deriveFont(font.getSize2D() * availableWidth / width) : font;
+    }
+
+    private static void paintQrCaption(Graphics2D g, String number, float x, float y, float width) {
+        if (g.getFontMetrics().stringWidth(number) <= width) {
+            drawCenteredCaptionLine(g, number, x, y, width);
+            return;
+        }
+        int split = number.offsetByCodePoints(0, (number.codePointCount(0, number.length()) + 1) / 2);
+        drawCenteredCaptionLine(g, number.substring(0, split), x, y, width);
+        drawCenteredCaptionLine(g, number.substring(split), x, y + 9, width);
+    }
+
+    private static void drawCenteredCaptionLine(Graphics2D g, String text, float x, float y, float width) {
+        Font font = g.getFont();
+        g.setFont(fittedFont(g, text, width));
+        float padding = Math.max(0, (width - g.getFontMetrics().stringWidth(text)) / 2f);
+        g.drawString(text, x + padding, y);
         g.setFont(font);
     }
 

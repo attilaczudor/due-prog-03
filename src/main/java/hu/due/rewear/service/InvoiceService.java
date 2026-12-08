@@ -53,6 +53,9 @@ public final class InvoiceService {
     private static final Logger LOG = LoggerFactory.getLogger(InvoiceService.class);
     public static final BigDecimal DEFAULT_VAT_RATE = new BigDecimal("27.00");
 
+    private static final java.util.regex.Pattern GENERATED_OUTGOING_NUMBER =
+            java.util.regex.Pattern.compile("(?:INV-OUT|CN)-[0-9]{4}-", java.util.regex.Pattern.CASE_INSENSITIVE);
+
     /**
      * Where issued documents are announced for tax reporting. It starts as a no-op so that invoicing works on
      * its own, and the application context replaces it with the NAV integration once that is built.
@@ -437,13 +440,16 @@ public final class InvoiceService {
         InvoiceStatus effStatus = status != null ? status : InvoiceStatus.ISSUED;
         LocalDate paidDate = effStatus == InvoiceStatus.PAID ? effIssue : null;
 
+        String manualNumber = optionalInvoiceNumber == null ? "" : optionalInvoiceNumber.trim();
+        if (direction == InvoiceDirection.OUTGOING && GENERATED_OUTGOING_NUMBER.matcher(manualNumber).lookingAt()) {
+            throw new IllegalArgumentException("Only the application may assign numbers in the outgoing invoice and credit note series.");
+        }
+
         final BigDecimal finalNet = net;
         return saveWithDocuments(conn -> {
             Long partnerId = partner.id();
             if (savePartner) partnerId = linkManualPartner(conn, partner, direction, cur);
-            String invNo = (optionalInvoiceNumber != null && !optionalInvoiceNumber.isBlank())
-                    ? optionalInvoiceNumber.trim()
-                    : invoiceDao.generateNextInvoiceNumber(conn, direction);
+            String invNo = manualNumber.isBlank() ? invoiceDao.generateNextInvoiceNumber(conn, direction) : manualNumber;
             long id = invoiceDao.insert(conn, invNo, direction, category, null, partnerId,
                     partnerName.trim(), partner.taxNumber(), partner.address(), partner.email(),
                     effStatus, effIssue, effDue, paidDate, finalNet, effectiveVat, effectiveTaxCode, vat, gross,
@@ -482,7 +488,7 @@ public final class InvoiceService {
         var files = new StoredDocuments();
         Invoice result;
         try {
-            result = db.executeInTransaction(conn -> {
+            result = db.executeInImmediateTransaction(conn -> {
                 long id = save.apply(conn);
                 Invoice invoice = invoiceDao.findById(conn, id).orElseThrow();
                 try {

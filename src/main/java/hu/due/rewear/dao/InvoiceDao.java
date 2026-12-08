@@ -46,6 +46,8 @@ public final class InvoiceDao {
             WHERE i.order_id = ? AND i.direction = 'OUTGOING' AND i.category <> 'CREDIT_NOTE'
             """;
 
+    private static final String NUMBERS = "SELECT invoice_number AS number FROM invoices";
+
     private final DatabaseManager db;
 
     public InvoiceDao(DatabaseManager db) {
@@ -333,32 +335,12 @@ public final class InvoiceDao {
     public String generateNextInvoiceNumber(Connection conn, InvoiceDirection direction) throws SQLException {
         int year = BusinessClock.today().getYear();
         String dirTag = direction == InvoiceDirection.OUTGOING ? "OUT" : "IN";
-        return nextSequentialNumber(conn, "INV-" + dirTag + "-" + year + "-");
+        return YearlyNumber.next(conn, NUMBERS, "INV-" + dirTag + "-" + year + "-");
     }
 
     /** Generates the next sequential yearly credit note number ({@code CN-YYYY-NNNN}). */
     public String generateNextCreditNoteNumber(Connection conn) throws SQLException {
-        return nextSequentialNumber(conn, "CN-" + BusinessClock.today().getYear() + "-");
-    }
-
-    private static String nextSequentialNumber(Connection conn, String prefix) throws SQLException {
-        String sql = "SELECT invoice_number FROM invoices WHERE invoice_number LIKE ? ORDER BY invoice_number DESC LIMIT 1";
-        int nextSeq = 1;
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, prefix + "%");
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    String last = rs.getString(1);
-                    String tail = last.substring(prefix.length());
-                    try {
-                        nextSeq = Integer.parseInt(tail) + 1;
-                    } catch (NumberFormatException ignored) {
-                        nextSeq = 1;
-                    }
-                }
-            }
-        }
-        return String.format("%s%04d", prefix, nextSeq);
+        return YearlyNumber.next(conn, NUMBERS, "CN-" + BusinessClock.today().getYear() + "-");
     }
 
     public long insert(Connection conn,
