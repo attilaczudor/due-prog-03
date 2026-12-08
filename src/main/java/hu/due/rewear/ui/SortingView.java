@@ -35,22 +35,22 @@ final class SortingView extends JPanel implements NavigableView {
     private final AppContext ctx;
     private final SortingService service;
     private final SectionNavigation sections;
-    private final DataTable<Request> requests = new DataTable<>();
-    private final DataTable<Bag> bags = new DataTable<>();
-    private final DataTable<Lot> lots = new DataTable<>();
-    private final DataTable<hu.due.rewear.model.PurchaseLot> purchases = new DataTable<>();
-    private final DataTable<hu.due.rewear.service.GradeYieldService.Line> yield = new DataTable<>();
+    private final DataTable<Request> requests = new DataTable<>(Request::id);
+    private final DataTable<Bag> bags = new DataTable<>(Bag::id);
+    private final DataTable<Lot> lots = new DataTable<>(Lot::id);
+    private final DataTable<hu.due.rewear.model.PurchaseLot> purchases = new DataTable<>(hu.due.rewear.model.PurchaseLot::id);
+    private final DataTable<hu.due.rewear.service.GradeYieldService.Line> yield = new DataTable<>(hu.due.rewear.service.GradeYieldService.Line::gradeId);
     private final JTextField yieldFrom = new JTextField(10);
     private final JTextField yieldTo = new JTextField(10);
     private final JLabel yieldSummary = new JLabel(" ");
     private hu.due.rewear.dao.GradeYieldDao.Scope yieldScope = hu.due.rewear.dao.GradeYieldDao.Scope.all();
-    private final DataTable<hu.due.rewear.model.DowntimeEvent> stoppages = new DataTable<>();
+    private final DataTable<hu.due.rewear.model.DowntimeEvent> stoppages = new DataTable<>(hu.due.rewear.model.DowntimeEvent::id);
     private final JTextField downFrom = new JTextField(10);
     private final JTextField downTo = new JTextField(10);
     private final JLabel downSummary = new JLabel(" ");
     private hu.due.rewear.dao.DowntimeDao.Scope downScope = hu.due.rewear.dao.DowntimeDao.Scope.all();
-    private final DataTable<Team> teams = new DataTable<>();
-    private final DataTable<Daily> daily = new DataTable<>();
+    private final DataTable<Team> teams = new DataTable<>(Team::id);
+    private final DataTable<Daily> daily = new DataTable<>(Daily::sorterId);
     private final List<ActionButton> actions = new ArrayList<>();
     private final JTextField workDate = new JTextField(10);
     private LocalDate day;
@@ -175,7 +175,11 @@ final class SortingView extends JPanel implements NavigableView {
             var dayActions = controls();
             workDate.getAccessibleContext().setAccessibleName(t("sorting.work_day"));
             dayActions.add(workDate);
-            addAction(dayActions, "sorting.show_day", false, () -> day = LocalDate.parse(workDate.getText().strip()));
+            addAction(dayActions, "sorting.show_day", false, () -> {
+                LocalDate requested = LocalDate.parse(workDate.getText().strip());
+                if (!requested.equals(day)) daily.table.clearSelection();
+                day = requested;
+            });
             addSection("sorting.daily", MainFrame.VIEW_DASHBOARD, daily, dayActions);
         }
         applyTranslations();
@@ -834,11 +838,17 @@ final class SortingView extends JPanel implements NavigableView {
 
     private void columns(DataTable<?> data, String... keys) {
         data.model.setColumnIdentifiers(java.util.Arrays.stream(keys).map(this::t).toArray());
+        if (keys.length > 8) {
+            data.table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+            for (int i = 0; i < keys.length; i++) {
+                data.table.getColumnModel().getColumn(i).setPreferredWidth(i == 0 ? 90 : 148);
+            }
+        }
     }
 
     @Override public void applyTheme() {
         sections.applyTheme();
-        for (var data : List.of(requests, bags, lots, purchases, yield, teams, daily)) BrutalistStyle.styleTable(data.table);
+        for (var data : List.of(requests, bags, lots, purchases, yield, stoppages, teams, daily)) BrutalistStyle.styleTable(data.table);
         yieldSummary.setForeground(hu.due.rewear.config.ThemeManager.muted());
         actions.forEach(action -> {
             if (action.primary()) BrutalistStyle.stylePrimaryButton(action.button());
@@ -909,25 +919,22 @@ final class SortingView extends JPanel implements NavigableView {
         private final JTable table = BrutalistStyle.tableWithTooltips(model);
         private List<T> rows = List.of();
 
+        private final Function<T, ?> key;
+
+        DataTable(Function<T, ?> key) {
+            this.key = key;
+        }
+
         void set(List<T> values, Function<T, Object[]> cells) {
-            int row = TableSorting.selectedModelRow(table);
-            Object key = row >= 0 && model.getColumnCount() > 0 ? model.getValueAt(row, 0) : null;
+            set(values, cells, key);
+        }
+
+        private <K> void set(List<T> values, Function<T, Object[]> cells, Function<T, K> rowKey) {
+            var selected = TableSorting.selectedKeys(table, rows, rowKey);
             rows = values;
             model.setRowCount(0);
             for (T value : values) model.addRow(cells.apply(value));
-            for (int i=0; key != null && i<model.getRowCount(); i++) {
-                if (key.equals(model.getValueAt(i, 0))) {
-                    TableSorting.selectModelRow(table, i);
-                    break;
-                }
-            }
-            if (table.getColumnCount() > 8) {
-                table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
-                for (int i=0; i<table.getColumnCount(); i++) {
-                    var column = table.getColumnModel().getColumn(i);
-                    column.setPreferredWidth(i == 0 ? 90 : 148);
-                }
-            }
+            TableSorting.restoreSelection(table, rows, rowKey, selected);
         }
 
         T selected() {

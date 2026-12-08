@@ -136,6 +136,7 @@ public final class TodoService {
             String firstLoc = list.get(0).currentLocationCode();
             boolean arrived = list.get(0).customerArrived();
             items.add(new SystemTodoItem(
+                    "stage:" + list.get(0).orderId(),
                     arrived ? 0 : 1, "P1", i18n.t("todo.cat.order_staging"),
                     (arrived ? "[CUSTOMER HERE] " : "") + i18n.t("todo.sys.stage_order", e.getKey(), list.size()),
                     i18n.t("todo.sys.stage_order_detail", firstLoc),
@@ -151,6 +152,7 @@ public final class TodoService {
         for (Map.Entry<String, List<InventoryPackage>> e : putawayByStation.entrySet()) {
             BigDecimal totalKg = e.getValue().stream().map(InventoryPackage::weightKg).reduce(BigDecimal.ZERO, BigDecimal::add);
             items.add(new SystemTodoItem(
+                    "putaway:" + e.getValue().get(0).locationId(),
                     2, "P2", i18n.t("todo.cat.putaway"),
                     i18n.t("todo.sys.putaway_station", e.getKey(), e.getValue().size(), FormatUtil.stripZeros(totalKg)),
                     i18n.t("todo.sys.putaway_detail"),
@@ -171,6 +173,7 @@ public final class TodoService {
                         .divide(st.maxCapacityKg(), 0, RoundingMode.HALF_UP).intValue()
                         : 0;
                 items.add(new SystemTodoItem(
+                        "station:" + st.id(),
                         pct >= 80 ? 1 : 2, pct >= 80 ? "P1" : "P2",
                         i18n.t("todo.cat.station"),
                         i18n.t("todo.sys.my_station", st.code(), waitingCount, pct),
@@ -183,6 +186,7 @@ public final class TodoService {
         // P3: Daily intake shortcut
         long todayCount = packageDao.countCreatedOnDate(BusinessClock.today());
         items.add(new SystemTodoItem(
+                "intake:" + BusinessClock.today(),
                 3, "P3", i18n.t("todo.cat.intake"),
                 i18n.t("todo.sys.today_intake", todayCount),
                 i18n.t("todo.sys.today_intake_detail"),
@@ -197,6 +201,7 @@ public final class TodoService {
             String amt = hu.due.rewear.model.CurrencyDef.formatAmount(
                     inv.grossAmount(), inv.effectiveCurrencyCode(), inv.currencyDecimals());
             items.add(new SystemTodoItem(
+                    "invoice:" + inv.id(),
                     1, "P1", i18n.t("todo.cat.overdue"),
                     i18n.t("todo.sys.overdue_inv", inv.invoiceNumber(), inv.partnerName()),
                     amt + " — " + i18n.t("invoice.due_date") + ": " + inv.dueDate(),
@@ -211,6 +216,7 @@ public final class TodoService {
                     .filter(t -> t.orderId() == ord.id()).toList();
             if (ord.isCustomerArrived()) {
                 items.add(new SystemTodoItem(
+                        "order:" + ord.id(),
                         0, "P1", i18n.t("todo.cat.customer_arrived"),
                         i18n.t("todo.sys.customer_arrived", ord.orderNumber(), ord.customerName()),
                         i18n.t("todo.sys.customer_arrived_detail",
@@ -219,6 +225,7 @@ public final class TodoService {
                 ));
             } else if (!ordTasks.isEmpty() && ordTasks.stream().allMatch(TransportService.StagingTask::isAtDispatchZone)) {
                 items.add(new SystemTodoItem(
+                        "order:" + ord.id(),
                         2, "P2", i18n.t("todo.cat.ready_ship"),
                         i18n.t("todo.sys.order_ready_ship", ord.orderNumber(), ord.customerName()),
                         i18n.t("todo.sys.order_ready_detail", ordTasks.size()),
@@ -226,6 +233,7 @@ public final class TodoService {
                 ));
             } else {
                 items.add(new SystemTodoItem(
+                        "order:" + ord.id(),
                         3, "P3", i18n.t("todo.cat.open_order"),
                         i18n.t("todo.sys.open_order", ord.orderNumber(), ord.customerName()),
                         i18n.t("status.order." + ord.status().name()) + " — " + FormatUtil.stripZeros(ord.totalWeightKg()) + " kg",
@@ -241,6 +249,7 @@ public final class TodoService {
                     .divide(loc.maxCapacityKg(), 0, RoundingMode.HALF_UP).intValue();
             if (pct >= 85) {
                 items.add(new SystemTodoItem(
+                        "capacity:" + loc.id(),
                         4, "P4", i18n.t("todo.cat.capacity"),
                         i18n.t("todo.sys.loc_near_full", loc.code(), pct),
                         FormatUtil.stripZeros(loc.usedWeightKg()) + " / " + FormatUtil.stripZeros(loc.maxCapacityKg()) + " kg",
@@ -254,6 +263,7 @@ public final class TodoService {
         int putawayCount = transportService.findPutawayQueue().size();
         if (putawayCount > 0) {
             items.add(new SystemTodoItem(
+                    "putaway-backlog",
                     3, "P3", i18n.t("todo.cat.putaway"),
                     i18n.t("todo.sys.putaway_backlog", putawayCount),
                     i18n.t("todo.sys.putaway_detail"),
@@ -284,6 +294,7 @@ public final class TodoService {
         // P1: called for material and still standing there.
         if (mine.awaitingDelivery() > 0) {
             items.add(new SystemTodoItem(
+                    "bench-waiting:" + worker.id(),
                     1, "P1", i18n.t("todo.cat.own_bench"),
                     i18n.t("todo.sys.own_waiting", mine.awaitingDelivery(), minutesSince(mine.oldestCallAt())),
                     i18n.t("todo.sys.own_waiting_detail"),
@@ -295,6 +306,7 @@ public final class TodoService {
         // measured from, and only the sorter can close it, so only the sorter is asked.
         if (role == RoleCode.SORTER && mine.onBench() > 0) {
             items.add(new SystemTodoItem(
+                    "bench-open:" + worker.id(),
                     2, "P2", i18n.t("todo.cat.own_bench"),
                     i18n.t("todo.sys.own_bench_open", mine.onBench()),
                     i18n.t("todo.sys.own_bench_open_detail"),
@@ -306,6 +318,7 @@ public final class TodoService {
         // only their item: telling a sorter about work they cannot do is how a list starts being ignored.
         if (role == RoleCode.SORTING_HELPER && mine.unpackedBags() > 0) {
             items.add(new SystemTodoItem(
+                    "bench-unpacked:" + worker.id(),
                     2, "P2", i18n.t("todo.cat.own_bench"),
                     i18n.t("todo.sys.own_unpacked", mine.unpackedBags()),
                     i18n.t("todo.sys.own_unpacked_detail"),
@@ -317,6 +330,7 @@ public final class TodoService {
         // rather than measured against a number that belongs to somebody else's bench.
         if (role == RoleCode.SORTER && mine.targetGrams() > 0) {
             items.add(new SystemTodoItem(
+                    "bench-target:" + worker.id() + ":" + BusinessClock.today(),
                     3, "P3", i18n.t("todo.cat.own_bench"),
                     i18n.t("todo.sys.own_target",
                             FormatUtil.stripZeros(SortingService.kg(mine.processedGrams())),
@@ -327,6 +341,7 @@ public final class TodoService {
             ));
         } else if (role == RoleCode.SORTING_HELPER && mine.processedGrams() > 0) {
             items.add(new SystemTodoItem(
+                    "bench-helped:" + worker.id() + ":" + BusinessClock.today(),
                     3, "P3", i18n.t("todo.cat.own_bench"),
                     i18n.t("todo.sys.own_helped", FormatUtil.stripZeros(SortingService.kg(mine.processedGrams()))),
                     i18n.t("todo.sys.own_helped_detail"),
@@ -342,6 +357,7 @@ public final class TodoService {
                     : call.lotReference() + (call.material() == null || call.material().isBlank()
                     ? "" : " — " + call.material());
             items.add(new SystemTodoItem(
+                    "supply:" + call.requestId(),
                     1, "P1", i18n.t("todo.cat.supply"),
                     i18n.t("todo.sys.supply_call", call.sorter(),
                             call.station() == null ? "—" : call.station(), minutesSince(call.requestedAt())),
@@ -354,6 +370,7 @@ public final class TodoService {
         }
         for (WorkListDao.UnstoredLot lot : workList.unstoredLots()) {
             items.add(new SystemTodoItem(
+                    "lot:" + lot.id(),
                     2, "P2", i18n.t("todo.cat.supply"),
                     i18n.t("todo.sys.lot_unstored", lot.reference(),
                             FormatUtil.stripZeros(SortingService.kg(lot.receivedGrams()))),
@@ -384,6 +401,7 @@ public final class TodoService {
         String shiftName = i18n.t("rota.shift." + slot.shift().name());
         if (sheet.isEmpty()) {
             items.add(new SystemTodoItem(
+                    "handover-missing:" + slot.workDay() + ":" + slot.shift(),
                     1, "P1", i18n.t("todo.cat.handover"),
                     i18n.t("todo.sys.handover_missing", slot.workDay().toString(), shiftName),
                     i18n.t("todo.sys.handover_missing_detail"),
@@ -391,6 +409,7 @@ public final class TodoService {
             ));
         } else if (!sheet.get().acknowledged()) {
             items.add(new SystemTodoItem(
+                    "handover-ack:" + sheet.get().id(),
                     1, "P1", i18n.t("todo.cat.handover"),
                     i18n.t("todo.sys.handover_unacknowledged", shiftName),
                     i18n.t("todo.sys.handover_unacknowledged_detail", sheet.get().outgoingByName(),
@@ -403,6 +422,7 @@ public final class TodoService {
             boolean mine = issue.ownerId() == leader.id();
             boolean pressing = mine || issue.escalated() || issue.overdue(BusinessClock.today());
             items.add(new SystemTodoItem(
+                    "issue:" + issue.id(),
                     pressing ? 1 : 2, pressing ? "P1" : "P2", i18n.t("todo.cat.handover"),
                     i18n.t(mine ? "todo.sys.issue_mine" : "todo.sys.issue_open",
                             issue.ownerName(), FormatUtil.truncate(issue.summary(), 70)),
@@ -416,6 +436,7 @@ public final class TodoService {
         List<WorkListDao.SupplyCall> calls = workList.openSupplyCalls();
         if (!calls.isEmpty()) {
             items.add(new SystemTodoItem(
+                    "supply-backlog",
                     2, "P2", i18n.t("todo.cat.supply"),
                     i18n.t("todo.sys.calls_waiting", calls.size(), minutesSince(calls.get(0).requestedAt())),
                     i18n.t("todo.sys.calls_waiting_detail", calls.get(0).sorter()),
@@ -426,6 +447,7 @@ public final class TodoService {
         int unstored = workList.unstoredLots().size();
         if (unstored > 0) {
             items.add(new SystemTodoItem(
+                    "lot-backlog",
                     2, "P2", i18n.t("todo.cat.supply"),
                     i18n.t("todo.sys.lots_unstored", unstored),
                     i18n.t("todo.sys.lots_unstored_detail"),
@@ -436,6 +458,7 @@ public final class TodoService {
         WorkListDao.BagBacklog backlog = workList.bagBacklog();
         if (!backlog.isEmpty()) {
             items.add(new SystemTodoItem(
+                    "bag-backlog",
                     3, "P3", i18n.t("todo.cat.own_bench"),
                     i18n.t("todo.sys.bag_backlog", backlog.unpacked(), backlog.unregistered()),
                     i18n.t("todo.sys.bag_backlog_detail"),
@@ -449,6 +472,7 @@ public final class TodoService {
         // decision to prompt for, not one to make up a number for.
         if (yieldDao.findActive().isEmpty()) {
             items.add(new SystemTodoItem(
+                    "yield-baseline",
                     4, "P4", i18n.t("todo.cat.yield"),
                     i18n.t("todo.sys.no_yield_baseline"),
                     i18n.t("todo.sys.no_yield_baseline_detail"),
@@ -465,6 +489,7 @@ public final class TodoService {
         LocalDate day = BusinessClock.today().minusDays(1);
         for (WorkListDao.MissingRate gap : workList.daysWithoutRate(day)) {
             items.add(new SystemTodoItem(
+                    "payroll-rate:" + day + ":" + gap.workerId() + ":" + gap.departmentId(),
                     1, "P1", i18n.t("todo.cat.payroll"),
                     i18n.t("todo.sys.payroll_no_rate", gap.worker(), gap.department(),
                             i18n.t("role." + gap.role().name())),
@@ -478,6 +503,7 @@ public final class TodoService {
         if (unpaid.size() == 1) {
             WorkListDao.UnpaidDay only = unpaid.get(0);
             items.add(new SystemTodoItem(
+                    "payroll-day:" + day,
                     2, "P2", i18n.t("todo.cat.payroll"),
                     i18n.t("todo.sys.payroll_missing_day", only.worker(), day.toString()),
                     i18n.t("todo.sys.payroll_missing_day_detail",
@@ -493,6 +519,7 @@ public final class TodoService {
                 names.append(" ").append(i18n.t("todo.sys.and_others", unpaid.size() - 3));
             }
             items.add(new SystemTodoItem(
+                    "payroll-day:" + day,
                     2, "P2", i18n.t("todo.cat.payroll"),
                     i18n.t("todo.sys.payroll_missing_days", unpaid.size(), day.toString()),
                     i18n.t("todo.sys.payroll_missing_days_detail", names.toString()),
@@ -505,6 +532,7 @@ public final class TodoService {
     private SystemTodoItem openStoppageItem(DowntimeEvent event, I18nManager i18n) {
         String reason = event.reasonName(i18n.getActiveLanguage());
         return new SystemTodoItem(
+                "stoppage:" + event.id(),
                 1, "P1", i18n.t("todo.cat.stoppage"),
                 i18n.t("todo.sys.stoppage_open", event.scopeLabel()),
                 i18n.t("todo.sys.stoppage_open_detail", HHMM.format(event.startedAt()),

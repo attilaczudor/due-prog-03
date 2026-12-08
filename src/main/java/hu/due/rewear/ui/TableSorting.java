@@ -15,6 +15,10 @@ import java.awt.Graphics;
 import java.math.BigDecimal;
 import java.text.Collator;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 final class TableSorting {
@@ -45,6 +49,32 @@ final class TableSorting {
     static void selectModelRow(JTable table, int modelRow) {
         int viewRow = table.convertRowIndexToView(modelRow);
         if (viewRow >= 0) table.setRowSelectionInterval(viewRow, viewRow);
+    }
+
+    static <T, K> Set<K> selectedKeys(JTable table, List<T> rows, Function<T, K> key) {
+        Set<K> selected = new HashSet<>();
+        for (int viewRow : table.getSelectedRows()) {
+            int modelRow = table.convertRowIndexToModel(viewRow);
+            if (modelRow < rows.size()) selected.add(key.apply(rows.get(modelRow)));
+        }
+        return selected;
+    }
+
+    static <T, K> void restoreSelection(JTable table, List<T> rows, Function<T, K> key, Set<K> selected) {
+        var selection = table.getSelectionModel();
+        boolean adjusting = selection.getValueIsAdjusting();
+        selection.setValueIsAdjusting(true);
+        try {
+            selection.clearSelection();
+            for (int i = 0; !selected.isEmpty() && i < rows.size(); i++) {
+                if (selected.contains(key.apply(rows.get(i)))) {
+                    int viewRow = table.convertRowIndexToView(i);
+                    if (viewRow >= 0) selection.addSelectionInterval(viewRow, viewRow);
+                }
+            }
+        } finally {
+            selection.setValueIsAdjusting(adjusting);
+        }
     }
 
     private static final class DisplayValueSorter extends TableRowSorter<TableModel> {

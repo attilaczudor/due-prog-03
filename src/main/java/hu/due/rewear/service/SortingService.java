@@ -68,7 +68,7 @@ public final class SortingService {
     public record Bag(long id, long requestId, String sorter, String station, String target, String garment, String grade,
                       String packaging, long weightGrams, String reportedAt, String packedAt, String registeredAt,
                       String qr, String packer) { }
-    public record Daily(String sorter, String helper, long processedGrams, long targetGrams, Integer bonusBasisPoints) {
+    public record Daily(long sorterId, String sorter, String helper, long processedGrams, long targetGrams, Integer bonusBasisPoints) {
         public boolean reachedTarget() { return processedGrams >= targetGrams; }
     }
     public record Workspace(List<Request> requests, List<Bag> bags, List<Lot> lots, List<Team> teams, List<Daily> daily) { }
@@ -467,7 +467,7 @@ public final class SortingService {
         };
         Object[] params = visibility.isEmpty() ? new Object[]{day.toString()} : new Object[]{day.toString(), actor.id()};
         var progress = new ArrayList<>(query(conn, """
-                SELECT u.full_name AS sorter,
+                SELECT u.id AS sorter_id, u.full_name AS sorter,
                        (SELECT GROUP_CONCAT(DISTINCT h.full_name) FROM sorting_requests matched
                         JOIN sorting_request_helpers rh ON rh.request_id=matched.id
                         JOIN users h ON h.id=rh.helper_id
@@ -476,7 +476,7 @@ public final class SortingService {
                 FROM sorting_requests r JOIN users u ON u.id=r.sorter_id
                 WHERE r.work_day=?
                 """ + visibility + " GROUP BY r.sorter_id ORDER BY sorter",
-                r -> new Daily(r.getString("sorter"), r.getString("helper"), r.getLong("processed"), r.getLong("target"),
+                r -> new Daily(r.getLong("sorter_id"), r.getString("sorter"), r.getString("helper"), r.getLong("processed"), r.getLong("target"),
                         nullableInt(r, "rate")), params));
         if (!day.equals(today())) return List.copyOf(progress);
 
@@ -486,7 +486,7 @@ public final class SortingService {
             default -> "";
         };
         progress.addAll(query(conn, """
-                SELECT u.full_name AS sorter,
+                SELECT u.id AS sorter_id, u.full_name AS sorter,
                        (SELECT GROUP_CONCAT(h.full_name, ', ') FROM sorting_team_helpers th
                         JOIN users h ON h.id=th.helper_id WHERE th.team_id=t.id) AS helper,
                        t.target_grams,t.bonus_basis_points
@@ -496,7 +496,7 @@ public final class SortingService {
                     SELECT 1 FROM sorting_requests r WHERE r.sorter_id=m.sorter_id AND r.work_day=?
                 )
                 """ + rosterVisibility + " ORDER BY sorter",
-                r -> new Daily(r.getString("sorter"), r.getString("helper"), 0, r.getLong("target_grams"),
+                r -> new Daily(r.getLong("sorter_id"), r.getString("sorter"), r.getString("helper"), 0, r.getLong("target_grams"),
                         nullableInt(r, "bonus_basis_points")), params));
         return List.copyOf(progress);
     }

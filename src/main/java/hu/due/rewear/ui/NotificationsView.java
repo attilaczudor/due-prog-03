@@ -131,6 +131,7 @@ public final class NotificationsView extends JPanel implements NavigableView {
     @Override
     public void refreshData() {
         User me = ctx.getSession().requireCurrentUser();
+        var selected = TableSorting.selectedKeys(notifTable, notifications, AppNotification::id);
         notifications = ctx.getNotificationService().listForUser(me.id(), 150);
         notifModel.setRowCount(0);
         int unread = 0;
@@ -144,6 +145,11 @@ public final class NotificationsView extends JPanel implements NavigableView {
                     n.createdAt() != null ? DT_FMT.format(n.createdAt()) : ""
             });
         }
+        TableSorting.restoreSelection(notifTable, notifications, AppNotification::id, selected);
+        summaryLabel.setText(ctx.getI18n().t("todo.kpi.notifications").toUpperCase(Locale.ROOT) + ": " + unread);
+    }
+
+    private void configureColumns() {
         if (notifTable.getColumnCount() >= 5) {
             var cm = notifTable.getColumnModel();
             cm.getColumn(0).setPreferredWidth(44);
@@ -154,7 +160,6 @@ public final class NotificationsView extends JPanel implements NavigableView {
             cm.getColumn(3).setPreferredWidth(400);
             cm.getColumn(4).setPreferredWidth(135);
         }
-        summaryLabel.setText(ctx.getI18n().t("todo.kpi.notifications").toUpperCase(Locale.ROOT) + ": " + unread);
     }
 
     @Override
@@ -170,6 +175,7 @@ public final class NotificationsView extends JPanel implements NavigableView {
                 i18n.t("todo.col.details").toUpperCase(Locale.ROOT),
                 i18n.t("common.date").toUpperCase(Locale.ROOT)
         });
+        configureColumns();
         applyTheme();
     }
 

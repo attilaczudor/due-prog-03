@@ -245,6 +245,9 @@ public final class TodoView extends JPanel implements NavigableView {
         I18nManager i18n = ctx.getI18n();
         User me = ctx.getSession().requireCurrentUser();
 
+        var selectedSystem = TableSorting.selectedKeys(sysTable, systemItems, SystemTodoItem::selectionKey);
+        var selectedPersonal = TableSorting.selectedKeys(persTable, personalItems, PersonalTodo::id);
+
         systemItems = ctx.getTodoService().buildSystemTodosFor(me, i18n);
         sysModel.setRowCount(0);
         for (SystemTodoItem item : systemItems) {
@@ -255,14 +258,7 @@ public final class TodoView extends JPanel implements NavigableView {
                     item.detail()
             });
         }
-        if (sysTable.getColumnCount() >= 4) {
-            sysTable.getColumnModel().getColumn(0).setPreferredWidth(64);
-            sysTable.getColumnModel().getColumn(0).setMaxWidth(72);
-            sysTable.getColumnModel().getColumn(0).setCellRenderer(new PriorityCellRenderer());
-            sysTable.getColumnModel().getColumn(1).setPreferredWidth(150);
-            sysTable.getColumnModel().getColumn(2).setPreferredWidth(340);
-            sysTable.getColumnModel().getColumn(3).setPreferredWidth(260);
-        }
+        TableSorting.restoreSelection(sysTable, systemItems, SystemTodoItem::selectionKey, selectedSystem);
 
         personalItems = ctx.getTodoService().listPersonalTodos(me.id());
         persModel.setRowCount(0);
@@ -276,6 +272,22 @@ public final class TodoView extends JPanel implements NavigableView {
                     p.dueDate() != null ? p.dueDate().toString() : "—"
             });
         }
+        TableSorting.restoreSelection(persTable, personalItems, PersonalTodo::id, selectedPersonal);
+
+        kpiSysValue.setText(String.valueOf(systemItems.size()));
+        kpiPersValue.setText(openPersonal + " / " + personalItems.size());
+    }
+
+    private void configureColumns() {
+        if (sysTable.getColumnCount() >= 4) {
+            sysTable.getColumnModel().getColumn(0).setPreferredWidth(64);
+            sysTable.getColumnModel().getColumn(0).setMaxWidth(72);
+            sysTable.getColumnModel().getColumn(0).setCellRenderer(new PriorityCellRenderer());
+            sysTable.getColumnModel().getColumn(1).setPreferredWidth(150);
+            sysTable.getColumnModel().getColumn(2).setPreferredWidth(340);
+            sysTable.getColumnModel().getColumn(3).setPreferredWidth(260);
+        }
+
         if (persTable.getColumnCount() >= 4) {
             persTable.getColumnModel().getColumn(0).setPreferredWidth(54);
             persTable.getColumnModel().getColumn(0).setMaxWidth(64);
@@ -283,8 +295,6 @@ public final class TodoView extends JPanel implements NavigableView {
             persTable.getColumnModel().getColumn(1).setMaxWidth(100);
         }
 
-        kpiSysValue.setText(String.valueOf(systemItems.size()));
-        kpiPersValue.setText(openPersonal + " / " + personalItems.size());
     }
 
     @Override
@@ -313,6 +323,7 @@ public final class TodoView extends JPanel implements NavigableView {
                 i18n.t("todo.col.task").toUpperCase(Locale.ROOT),
                 i18n.t("invoice.due_date").toUpperCase(Locale.ROOT)
         });
+        configureColumns();
         applyTheme();
     }
 

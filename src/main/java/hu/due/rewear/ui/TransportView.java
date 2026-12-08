@@ -77,6 +77,12 @@ public final class TransportView extends JPanel implements NavigableView {
     private List<InventoryPackage> putawayRows = List.of();
     private List<TransportService.StagingTask> stagingRows = List.of();
 
+    private record StagingKey(long orderId, long packageId) { }
+
+    private static StagingKey stagingKey(TransportService.StagingTask row) {
+        return new StagingKey(row.orderId(), row.packageId());
+    }
+
     private record LocChoice(WarehouseLocation location, String label) {
         @Override
         public String toString() {
@@ -308,6 +314,7 @@ public final class TransportView extends JPanel implements NavigableView {
         if (mode == Mode.PUTAWAY) {
             refreshLocationChoices(storageCombo, LocationType.STORAGE);
 
+            var selected = TableSorting.selectedKeys(putawayTable, putawayRows, InventoryPackage::id);
             putawayRows = ctx.getTransportService().findPutawayQueue();
             putawayModel.setRowCount(0);
             for (InventoryPackage p : putawayRows) {
@@ -319,6 +326,7 @@ public final class TransportView extends JPanel implements NavigableView {
                         p.createdAt() != null ? DT_FMT.format(p.createdAt()) : ""
                 });
             }
+            TableSorting.restoreSelection(putawayTable, putawayRows, InventoryPackage::id, selected);
             putawaySummaryLabel.setText(i18n.t("transport.putaway.summary", putawayRows.size()));
         } else {
             refreshLocationChoices(dispatchCombo, LocationType.DISPATCH_ZONE);
@@ -326,6 +334,7 @@ public final class TransportView extends JPanel implements NavigableView {
             Long driverFilter = ctx.getSession().isDeliveryDriver()
                     ? ctx.getSession().requireCurrentUser().id()
                     : null;
+            var selected = TableSorting.selectedKeys(stagingTable, stagingRows, TransportView::stagingKey);
             stagingRows = ctx.getTransportService().findOrderStagingTasksForDriver(driverFilter);
             stagingModel.setRowCount(0);
             int pending = 0;
@@ -342,9 +351,7 @@ public final class TransportView extends JPanel implements NavigableView {
                         t.isAtDispatchZone() ? i18n.t("transport.status.staged") : i18n.t("transport.status.pickup")
                 });
             }
-            if (stagingTable.getColumnCount() >= 6) {
-                stagingTable.getColumnModel().getColumn(5).setCellRenderer(new StagingStatusRenderer());
-            }
+            TableSorting.restoreSelection(stagingTable, stagingRows, TransportView::stagingKey, selected);
             stagingSummaryLabel.setText(i18n.t("transport.staging.summary", pending, stagingRows.size()));
         }
     }
@@ -391,6 +398,7 @@ public final class TransportView extends JPanel implements NavigableView {
                 i18n.t("intake.location"),
                 i18n.t("common.status")
         });
+        stagingTable.getColumnModel().getColumn(5).setCellRenderer(new StagingStatusRenderer());
         applyTheme();
     }
 

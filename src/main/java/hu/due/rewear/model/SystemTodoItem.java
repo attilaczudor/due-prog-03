@@ -5,6 +5,7 @@ package hu.due.rewear.model;
  * ordered logically by priority and workflow urgency for the signed-in user's role.
  */
 public record SystemTodoItem(
+        String selectionKey,
         int priorityRank,
         String priorityBadge,
         String category,
