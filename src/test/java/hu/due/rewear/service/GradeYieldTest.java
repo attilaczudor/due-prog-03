@@ -77,7 +77,7 @@ class GradeYieldTest {
         ctx.getSession().login(manager);
         long purchase = lots.record(new PurchaseLotService.NewLot(reference, null, "HU",
                 CollectionChannel.COMMERCIAL_PURCHASE, null, null, new BigDecimal("0.50"), "EUR",
-                new BigDecimal("2200"), new BigDecimal("2000"), null, null, LocalDate.now()));
+                new BigDecimal("2200"), new BigDecimal("2000"), null, null, BusinessClock.today()));
         lots.assess(purchase, LotLegalStatus.WASTE, "Bought in", "Dunaújváros");
         long rawLot = sorting.receive("RAW-" + reference, "Vegyes", null, new BigDecimal("1500"), purchase);
         sorting.storeLot(rawLot, shelf);
@@ -210,7 +210,7 @@ class GradeYieldTest {
         ctx.getSession().login(manager);
         long purchase = lots.record(new PurchaseLotService.NewLot("YL-OPEN", null, "HU",
                 CollectionChannel.IMPORT, null, null, BigDecimal.ONE, "EUR",
-                new BigDecimal("1100"), new BigDecimal("1000"), null, null, LocalDate.now()));
+                new BigDecimal("1100"), new BigDecimal("1000"), null, null, BusinessClock.today()));
         lots.assess(purchase, LotLegalStatus.WASTE, "Imported", "Dunaújváros");
         long rawLot = sorting.receive("RAW-YL-OPEN", "Vegyes", null, new BigDecimal("900"), purchase);
         sorting.storeLot(rawLot, shelf);
@@ -281,7 +281,7 @@ class GradeYieldTest {
         ctx.getSession().login(manager);
         long purchase = lots.record(new PurchaseLotService.NewLot("YL-FREE", null, "HU",
                 CollectionChannel.OWN_COLLECTION, null, null, BigDecimal.ZERO, "EUR",
-                new BigDecimal("1100"), new BigDecimal("1000"), null, null, LocalDate.now()));
+                new BigDecimal("1100"), new BigDecimal("1000"), null, null, BusinessClock.today()));
         lots.assess(purchase, LotLegalStatus.WASTE, "Own boxes", "Dunaújváros");
 
         var margin = yields.marginForPurchaseLot(purchase);

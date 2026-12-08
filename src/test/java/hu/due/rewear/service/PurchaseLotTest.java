@@ -9,13 +9,13 @@ import hu.due.rewear.model.LocationType;
 import hu.due.rewear.model.LotLegalStatus;
 import hu.due.rewear.model.PurchaseLot;
 import hu.due.rewear.model.User;
+import hu.due.rewear.util.BusinessClock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.math.BigDecimal;
 import java.nio.file.Path;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 
@@ -58,7 +58,7 @@ class PurchaseLotTest {
                                             String gross, String net, String price) {
         return new PurchaseLotService.NewLot(reference, null, "hu", channel, "6309 00 00",
                 "Textile waste from the population", new BigDecimal(price), "EUR",
-                new BigDecimal(gross), new BigDecimal(net), null, null, LocalDate.now());
+                new BigDecimal(gross), new BigDecimal(net), null, null, BusinessClock.today());
     }
 
     // ------------------------------------------------------------------ recording
@@ -95,7 +95,7 @@ class PurchaseLotTest {
     void theCountryOfOriginIsACodeAndNotProse() {
         assertThrows(IllegalArgumentException.class, () -> lots.record(new PurchaseLotService.NewLot(
                 "PL-C", null, "Hungary", CollectionChannel.IMPORT, null, null, BigDecimal.ONE, "EUR",
-                new BigDecimal("100"), new BigDecimal("90"), null, null, LocalDate.now())));
+                new BigDecimal("100"), new BigDecimal("90"), null, null, BusinessClock.today())));
     }
 
     // ------------------------------------------------------------------ the legal judgement

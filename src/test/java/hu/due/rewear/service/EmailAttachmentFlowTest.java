@@ -16,7 +16,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -107,12 +106,12 @@ class EmailAttachmentFlowTest {
         setUp();
         Path export = exportedPdf("mail-2", "note.pdf");
         Path exports = tempDir.resolve("exports");
-        Files.setLastModifiedTime(export.getParent(), FileTime.from(Instant.now().minus(Duration.ofDays(30))));
+        Files.setLastModifiedTime(export.getParent(), FileTime.from(BusinessClock.clock().instant().minus(Duration.ofDays(30))));
 
         ctx.getEmailService().sendEmail(manager, operator.email(), "", "Delivery note", "Attached.", export.toString());
 
         int removed = MailExportJanitor.pruneUnreferenced(exports, ctx.getEmailDao().findAttachmentPaths(),
-                Duration.ofDays(7), Instant.now());
+                Duration.ofDays(7), BusinessClock.clock().instant());
 
         assertEquals(1, removed, "No mail row points into exports any more, so the folder is reclaimable");
         assertTrue(ctx.getEmailService().resolveAttachment(onlyAttached(manager, EmailMessage.FOLDER_SENT)).isPresent(),

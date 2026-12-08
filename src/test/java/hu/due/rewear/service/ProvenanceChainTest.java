@@ -9,13 +9,13 @@ import hu.due.rewear.model.LocationType;
 import hu.due.rewear.model.LotLegalStatus;
 import hu.due.rewear.dao.OrderDemandDao.Product;
 import hu.due.rewear.model.User;
+import hu.due.rewear.util.BusinessClock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.math.BigDecimal;
 import java.nio.file.Path;
-import java.time.LocalDate;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -72,7 +72,7 @@ class ProvenanceChainTest {
         ctx.getSession().login(manager);
         long purchase = lots.record(new PurchaseLotService.NewLot(reference, null, "HU", channel,
                 "6309 00 00", "Textile waste from the population", new BigDecimal("0.53"), "EUR",
-                new BigDecimal("1100"), new BigDecimal("1000"), null, null, LocalDate.now()));
+                new BigDecimal("1100"), new BigDecimal("1000"), null, null, BusinessClock.today()));
         lots.assess(purchase, LotLegalStatus.WASTE, "Separately collected", "Dunaújváros");
         long rawLot = sorting.receive("RAW-" + reference, "Vegyes használt ruha", null,
                 new BigDecimal("900"), purchase);

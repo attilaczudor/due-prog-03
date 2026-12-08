@@ -67,7 +67,7 @@ class BusinessClockTest {
 
         assertEquals(LocalDate.of(2026, 11, 25), BusinessClock.today());
         assertEquals(LocalDateTime.of(2026, 11, 25, 0, 30), BusinessClock.now());
-        assertEquals(LocalDate.of(2026, 11, 24), LocalDate.now(Clock.fixed(JUST_PAST_BUDAPEST_MIDNIGHT, ZoneId.systemDefault())),
+        assertEquals(LocalDate.of(2026, 11, 24), JUST_PAST_BUDAPEST_MIDNIGHT.atZone(ZoneId.systemDefault()).toLocalDate(),
                 "Precondition: the machine zone would have produced the previous day");
     }
 

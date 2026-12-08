@@ -3,86 +3,75 @@ package hu.due.rewear.util;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/**
- * Architectural guard: application code must take the current time from {@link BusinessClock}.
- * <p>
- * A direct {@code LocalDate.now()} reads the machine's own time zone, which silently shifts a record
- * across midnight whenever the application runs outside Hungary. {@code Instant.now()} and
- * {@code Clock.system…} are the same hole with the zone left out, and no test can pin either of them. The
- * same applies to SQLite's {@code datetime('now')}, which is UTC and ignores the business clock entirely —
- * in the bundled DDL as much as in a query. This fails the build the moment any of them is reintroduced.
- */
+/** Keeps business records and fixtures independent of the workstation clock. */
 class BusinessClockUsageTest {
-
-    private static final Pattern SYSTEM_CLOCK_CALL = Pattern.compile(
-            "\\b(LocalDate|LocalDateTime|LocalTime|YearMonth|Year|ZonedDateTime|OffsetDateTime|Instant)"
-                    + "\\.now\\(\\s*\\)|\\bClock\\.(system|systemUTC|systemDefaultZone)\\(");
-    private static final Pattern SQLITE_UTC_CLOCK = Pattern.compile("datetime\\('now'\\)|CURRENT_TIMESTAMP");
-
-    /** Column defaults in the DDL are fallbacks that every DAO overrides, so only DML is checked. */
-    private static final String DDL_FILE = "SchemaInitializer.java";
+    private static final Path CLOCK_PROVIDER = Path.of("src/main/java/hu/due/rewear/util/BusinessClock.java");
+    private static final Pattern COMMENT_LINE = Pattern.compile("(?m)^\\h*(?://|/\\*|\\*|--)[^\\r\\n]*");
+    private static final Pattern JAVA_CLOCK = Pattern.compile(
+            "\\b(?:LocalDate|LocalDateTime|LocalTime|YearMonth|Year|MonthDay|ZonedDateTime|OffsetDateTime"
+                    + "|OffsetTime|Instant)\\s*\\.\\s*now\\s*\\("
+                    + "|\\bClock\\s*\\.\\s*(?:system|systemUTC|systemDefaultZone|tickMillis|tickSeconds|tickMinutes)\\s*\\("
+                    + "|\\bSystem\\s*\\.\\s*currentTimeMillis\\s*\\("
+                    + "|\\bCalendar\\s*\\.\\s*getInstance\\s*\\("
+                    + "|\\bnew\\s+(?:java\\.util\\.)?(?:Date|GregorianCalendar)\\s*\\(\\s*\\)");
+    private static final Pattern SQLITE_CLOCK = Pattern.compile(
+            "\\bCURRENT_(?:TIMESTAMP|DATE|TIME)\\b"
+                    + "|(?<!\\.)\\b(?:datetime|date|time|julianday|unixepoch)\\s*\\(\\s*(?:'now'|\\))"
+                    + "|(?<!\\.)\\bstrftime\\s*\\(\\s*'[^']*'\\s*(?:,\\s*'now'|\\))",
+            Pattern.CASE_INSENSITIVE);
 
     @Test
-    void applicationCodeNeverReadsTheMachineClockDirectly() throws IOException {
-        Path root = Path.of("src/main/java");
-        List<String> offenders = new ArrayList<>();
-
-        try (Stream<Path> files = Files.walk(root)) {
-            for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
-                String name = file.getFileName().toString();
-                if (name.equals("BusinessClock.java")) {
-                    continue;
-                }
-                String[] lines = Files.readString(file, StandardCharsets.UTF_8).split("\n");
-                for (int i = 0; i < lines.length; i++) {
-                    String line = lines[i];
-                    String trimmed = line.trim();
-                    if (trimmed.startsWith("*") || trimmed.startsWith("//") || trimmed.startsWith("/*")) {
-                        continue;
-                    }
-                    boolean systemClock = SYSTEM_CLOCK_CALL.matcher(line).find();
-                    boolean utcSql = !name.equals(DDL_FILE) && SQLITE_UTC_CLOCK.matcher(line).find();
-                    if (systemClock || utcSql) {
-                        offenders.add(root.relativize(file) + ":" + (i + 1) + "  " + trimmed);
-                    }
+    void applicationAndTestCodeUseTheBusinessClock() throws IOException {
+        var offenders = new ArrayList<String>();
+        for (String root : List.of("src/main/java", "src/test/java")) {
+            try (Stream<Path> files = Files.walk(Path.of(root))) {
+                for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
+                    if (!file.equals(CLOCK_PROVIDER)) offenders.addAll(findClockCalls(file, JAVA_CLOCK));
+                    offenders.addAll(findClockCalls(file, SQLITE_CLOCK));
                 }
             }
         }
-
-        assertTrue(offenders.isEmpty(),
-                "Use BusinessClock.today()/now() instead of the machine clock or SQLite's UTC clock:\n"
-                        + String.join("\n", offenders));
+        assertTrue(offenders.isEmpty(), "Use the business clock for current timestamps:\n" + String.join("\n", offenders));
     }
 
-    /**
-     * The bundled DDL is not application code and was never scanned, which is how a column default of
-     * {@code datetime('now')} sat in the schema for twenty-five passes. It is UTC, it ignores the business
-     * clock, and it writes a moment in a format nothing else uses — three different wrongs in one default
-     * that only fires when a writer forgets the column, which is exactly when nobody is looking.
-     */
     @Test
     void theBundledSchemaNeverReachesForSqlitesOwnClock() throws IOException {
-        Path schema = Path.of("src/main/resources/db/schema.sql");
-        List<String> offenders = new ArrayList<>();
-        String[] lines = Files.readString(schema, StandardCharsets.UTF_8).split("\n");
-        for (int i = 0; i < lines.length; i++) {
-            if (SQLITE_UTC_CLOCK.matcher(lines[i]).find()) {
-                offenders.add("schema.sql:" + (i + 1) + "  " + lines[i].trim());
-            }
-        }
-
+        var offenders = findClockCalls(Path.of("src/main/resources/db/schema.sql"), SQLITE_CLOCK);
         assertTrue(offenders.isEmpty(),
-                "Every moment is written by the application from the business clock:\n"
-                        + String.join("\n", offenders));
+                "The application supplies every timestamp from the business clock:\n" + String.join("\n", offenders));
+    }
+
+    @Test
+    void recognisesTimeZoneArgumentsAndSqliteClockVariants() {
+        for (String java : List.of("LocalDate" + ".now(zone)", "Instant" + ".\nnow()",
+                "Clock" + ".tickSeconds(zone)", "System" + ".currentTimeMillis()", "new " + "java.util.Date()")) {
+            assertTrue(JAVA_CLOCK.matcher(java).find(), java);
+        }
+        for (String sql : List.of("current_" + "timestamp", "DATE(" + "'now')", "strftime('%s'," + " 'now')",
+                "unixepoch" + "()", "strftime" + "('%Y')")) {
+            assertTrue(SQLITE_CLOCK.matcher(sql).find(), sql);
+        }
+        assertFalse(JAVA_CLOCK.matcher("Clock.fixed(someInstant, BusinessClock.ZONE)").find());
+        assertFalse(SQLITE_CLOCK.matcher("date(last_seen_at)").find());
+        assertFalse(SQLITE_CLOCK.matcher("rotaDay.date()").find());
+    }
+
+    private static List<String> findClockCalls(Path file, Pattern pattern) throws IOException {
+        String source = COMMENT_LINE.matcher(Files.readString(file)).replaceAll("");
+        return pattern.matcher(source).results()
+                .map(MatchResult::start)
+                .map(position -> file + ":" + (1 + source.substring(0, position).chars().filter(c -> c == '\n').count()))
+                .toList();
     }
 }
