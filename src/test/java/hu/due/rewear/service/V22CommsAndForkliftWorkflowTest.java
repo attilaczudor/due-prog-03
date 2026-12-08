@@ -134,9 +134,11 @@ class V22CommsAndForkliftWorkflowTest {
         EmailSettings updated = new EmailSettings("rewear-logistics.hu",
                 "smtp.rewear-logistics.hu", 587, "STARTTLS", "postmaster@rewear-logistics.hu", "secret",
                 "imap.rewear-logistics.hu", 993, "SSL/TLS", "postmaster@rewear-logistics.hu", "secret", true);
-        ctx.getEmailService().saveSettings(updated);
+        assertThrows(IllegalStateException.class, () -> ctx.getEmailService().saveSettings(updated));
+        assertThrows(IllegalStateException.class, ctx.getEmailService()::getSettings);
         assertThrows(IllegalStateException.class, ctx.getEmailService()::syncAllUserEmailsToDomain);
         ctx.getSession().login(superAdmin);
+        ctx.getEmailService().saveSettings(updated);
         int synced = ctx.getEmailService().syncAllUserEmailsToDomain();
         assertTrue(synced >= 5);
 

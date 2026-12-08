@@ -15,6 +15,7 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.JViewport;
 import javax.swing.Scrollable;
@@ -66,6 +67,7 @@ final class AdminEmailSettingsPanel extends JPanel {
     private final JPasswordField imapPassField = new JPasswordField(22);
     private final JButton testImapBtn = new JButton();
 
+    private final JTextArea credentialsNote = new JTextArea(2, 1);
     private final JButton saveBtn = new JButton();
     private final JLabel statusLabel = new JLabel(" ");
 
@@ -118,6 +120,13 @@ final class AdminEmailSettingsPanel extends JPanel {
         imapCard.add(buildGatewayForm(imapHostField, imapPortField, imapSecCombo, imapUserField, imapPassField, testImapBtn),
                 BorderLayout.CENTER);
         stack.add(imapCard, row);
+
+        credentialsNote.setLineWrap(true);
+        credentialsNote.setWrapStyleWord(true);
+        credentialsNote.setOpaque(false);
+        credentialsNote.setEditable(false);
+        credentialsNote.setFocusable(false);
+        stack.add(credentialsNote, row);
 
         JPanel footer = new JPanel(new BorderLayout(FIELD_GAP, 0));
         footer.setBorder(BorderFactory.createEmptyBorder(4, 0, 4, 0));
@@ -373,6 +382,7 @@ final class AdminEmailSettingsPanel extends JPanel {
         testSmtpBtn.setText(i18n.t("admin.mail.test_btn"));
         testImapBtn.setText(i18n.t("admin.mail.test_btn"));
         saveBtn.setText(i18n.t("common.save"));
+        credentialsNote.setText(i18n.t("admin.mail.credentials_local"));
     }
 
     void applyTheme() {

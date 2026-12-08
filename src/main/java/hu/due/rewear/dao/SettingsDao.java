@@ -1,6 +1,7 @@
 package hu.due.rewear.dao;
 
 import hu.due.rewear.config.DatabaseManager;
+import hu.due.rewear.config.EmailCredentialStore;
 import hu.due.rewear.model.CompanyProfile;
 import hu.due.rewear.model.CurrencyCode;
 import hu.due.rewear.model.EmailSettings;
@@ -45,10 +46,15 @@ public final class SettingsDao {
     public static final String KEY_MAIL_IMAP_PASS = "mail.imap.pass";
     public static final String KEY_MAIL_SIMULATION = "mail.simulation_mode";
 
+    private static final String KEY_MAIL_CREDENTIAL_REVISION = "mail.credentials.revision";
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(SettingsDao.class);
+
     private final DatabaseManager db;
+    private final EmailCredentialStore mailCredentials;
 
     public SettingsDao(DatabaseManager db) {
         this.db = db;
+        this.mailCredentials = new EmailCredentialStore(db.getDatabasePath());
     }
 
     public Optional<String> get(String key) {
@@ -226,79 +232,121 @@ public final class SettingsDao {
         });
     }
 
-    /** Loads the Super-Admin-managed company email domain & SMTP/IMAP gateway settings. */
+    /** Reads portable settings and the matching workstation passwords as one database snapshot. */
     public EmailSettings getEmailSettings() {
-        String sql = "SELECT setting_key, setting_value FROM app_settings WHERE setting_key LIKE 'mail.%'";
-        EmailSettings def = EmailSettings.defaults();
-        String domain = def.companyDomain();
-        String smtpHost = def.smtpHost();
-        int smtpPort = def.smtpPort();
-        String smtpSec = def.smtpSecurity();
-        String smtpUser = def.smtpUsername();
-        String smtpPass = def.smtpPassword();
-        String imapHost = def.imapHost();
-        int imapPort = def.imapPort();
-        String imapSec = def.imapSecurity();
-        String imapUser = def.imapUsername();
-        String imapPass = def.imapPassword();
-        boolean simMode = def.simulationMode();
-
-        try (Connection conn = db.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                String k = rs.getString("setting_key");
-                String v = rs.getString("setting_value");
-                if (k == null || v == null) continue;
-                switch (k) {
-                    case KEY_MAIL_DOMAIN -> domain = v;
-                    case KEY_MAIL_SMTP_HOST -> smtpHost = v;
-                    case KEY_MAIL_SMTP_PORT -> smtpPort = parsePort(v, def.smtpPort());
-                    case KEY_MAIL_SMTP_SECURITY -> smtpSec = v;
-                    case KEY_MAIL_SMTP_USER -> smtpUser = v;
-                    case KEY_MAIL_SMTP_PASS -> smtpPass = v;
-                    case KEY_MAIL_IMAP_HOST -> imapHost = v;
-                    case KEY_MAIL_IMAP_PORT -> imapPort = parsePort(v, def.imapPort());
-                    case KEY_MAIL_IMAP_SECURITY -> imapSec = v;
-                    case KEY_MAIL_IMAP_USER -> imapUser = v;
-                    case KEY_MAIL_IMAP_PASS -> imapPass = v;
-                    case KEY_MAIL_SIMULATION -> simMode = !"0".equals(v.trim()) && !"false".equalsIgnoreCase(v.trim());
-                    default -> { }
-                }
-            }
-        } catch (SQLException e) {
-            throw new DaoException("Failed to load email settings", e);
-        }
-        return new EmailSettings(domain, smtpHost, smtpPort, smtpSec, smtpUser, smtpPass,
-                imapHost, imapPort, imapSec, imapUser, imapPass, simMode);
+        return db.executeInTransaction(conn -> {
+            var values = readMailSettings(conn);
+            return withLocalCredentials(values, emailSettings(values));
+        });
     }
 
-    /** Atomically persists the Super-Admin-managed company email domain and SMTP/IMAP settings. */
-    public void saveEmailSettings(EmailSettings s) {
-        if (s == null) {
+    private EmailSettings withLocalCredentials(Map<String, String> values, EmailSettings settings) {
+        String revision = values.get(KEY_MAIL_CREDENTIAL_REVISION);
+        return revision == null ? settings : mailCredentials.read(revision, settings);
+    }
+
+    private static Map<String, String> readMailSettings(Connection conn) throws SQLException {
+        var values = new LinkedHashMap<String, String>();
+        try (var stmt = conn.prepareStatement("SELECT setting_key, setting_value FROM app_settings WHERE setting_key LIKE 'mail.%'");
+             var rows = stmt.executeQuery()) {
+            while (rows.next()) values.put(rows.getString(1), rows.getString(2));
+        }
+        return values;
+    }
+
+    private static EmailSettings emailSettings(Map<String, String> values) {
+        EmailSettings defaults = EmailSettings.defaults();
+        String simulation = values.getOrDefault(KEY_MAIL_SIMULATION, "1").trim();
+        return new EmailSettings(
+                values.getOrDefault(KEY_MAIL_DOMAIN, defaults.companyDomain()),
+                values.getOrDefault(KEY_MAIL_SMTP_HOST, defaults.smtpHost()),
+                parsePort(values.getOrDefault(KEY_MAIL_SMTP_PORT, ""), defaults.smtpPort()),
+                values.getOrDefault(KEY_MAIL_SMTP_SECURITY, defaults.smtpSecurity()),
+                values.getOrDefault(KEY_MAIL_SMTP_USER, defaults.smtpUsername()),
+                values.getOrDefault(KEY_MAIL_SMTP_PASS, ""),
+                values.getOrDefault(KEY_MAIL_IMAP_HOST, defaults.imapHost()),
+                parsePort(values.getOrDefault(KEY_MAIL_IMAP_PORT, ""), defaults.imapPort()),
+                values.getOrDefault(KEY_MAIL_IMAP_SECURITY, defaults.imapSecurity()),
+                values.getOrDefault(KEY_MAIL_IMAP_USER, defaults.imapUsername()),
+                values.getOrDefault(KEY_MAIL_IMAP_PASS, ""),
+                !"0".equals(simulation) && !"false".equalsIgnoreCase(simulation));
+    }
+
+    /** Copies old passwords to protected storage before deleting their SQLite settings. */
+    public void migrateLegacyMailPasswords() {
+        if (get(KEY_MAIL_SMTP_PASS).isEmpty() && get(KEY_MAIL_IMAP_PASS).isEmpty()) return;
+        db.executeInImmediateTransaction(conn -> {
+            var values = readMailSettings(conn);
+            if (!values.containsKey(KEY_MAIL_SMTP_PASS) && !values.containsKey(KEY_MAIL_IMAP_PASS)) return null;
+            var settings = withLocalCredentials(values, emailSettings(values));
+            var migrated = settings.withPasswords(values.getOrDefault(KEY_MAIL_SMTP_PASS, settings.smtpPassword()),
+                    values.getOrDefault(KEY_MAIL_IMAP_PASS, settings.imapPassword()));
+            try (var stmt = conn.prepareStatement(MAIL_UPSERT)) {
+                upsertSetting(stmt, KEY_MAIL_CREDENTIAL_REVISION, publishMailCredentials(migrated));
+            }
+            deleteLegacyMailPasswords(conn);
+            return null;
+        });
+        discardUnusedMailCredentials();
+    }
+
+    private static final String MAIL_UPSERT = """
+            INSERT INTO app_settings (setting_key, setting_value)
+            VALUES (?, ?)
+            ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value
+            """;
+
+    public void saveEmailSettings(EmailSettings settings) {
+        if (settings == null) {
             throw new IllegalArgumentException("Email settings are required.");
         }
-        String upsertSql = """
-                INSERT INTO app_settings (setting_key, setting_value)
-                VALUES (?, ?)
-                ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value
-                """;
-        db.runInTransaction(conn -> {
-            try (PreparedStatement ps = conn.prepareStatement(upsertSql)) {
-                upsertSetting(ps, KEY_MAIL_DOMAIN, s.companyDomain());
-                upsertSetting(ps, KEY_MAIL_SMTP_HOST, s.smtpHost());
-                upsertSetting(ps, KEY_MAIL_SMTP_PORT, String.valueOf(s.smtpPort()));
-                upsertSetting(ps, KEY_MAIL_SMTP_SECURITY, s.smtpSecurity());
-                upsertSetting(ps, KEY_MAIL_SMTP_USER, s.smtpUsername());
-                upsertSetting(ps, KEY_MAIL_SMTP_PASS, s.smtpPassword());
-                upsertSetting(ps, KEY_MAIL_IMAP_HOST, s.imapHost());
-                upsertSetting(ps, KEY_MAIL_IMAP_PORT, String.valueOf(s.imapPort()));
-                upsertSetting(ps, KEY_MAIL_IMAP_SECURITY, s.imapSecurity());
-                upsertSetting(ps, KEY_MAIL_IMAP_USER, s.imapUsername());
-                upsertSetting(ps, KEY_MAIL_IMAP_PASS, s.imapPassword());
-                upsertSetting(ps, KEY_MAIL_SIMULATION, s.simulationMode() ? "1" : "0");
+        db.executeInImmediateTransaction(conn -> {
+            String revision = publishMailCredentials(settings);
+            try (var stmt = conn.prepareStatement(MAIL_UPSERT)) {
+                upsertSetting(stmt, KEY_MAIL_DOMAIN, settings.companyDomain());
+                upsertSetting(stmt, KEY_MAIL_SMTP_HOST, settings.smtpHost());
+                upsertSetting(stmt, KEY_MAIL_SMTP_PORT, String.valueOf(settings.smtpPort()));
+                upsertSetting(stmt, KEY_MAIL_SMTP_SECURITY, settings.smtpSecurity());
+                upsertSetting(stmt, KEY_MAIL_SMTP_USER, settings.smtpUsername());
+                upsertSetting(stmt, KEY_MAIL_IMAP_HOST, settings.imapHost());
+                upsertSetting(stmt, KEY_MAIL_IMAP_PORT, String.valueOf(settings.imapPort()));
+                upsertSetting(stmt, KEY_MAIL_IMAP_SECURITY, settings.imapSecurity());
+                upsertSetting(stmt, KEY_MAIL_IMAP_USER, settings.imapUsername());
+                upsertSetting(stmt, KEY_MAIL_SIMULATION, settings.simulationMode() ? "1" : "0");
+                upsertSetting(stmt, KEY_MAIL_CREDENTIAL_REVISION, revision);
             }
+            deleteLegacyMailPasswords(conn);
+            return null;
         });
+        discardUnusedMailCredentials();
+    }
+
+    private String publishMailCredentials(EmailSettings settings) {
+        return settings.smtpPassword().isEmpty() && settings.imapPassword().isEmpty()
+                ? "" : mailCredentials.publish(settings);
+    }
+
+    private void discardUnusedMailCredentials() {
+        try {
+            db.executeInImmediateTransaction(conn -> {
+                mailCredentials.discardUnused(readMailSettings(conn).get(KEY_MAIL_CREDENTIAL_REVISION));
+                return null;
+            });
+        } catch (DaoException ex) {
+            // The change is already committed and its active file is still usable.
+            LOG.warn("Could not clean up unused local mail credential revisions.");
+        }
+    }
+
+    public static int deleteLegacyMailPasswords(Connection conn) throws SQLException {
+        try (var stmt = conn.createStatement()) {
+            stmt.execute("PRAGMA secure_delete = ON");
+        }
+        try (var stmt = conn.prepareStatement("DELETE FROM app_settings WHERE setting_key IN (?, ?)")) {
+            stmt.setString(1, KEY_MAIL_SMTP_PASS);
+            stmt.setString(2, KEY_MAIL_IMAP_PASS);
+            return stmt.executeUpdate();
+        }
     }
 
     private static int parsePort(String raw, int fallback) {

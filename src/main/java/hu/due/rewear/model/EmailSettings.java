@@ -5,7 +5,7 @@ import java.util.Locale;
 
 /**
  * External SMTP & IMAP mail gateway configuration plus the company email domain
- * managed exclusively by {@link RoleCode#SUPER_ADMIN} and persisted portably in {@code app_settings}.
+ * managed by {@link RoleCode#SUPER_ADMIN}. Gateway settings and local passwords have separate storage.
  */
 public record EmailSettings(
         String companyDomain,
@@ -39,6 +39,16 @@ public record EmailSettings(
         imapSecurity = normalizeSecurity(imapSecurity, "SSL/TLS");
         imapUsername = imapUsername == null ? "" : imapUsername.trim();
         imapPassword = imapPassword == null ? "" : imapPassword;
+    }
+
+    public EmailSettings withPasswords(String smtp, String imap) {
+        return new EmailSettings(companyDomain, smtpHost, smtpPort, smtpSecurity, smtpUsername, smtp,
+                imapHost, imapPort, imapSecurity, imapUsername, imap, simulationMode);
+    }
+
+    @Override
+    public String toString() {
+        return "EmailSettings[companyDomain=" + companyDomain + ", simulationMode=" + simulationMode + "]";
     }
 
     public static EmailSettings defaults() {

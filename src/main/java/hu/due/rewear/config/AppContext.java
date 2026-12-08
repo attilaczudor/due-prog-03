@@ -3,6 +3,7 @@ package hu.due.rewear.config;
 import hu.due.rewear.dao.ChatDao;
 import hu.due.rewear.dao.BankLedgerDao;
 import hu.due.rewear.dao.CustomerDao;
+import hu.due.rewear.dao.DaoException;
 import hu.due.rewear.dao.DictionaryDao;
 import hu.due.rewear.dao.EmailDao;
 import hu.due.rewear.dao.FinanceConfigDao;
@@ -236,6 +237,11 @@ public final class AppContext {
         this.orderItemDao = new OrderItemDao(databaseManager);
         this.invoiceDao = new InvoiceDao(databaseManager);
         this.settingsDao = new SettingsDao(databaseManager);
+        try {
+            settingsDao.migrateLegacyMailPasswords();
+        } catch (DaoException ex) {
+            LOG.warn("Mail password migration deferred. Check owner-only workspace file access and restart.");
+        }
         this.smartFolderDao = new SmartFolderDao(databaseManager);
         this.financeConfigDao = new FinanceConfigDao(databaseManager);
         this.bankLedgerDao = new BankLedgerDao(databaseManager);

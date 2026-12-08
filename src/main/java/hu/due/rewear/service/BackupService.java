@@ -107,12 +107,7 @@ public final class BackupService {
             try (ResultSet tables = stmt.executeQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'app_settings'")) {
                 if (!tables.next()) return;
             }
-            stmt.execute("PRAGMA secure_delete = ON");
-            try (PreparedStatement delete = conn.prepareStatement("DELETE FROM app_settings WHERE setting_key IN (?, ?)")) {
-                delete.setString(1, SettingsDao.KEY_MAIL_SMTP_PASS);
-                delete.setString(2, SettingsDao.KEY_MAIL_IMAP_PASS);
-                if (delete.executeUpdate() == 0) return;
-            }
+            if (SettingsDao.deleteLegacyMailPasswords(conn) == 0) return;
             // Older databases may also have earlier copies of the passwords in free pages.
             stmt.execute("VACUUM");
         } catch (SQLException e) {

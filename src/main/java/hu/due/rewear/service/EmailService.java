@@ -75,11 +75,19 @@ public final class EmailService {
     }
 
     public EmailSettings getSettings() {
+        requireMailAdministrator();
         return settingsDao.getEmailSettings();
     }
 
     public void saveSettings(EmailSettings settings) {
+        requireMailAdministrator();
         settingsDao.saveEmailSettings(settings);
+    }
+
+    private void requireMailAdministrator() {
+        if (!session.isSuperAdmin()) {
+            throw new IllegalStateException("Only Super Admin can manage mail gateway credentials.");
+        }
     }
 
     /** Generates the default corporate email address for a user name using the active company domain. */

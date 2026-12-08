@@ -465,6 +465,7 @@ admin.mail.sync_users,Sync All User Emails,Összes felhasználói e-mail szinkro
 admin.mail.smtp_section,Outgoing Mail Server (SMTP),Kimenő levelezőszerver (SMTP)
 admin.mail.imap_section,Incoming Mail Server (IMAP),Bejövő levelezőszerver (IMAP)
 admin.mail.test_btn,Test Connection,Kapcsolat tesztelése
+admin.mail.credentials_local,"Mail passwords stay on this workstation. After restoring a backup, enter them here if the fields are empty.","A levelezési jelszavak ezen a munkaállomáson maradnak. Visszaállítás után adja meg őket újra, ha a mezők üresek."
 admin.mail.saved,Email gateway settings saved for @{0}.,E-mail beállítások elmentve (@{0}).
 admin.mail.synced,Updated {0} user email(s) to @{1}.,{0} felhasználói e-mail cím frissítve erre a domainre: @{1}.
 email.title,Company Email Client,Vállalati levelező
