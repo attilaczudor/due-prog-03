@@ -4,6 +4,7 @@ import hu.due.rewear.config.DatabaseManager;
 import hu.due.rewear.dao.ShiftHandoverDao;
 import hu.due.rewear.dao.ShiftHandoverDao.ShiftFigures;
 import hu.due.rewear.dao.UserDao;
+import hu.due.rewear.i18n.I18nManager;
 import hu.due.rewear.model.AppModule;
 import hu.due.rewear.model.AppNotification;
 import hu.due.rewear.model.HandoverIssue;
@@ -135,8 +136,9 @@ public final class ShiftHandoverService {
             throw new IllegalArgumentException("A day off has nothing to hand over.");
         }
         LocalDateTime now = BusinessClock.now();
-        if (input.workDay().isAfter(BusinessClock.today())) {
-            throw new IllegalArgumentException("A shift cannot be handed over before it has been worked.");
+        LocalDateTime[] window = window(new ShiftSlot(input.workDay(), input.shift()));
+        if (now.isBefore(window[1])) {
+            throw new IllegalArgumentException(I18nManager.getInstance().t("handover.before_close"));
         }
         String equipment = required(input.equipmentStatus(), "the state of the equipment", FIELD_LIMIT);
         String staffing = required(input.staffingNotes(), "who was in and who was not", FIELD_LIMIT);
@@ -159,7 +161,6 @@ public final class ShiftHandoverService {
             }
         }
 
-        LocalDateTime[] window = window(new ShiftSlot(input.workDay(), input.shift()));
         ShiftFigures figures = handovers.figuresBetween(window[0], window[1]);
         long id = db.executeInTransaction(conn -> {
             long handoverId = handovers.insert(conn, input.workDay(), input.shift(), actor.id(),

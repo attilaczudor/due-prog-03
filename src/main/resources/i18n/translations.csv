@@ -1085,6 +1085,7 @@ downtime.group.staffing,People,Létszám
 downtime.group.admin,Meetings and admin,Értekezlet és adminisztráció
 downtime.group.external,Outside the floor,Külső ok
 nav.handover,Shift Handover,Műszakátadás
+handover.before_close,Submit the handover after the shift ends.,A műszakátadást a műszak vége után rögzítse.
 handover.sheet,The shift being handed over,Az átadott műszak
 handover.history,Recent handovers,Legutóbbi átadások
 handover.show,Show This Shift,Ez a műszak

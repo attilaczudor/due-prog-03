@@ -54,9 +54,8 @@ class ShiftHandoverTest {
 
     @BeforeEach
     void setUp() {
-        // Pinned to a Thursday evening, inside the afternoon shift, so that "this shift" means something
-        // definite whatever hour the suite runs at.
-        pinClockAt(19, 0);
+        // Start at the afternoon shift's closing boundary so the handover is eligible for submission.
+        pinClockAt(22, 0);
         I18nManager i18n = I18nManager.getInstance();
         i18n.loadBundledDefault();
         ctx = new AppContext(new DatabaseManager(tempDir.resolve("handover.db")),
@@ -157,6 +156,31 @@ class ShiftHandoverTest {
     }
 
     @Test
+    void afternoonHandoverCanOnlyFreezeFiguresAtTheEndOfTheShift() {
+        var input = sheet(ShiftCode.AFTERNOON, List.of());
+        pinClockAt(21, 59);
+        assertThrows(IllegalArgumentException.class, () -> handovers.submit(input));
+        assertTrue(handovers.find(input.workDay(), input.shift()).isEmpty());
+
+        pinClockAt(22, 0);
+        long id = handovers.submit(input);
+        assertEquals(id, handovers.find(input.workDay(), input.shift()).orElseThrow().id());
+    }
+
+    @Test
+    void yesterdayNightsHandoverWaitsUntilThisMorning() {
+        pinClockAt(5, 59);
+        var day = BusinessClock.today().minusDays(1);
+        var input = new NewHandover(day, ShiftCode.NIGHT, "Fine", "Full crew", "Nothing", "Check it", List.of());
+        assertThrows(IllegalArgumentException.class, () -> handovers.submit(input));
+        assertTrue(handovers.find(day, ShiftCode.NIGHT).isEmpty());
+
+        pinClockAt(6, 0);
+        long id = handovers.submit(input);
+        assertEquals(id, handovers.find(day, ShiftCode.NIGHT).orElseThrow().id());
+    }
+
+    @Test
     void oneHandoverPerShiftAndNoMore() {
         handovers.submit(sheet(ShiftCode.AFTERNOON, List.of()));
 
@@ -182,15 +206,19 @@ class ShiftHandoverTest {
 
     @Test
     void theFiguresAreFrozenAtCloseAndDoNotMoveAfterwards() {
+        pinClockAt(19, 0);
         sortSomething("HO-FREEZE", "300");
 
+        pinClockAt(22, 0);
         long id = handovers.submit(sheet(ShiftCode.AFTERNOON, List.of()));
         var atClose = handovers.find(BusinessClock.today(), ShiftCode.AFTERNOON).orElseThrow();
         assertEquals(300_000L, atClose.processedGrams(), "What the shift actually put through");
         assertEquals(40_000L, atClose.outputGrams());
 
-        // More work is entered after the handover was written, as it always is.
+        // Enter more work into the closed shift's time range after its handover was written.
+        pinClockAt(20, 0);
         sortSomething("HO-FREEZE-2", "200");
+        pinClockAt(22, 1);
 
         var later = handovers.find(BusinessClock.today(), ShiftCode.AFTERNOON).orElseThrow();
         assertEquals(id, later.id());
@@ -208,6 +236,7 @@ class ShiftHandoverTest {
         sortSomething("HO-SHIFT", "250");
 
         long morning = handovers.submit(sheet(ShiftCode.MORNING, List.of()));
+        pinClockAt(22, 0);
         long afternoon = handovers.submit(sheet(ShiftCode.AFTERNOON, List.of()));
 
         assertEquals(100_000L, handovers.find(BusinessClock.today(), ShiftCode.MORNING).orElseThrow()
@@ -290,7 +319,7 @@ class ShiftHandoverTest {
 
         // Two days later, with nobody having closed it.
         BusinessClock.useForTesting(java.time.Clock.fixed(
-                LocalDate.of(2026, 11, 28).atTime(19, 1).atZone(BusinessClock.ZONE).toInstant(),
+                LocalDate.of(2026, 11, 28).atTime(22, 1).atZone(BusinessClock.ZONE).toInstant(),
                 BusinessClock.ZONE));
 
         assertEquals(1, handovers.escalateStaleIssues());
@@ -376,7 +405,7 @@ class ShiftHandoverTest {
     void theScreenOpensOnTheLastShiftRatherThanTheOneBeingWorked() {
         long afternoon = handovers.submit(sheet(ShiftCode.AFTERNOON, List.of()));
         // An hour later, catching up on the morning's paperwork: typed later, earlier shift.
-        pinClockAt(20, 0);
+        pinClockAt(23, 0);
         handovers.submit(sheet(ShiftCode.MORNING, List.of()));
 
         assertEquals(afternoon, handovers.latest().orElseThrow().id(),
