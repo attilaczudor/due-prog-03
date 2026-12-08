@@ -417,8 +417,9 @@ class DocumentationFiguresTest {
         List<String> broken = new ArrayList<>();
         List<Path> documents = new ArrayList<>(List.of(
                 Path.of("README.md"), Path.of("AGENTS.md"), Path.of("CLAUDE.md")));
-        try (Stream<Path> files = Files.list(Path.of("docs"))) {
-            documents.addAll(files.filter(f -> f.toString().endsWith(".md")).sorted().toList());
+        try (Stream<Path> files = Files.walk(Path.of("docs"))) {
+            documents.addAll(files.filter(Files::isRegularFile)
+                    .filter(f -> f.toString().endsWith(".md")).sorted().toList());
         }
 
         for (Path document : documents) {
@@ -426,14 +427,15 @@ class DocumentationFiguresTest {
             for (int i = 0; i < lines.length; i++) {
                 Matcher matcher = link.matcher(lines[i]);
                 while (matcher.find()) {
-                    String target = matcher.group(1).split("#")[0];
-                    if (target.isEmpty() || target.startsWith("http") || target.startsWith("mailto:")) {
+                    String target = matcher.group(1);
+                    if (target.startsWith("http") || target.startsWith("mailto:")) {
                         continue;
                     }
-                    Path resolved = document.getParent() == null
-                            ? Path.of(decode(target))
-                            : document.getParent().resolve(decode(target));
-                    if (!Files.exists(resolved)) {
+                    String[] parts = target.split("#", 2);
+                    Path resolved = parts[0].isEmpty() ? document : document.resolveSibling(decode(parts[0]));
+                    boolean markdownAnchor = parts.length == 2 && !parts[1].isEmpty()
+                            && resolved.toString().endsWith(".md");
+                    if (!Files.exists(resolved) || (markdownAnchor && !headingAnchors(resolved).contains(decode(parts[1])))) {
                         broken.add(document + ":" + (i + 1) + "  → " + target);
                     }
                 }
@@ -445,6 +447,23 @@ class DocumentationFiguresTest {
 
     private static String decode(String target) {
         return java.net.URLDecoder.decode(target, StandardCharsets.UTF_8);
+    }
+
+    private static Set<String> headingAnchors(Path document) throws IOException {
+        Pattern heading = Pattern.compile("^ {0,3}#{1,6}[ \\t]+(.+)$");
+        Set<String> anchors = new HashSet<>();
+        for (String line : Files.readAllLines(document, StandardCharsets.UTF_8)) {
+            Matcher match = heading.matcher(line);
+            if (match.matches()) {
+                String base = match.group(1).strip().toLowerCase(Locale.ROOT)
+                        .replaceAll("[^\\p{L}\\p{M}\\p{N}_ -]", "").replace(' ', '-');
+                String anchor = base;
+                for (int suffix = 1; !anchors.add(anchor); suffix++) {
+                    anchor = base + "-" + suffix;
+                }
+            }
+        }
+        return anchors;
     }
 
     /**
