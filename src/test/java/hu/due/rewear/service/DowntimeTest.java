@@ -124,6 +124,65 @@ class DowntimeTest {
     }
 
     @Test
+    void manuallyLoggedStoppagesUseElapsedMinutesAcrossBothClockChanges() {
+        var springDay = LocalDate.of(2027, 3, 28);
+        pinInstant("2027-03-28T04:00:00Z");
+        long spring = downtime.log(team.id(), null, null, springDay.atTime(1, 50), springDay.atTime(3, 10),
+                reason("SUP-WAIT"), null);
+        assertEquals(20, downtime.find(spring).orElseThrow().minutes());
+
+        var autumnDay = LocalDate.of(2027, 10, 31);
+        pinInstant("2027-10-31T04:00:00Z");
+        long autumn = downtime.log(team.id(), null, null, autumnDay.atTime(1, 50), autumnDay.atTime(3, 10),
+                reason("SUP-WAIT"), null);
+        assertEquals(140, downtime.find(autumn).orElseThrow().minutes());
+    }
+
+    @Test
+    void closingALiveStoppageUsesTheCorrectOccurrenceOfTheRepeatedHour() {
+        pinInstant("2027-10-31T00:50:00Z");
+        long id = downtime.open(team.id(), null, null, null, null, null);
+
+        pinInstant("2027-10-31T01:10:00Z");
+        downtime.close(id, reason("SUP-WAIT"), null);
+
+        assertEquals(20, downtime.find(id).orElseThrow().minutes());
+    }
+
+    @Test
+    void aLogRejectsFutureEndAndLocalTimesWithoutOneMeaning() {
+        assertThrows(IllegalArgumentException.class, () -> downtime.log(team.id(), null, null,
+                BusinessClock.now().minusMinutes(15), BusinessClock.now().plusMinutes(10), reason("SUP-WAIT"), null));
+
+        var springDay = LocalDate.of(2027, 3, 28);
+        pinInstant("2027-03-28T04:00:00Z");
+        assertThrows(IllegalArgumentException.class, () -> downtime.log(team.id(), null, null,
+                springDay.atTime(2, 10), springDay.atTime(3, 55), reason("SUP-WAIT"), null));
+
+        var autumnDay = LocalDate.of(2027, 10, 31);
+        pinInstant("2027-10-31T04:00:00Z");
+        assertThrows(IllegalArgumentException.class, () -> downtime.log(team.id(), null, null,
+                autumnDay.atTime(2, 15), autumnDay.atTime(3, 30), reason("SUP-WAIT"), null));
+    }
+
+    @Test
+    void aLogRejectsOverlapsForTheSamePeopleButAllowsAdjacentPeriods() {
+        long reasonId = reason("SUP-WAIT");
+        downtime.log(null, sorter.id(), null, at(8, 15), at(8, 30), reasonId, null);
+        assertThrows(IllegalStateException.class, () ->
+                downtime.log(team.id(), null, null, at(8, 20), at(8, 32), reasonId, null));
+        downtime.log(team.id(), null, null, at(8, 30), at(8, 35), reasonId, null);
+        downtime.open(team.id(), null, null, at(9, 0), null, null);
+        assertThrows(IllegalStateException.class, () ->
+                downtime.log(null, sorter.id(), null, at(8, 55), at(9, 10), reasonId, null));
+        downtime.log(team.id(), null, null, at(8, 45), at(9, 0), reasonId, null);
+    }
+
+    private static void pinInstant(String moment) {
+        BusinessClock.useForTesting(java.time.Clock.fixed(java.time.Instant.parse(moment), BusinessClock.ZONE));
+    }
+
+    @Test
     void aStoppageThatRunsBackwardsOrForeverIsRefused() {
         assertThrows(IllegalArgumentException.class,
                 () -> downtime.log(team.id(), null, null, at(10, 0), at(9, 0), reason("SUP-WAIT"), null),
@@ -308,10 +367,12 @@ class DowntimeTest {
     void theDatabaseItselfRefusesAStoppageClosedWithNoReason() {
         // The service will not let one through, and neither will the table: this rule is the whole record,
         // so it is written down in both places rather than trusted to the layer above.
-        var now = BusinessClock.now();
+        var now = BusinessClock.clock().instant();
+        var started = at(9, 0).atZone(BusinessClock.ZONE).toInstant();
+        var ended = at(9, 30).atZone(BusinessClock.ZONE).toInstant();
         assertThrows(RuntimeException.class, () -> ctx.getDatabaseManager().runInTransaction(conn ->
                 ctx.getDowntimeDao().insertEvent(conn, BusinessClock.today(), team.id(), null, null,
-                        at(9, 0), at(9, 30), 30, 4, null, "no reason given", manager.id(), now,
+                        started, ended, 30, 4, null, "no reason given", manager.id(), now,
                         manager.id(), now)));
     }
 

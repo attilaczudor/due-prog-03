@@ -11,6 +11,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -173,9 +174,9 @@ public final class DowntimeDao {
     // ---------------------------------------------------------------- events
 
     public long insertEvent(Connection conn, LocalDate workDay, Long teamId, Long sorterId, Long stationId,
-                            LocalDateTime startedAt, LocalDateTime endedAt, Integer minutes, int peopleAffected,
-                            Long reasonId, String note, long openedBy, LocalDateTime openedAt,
-                            Long closedBy, LocalDateTime closedAt) throws SQLException {
+                            Instant startedAt, Instant endedAt, Integer minutes, int peopleAffected,
+                            Long reasonId, String note, long openedBy, Instant openedAt,
+                            Long closedBy, Instant closedAt) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement("""
                 INSERT INTO downtime_events (work_day, team_id, sorter_id, station_id, started_at, ended_at,
                     minutes, people_affected, reason_id, note, opened_by, opened_at, closed_by, closed_at)
@@ -210,8 +211,8 @@ public final class DowntimeDao {
     }
 
     /** Closes a running stoppage. Returns 0 if it was already closed, so the caller can say so. */
-    public int closeEvent(Connection conn, long id, LocalDateTime endedAt, int minutes, long reasonId,
-                          String note, long closedBy, LocalDateTime closedAt) throws SQLException {
+    public int closeEvent(Connection conn, long id, Instant endedAt, int minutes, long reasonId,
+                          String note, long closedBy, Instant closedAt) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement("""
                 UPDATE downtime_events
                 SET ended_at = ?, minutes = ?, reason_id = ?, note = COALESCE(?, note),
@@ -448,15 +449,29 @@ public final class DowntimeDao {
         }
     }
 
-    /**
-     * Whether a stoppage that already covers these people is still running, so a second one is not opened
-     * over the top of it and the same minutes counted twice. "Covers" is the same word here as in a report:
-     * a stoppage of the whole line covers every team on it, and a team's stoppage covers its sorters.
-     */
-    public boolean hasRunning(Connection conn, Long teamId, Long sorterId) throws SQLException {
-        StringBuilder sql = new StringBuilder("SELECT 1 FROM downtime_events e WHERE e.ended_at IS NULL");
-        List<Object> params = new ArrayList<>();
-        appendCovering(sql, teamId, sorterId, params);
+    /** Finds any overlapping event that covers at least one of the same people. */
+    public boolean hasOverlap(Connection conn, Long teamId, Long sorterId,
+                              Instant start, Instant end) throws SQLException {
+        var sql = new StringBuilder("""
+                SELECT 1 FROM downtime_events e WHERE (e.ended_at IS NULL OR e.ended_at > ?)
+                """);
+        var params = new ArrayList<Object>();
+        params.add(DaoDateUtil.format(start));
+        if (end != null) {
+            sql.append(" AND e.started_at < ?");
+            params.add(DaoDateUtil.format(end));
+        }
+        if (sorterId != null) {
+            appendCovering(sql, teamId, sorterId, params);
+        } else if (teamId != null) {
+            sql.append("""
+                     AND (e.team_id = ? OR (e.team_id IS NULL AND e.sorter_id IS NULL)
+                          OR EXISTS (SELECT 1 FROM sorting_team_members m
+                                     WHERE m.team_id = ? AND m.sorter_id = e.sorter_id))
+                    """);
+            params.add(teamId);
+            params.add(teamId);
+        }
         sql.append(" LIMIT 1");
         try (PreparedStatement ps = conn.prepareStatement(sql.toString())) {
             bind(ps, params);
@@ -490,8 +505,7 @@ public final class DowntimeDao {
     /**
      * Narrows to the stoppages that covered these people. A named sorter is covered by their own stoppage,
      * by their team's, and by one of the whole line; a team is covered by its own and by the whole line's.
-     * One wording, used both for reporting and for refusing a second stoppage over a running one, so the two
-     * can never drift into disagreeing about who was standing still.
+     * Also used to find overlapping stoppages when the new record is for a named sorter.
      */
     private static void appendCovering(StringBuilder sql, Long teamId, Long sorterId, List<Object> params) {
         if (sorterId != null) {
@@ -575,8 +589,8 @@ public final class DowntimeDao {
                 rs.getString("sorter_name"),
                 station,
                 rs.getString("station_code"),
-                DaoDateUtil.parse(rs.getString("started_at")),
-                DaoDateUtil.parse(rs.getString("ended_at")),
+                DaoDateUtil.parseInstant(rs.getString("started_at")),
+                DaoDateUtil.parseInstant(rs.getString("ended_at")),
                 length,
                 rs.getInt("people_affected"),
                 reason,

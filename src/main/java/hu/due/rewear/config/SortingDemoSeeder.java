@@ -511,8 +511,8 @@ final class SortingDemoSeeder {
             if (reason == null) continue;
             LocalDate day = days.get(stoppage.dayIndex());
             HistoryTeam team = stoppage.teamIndex() < 0 ? null : teams.get(stoppage.teamIndex() % teams.size());
-            LocalDateTime started = day.atTime(stoppage.hour(), stoppage.minute());
-            LocalDateTime ended = started.plusMinutes(stoppage.minutes());
+            var started = day.atTime(stoppage.hour(), stoppage.minute()).atZone(BusinessClock.ZONE).toInstant();
+            var ended = started.plusSeconds(stoppage.minutes() * 60L);
             Long teamId = team == null ? null : team.id();
             Long stationId = team == null ? null : team.stationId();
             int people = downtime.peopleAffected(conn, teamId, null, day);
@@ -522,8 +522,9 @@ final class SortingDemoSeeder {
         // Still stopped: the scale at one station went down half an hour ago and nobody has said why yet.
         HistoryTeam waiting = teams.get(0);
         int people = downtime.peopleAffected(conn, waiting.id(), null, now.toLocalDate());
+        var started = BusinessClock.clock().instant().minusSeconds(28 * 60L);
         downtime.insertEvent(conn, now.toLocalDate(), waiting.id(), null, waiting.stationId(),
-                now.minusMinutes(28), null, null, people, null, null, supervisor, now.minusMinutes(28),
+                started, null, null, people, null, null, supervisor, started,
                 null, null);
     }
 

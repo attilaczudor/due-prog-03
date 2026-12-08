@@ -206,7 +206,9 @@ final class SortingView extends JPanel implements NavigableView {
                 .findByType(LocationType.OPERATOR_STATION, true).stream()
                 .map(row -> new Choice<>(row.id(), row.code())).toList(), "downtime.any_station"));
         var reasonBox = choices(withAll(reasonChoices(), "downtime.reason_unknown"));
-        var started = new JTextField(BusinessClock.now().format(STAMP), 16);
+        var capturedStart = BusinessClock.clock().instant().truncatedTo(java.time.temporal.ChronoUnit.MINUTES);
+        String capturedStartText = STAMP.withZone(BusinessClock.ZONE).format(capturedStart);
+        var started = new JTextField(capturedStartText, 16);
         var ended = new JTextField(16);
         var note = new JTextField(24);
         if (!form("downtime.record", "downtime.team", teamBox, "downtime.sorter", sorterBox,
@@ -218,16 +220,19 @@ final class SortingView extends JPanel implements NavigableView {
         Long sorter = optional(sorterBox);
         Long station = optional(stationBox);
         Long reason = optional(reasonBox);
-        var from = stamp(started.getText());
         var to = ended.getText().isBlank() ? null : stamp(ended.getText());
         if (to == null) {
-            downtime().open(team, sorter, station, from, reason, note.getText());
+            if (capturedStartText.equals(started.getText().strip())) {
+                downtime().openAt(team, sorter, station, capturedStart, reason, note.getText());
+            } else {
+                downtime().open(team, sorter, station, stamp(started.getText()), reason, note.getText());
+            }
             return;
         }
         if (reason == null) {
             throw new IllegalArgumentException(t("downtime.reason_required"));
         }
-        downtime().log(team, sorter, station, from, to, reason, note.getText());
+        downtime().log(team, sorter, station, stamp(started.getText()), to, reason, note.getText());
     }
 
     /** Closes the selected stoppage. A reason is not optional here: that is the point of the record. */

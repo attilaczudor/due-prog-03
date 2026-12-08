@@ -1072,6 +1072,9 @@ downtime.stopped,Stopped,Állt
 downtime.availability,Availability,Rendelkezésre állás
 downtime.no_roster,no rostered hours,nincs beosztott óra
 downtime.waiting,Waiting for material (worked out),Anyagra várás (számított)
+downtime.future_time,A stoppage cannot be recorded before it has happened.,A leállást csak annak megtörténte után lehet rögzíteni.
+downtime.overlapping_period,Another stoppage already covers some of these people in this period.,Ebben az időszakban már van leállás az érintettek egy részénél.
+downtime.clock_change_time,Choose a local time outside the skipped or repeated clock-change hour.,Adjon meg az óraátállításkor kimaradó vagy megismétlődő órán kívüli időpontot.
 downtime.min,min,perc
 downtime.group.supply,Material supply,Anyagellátás
 downtime.group.equipment,Equipment,Eszköz

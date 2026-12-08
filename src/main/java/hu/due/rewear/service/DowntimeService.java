@@ -3,6 +3,7 @@ package hu.due.rewear.service;
 import hu.due.rewear.config.DatabaseManager;
 import hu.due.rewear.dao.DowntimeDao;
 import hu.due.rewear.dao.DowntimeDao.Scope;
+import hu.due.rewear.i18n.I18nManager;
 import hu.due.rewear.model.DowntimeEvent;
 import hu.due.rewear.model.DowntimeReason;
 import hu.due.rewear.model.LossGroup;
@@ -14,8 +15,10 @@ import org.slf4j.LoggerFactory;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -131,25 +134,30 @@ public final class DowntimeService {
      */
     public long open(Long teamId, Long sorterId, Long stationId, LocalDateTime startedAt, Long reasonId,
                      String note) {
+        return openAt(teamId, sorterId, stationId, startedAt == null ? null : recordedInstant(startedAt),
+                reasonId, note);
+    }
+
+    /** Starts a stoppage at a moment already captured by the interface. */
+    public long openAt(Long teamId, Long sorterId, Long stationId, Instant startedAt, Long reasonId, String note) {
         User actor = requireSupervisor();
-        LocalDateTime now = BusinessClock.now();
-        LocalDateTime started = startedAt == null ? now : startedAt;
+        Instant now = BusinessClock.clock().instant().truncatedTo(ChronoUnit.SECONDS);
+        Instant started = startedAt == null ? now : startedAt.truncatedTo(ChronoUnit.SECONDS);
         if (started.isAfter(now)) {
-            throw new IllegalArgumentException("A stoppage cannot be recorded before it has happened.");
+            throw new IllegalArgumentException(I18nManager.getInstance().t("downtime.future_time"));
         }
-        if (started.isBefore(now.minusDays(1))) {
+        if (started.isBefore(now.minus(Duration.ofDays(1)))) {
             throw new IllegalArgumentException("A stoppage that started more than a day ago is over by now."
                     + " Record it with the time it started again.");
         }
-        // A reason is welcome this early but not required: what is required is that nothing *closes* blank.
+        LocalDate day = LocalDateTime.ofInstant(started, BusinessClock.ZONE).toLocalDate();
         Long reason = reasonId == null ? null : activeReason(reasonId).id();
-        long id = db.executeInTransaction(conn -> {
-            if (downtime.hasRunning(conn, teamId, sorterId)) {
-                throw new IllegalStateException("A stoppage is already running for these people."
-                        + " Close that one first, or the two will count the same minutes twice.");
+        long id = db.executeInImmediateTransaction(conn -> {
+            if (downtime.hasOverlap(conn, teamId, sorterId, started, null)) {
+                throw new IllegalStateException(I18nManager.getInstance().t("downtime.overlapping_period"));
             }
-            int people = downtime.peopleAffected(conn, teamId, sorterId, started.toLocalDate());
-            return downtime.insertEvent(conn, started.toLocalDate(), teamId, sorterId, stationId, started,
+            int people = downtime.peopleAffected(conn, teamId, sorterId, day);
+            return downtime.insertEvent(conn, day, teamId, sorterId, stationId, started,
                     null, null, people, reason, blankToNull(note), actor.id(), now, null, null);
         });
         LOG.info("Downtime {} opened by {} (team {}, sorter {})", id, actor.username(), teamId, sorterId);
@@ -159,14 +167,14 @@ public final class DowntimeService {
     /** Closes a running stoppage. The reason is required: that is the whole point of the record. */
     public void close(long eventId, long reasonId, String note) {
         User actor = requireSupervisor();
-        LocalDateTime now = BusinessClock.now();
+        Instant now = BusinessClock.clock().instant().truncatedTo(ChronoUnit.SECONDS);
         DowntimeEvent event = downtime.findEvent(eventId)
                 .orElseThrow(() -> new IllegalArgumentException("No such stoppage."));
         if (!event.running()) {
             throw new IllegalStateException("This stoppage was already closed.");
         }
         DowntimeReason reason = activeReason(reasonId);
-        int minutes = minutesBetween(event.startedAt(), now);
+        int minutes = minutesBetween(event.startedInstant(), now);
         db.runInTransaction(conn -> {
             if (downtime.closeEvent(conn, eventId, now, minutes, reason.id(), blankToNull(note),
                     actor.id(), now) != 1) {
@@ -187,16 +195,21 @@ public final class DowntimeService {
         if (startedAt == null || endedAt == null) {
             throw new IllegalArgumentException("Give the time it started and the time it started again.");
         }
-        LocalDateTime now = BusinessClock.now();
-        if (startedAt.isAfter(now)) {
-            throw new IllegalArgumentException("A stoppage cannot be recorded before it has happened.");
+        Instant started = recordedInstant(startedAt);
+        Instant ended = recordedInstant(endedAt);
+        Instant now = BusinessClock.clock().instant().truncatedTo(ChronoUnit.SECONDS);
+        if (started.isAfter(now) || ended.isAfter(now)) {
+            throw new IllegalArgumentException(I18nManager.getInstance().t("downtime.future_time"));
         }
         DowntimeReason reason = activeReason(reasonId);
-        int minutes = minutesBetween(startedAt, endedAt);
+        int minutes = minutesBetween(started, ended);
         LocalDate day = startedAt.toLocalDate();
-        long id = db.executeInTransaction(conn -> {
+        long id = db.executeInImmediateTransaction(conn -> {
+            if (downtime.hasOverlap(conn, teamId, sorterId, started, ended)) {
+                throw new IllegalStateException(I18nManager.getInstance().t("downtime.overlapping_period"));
+            }
             int people = downtime.peopleAffected(conn, teamId, sorterId, day);
-            return downtime.insertEvent(conn, day, teamId, sorterId, stationId, startedAt, endedAt,
+            return downtime.insertEvent(conn, day, teamId, sorterId, stationId, started, ended,
                     minutes, people, reason.id(), blankToNull(note), actor.id(), now, actor.id(), now);
         });
         LOG.info("Downtime {} logged by {}: {} min as {}", id, actor.username(), minutes, reason.code());
@@ -365,7 +378,15 @@ public final class DowntimeService {
         return reason;
     }
 
-    private static int minutesBetween(LocalDateTime from, LocalDateTime to) {
+    private static Instant recordedInstant(LocalDateTime local) {
+        var offsets = BusinessClock.ZONE.getRules().getValidOffsets(local);
+        if (offsets.size() != 1) {
+            throw new IllegalArgumentException(I18nManager.getInstance().t("downtime.clock_change_time"));
+        }
+        return local.toInstant(offsets.get(0)).truncatedTo(ChronoUnit.SECONDS);
+    }
+
+    private static int minutesBetween(Instant from, Instant to) {
         long minutes = Duration.between(from, to).toMinutes();
         if (minutes < 1) {
             throw new IllegalArgumentException("A stoppage has to have started before it ended, and last at"

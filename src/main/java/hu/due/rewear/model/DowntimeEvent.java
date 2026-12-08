@@ -1,5 +1,8 @@
 package hu.due.rewear.model;
 
+import hu.due.rewear.util.BusinessClock;
+
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -22,8 +25,8 @@ public record DowntimeEvent(
         String sorterName,
         Long stationId,
         String stationCode,
-        LocalDateTime startedAt,
-        LocalDateTime endedAt,
+        Instant startedInstant,
+        Instant endedInstant,
         Integer minutes,
         int peopleAffected,
         Long reasonId,
@@ -40,7 +43,15 @@ public record DowntimeEvent(
         LocalDateTime closedAt) {
 
     public boolean running() {
-        return endedAt == null;
+        return endedInstant == null;
+    }
+
+    public LocalDateTime startedAt() {
+        return LocalDateTime.ofInstant(startedInstant, BusinessClock.ZONE);
+    }
+
+    public LocalDateTime endedAt() {
+        return endedInstant == null ? null : LocalDateTime.ofInstant(endedInstant, BusinessClock.ZONE);
     }
 
     /** Whose time it was, in one phrase: a person, a team, or the whole line. */
