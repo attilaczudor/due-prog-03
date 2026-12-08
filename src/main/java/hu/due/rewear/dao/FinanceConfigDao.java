@@ -51,18 +51,23 @@ public final class FinanceConfigDao {
     }
 
     public Optional<TaxType> findTaxTypeByCode(String code) {
+        try (Connection conn = db.getConnection()) {
+            return findTaxTypeByCode(conn, code);
+        } catch (SQLException e) {
+            throw new DaoException("Failed to find tax type: " + code, e);
+        }
+    }
+
+    public Optional<TaxType> findTaxTypeByCode(Connection conn, String code) throws SQLException {
         if (code == null || code.isBlank()) {
             return Optional.empty();
         }
         String sql = "SELECT id, code, name_en, name_hu, rate_percent, country_scope, active FROM tax_types WHERE upper(code) = upper(?)";
-        try (Connection conn = db.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, code.trim());
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? Optional.of(mapTaxType(rs)) : Optional.empty();
             }
-        } catch (SQLException e) {
-            throw new DaoException("Failed to find tax type: " + code, e);
         }
     }
 

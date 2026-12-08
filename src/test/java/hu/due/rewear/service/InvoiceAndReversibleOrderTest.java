@@ -16,12 +16,14 @@ import hu.due.rewear.model.OrderItem;
 import hu.due.rewear.model.OrderStatus;
 import hu.due.rewear.model.PartnerType;
 import hu.due.rewear.model.PackageStatus;
+import hu.due.rewear.model.TaxType;
 import hu.due.rewear.util.BusinessClock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -131,6 +133,70 @@ class InvoiceAndReversibleOrderTest {
         assertEquals(0, latest.items().get(0).lineTotal().compareTo(saved.netAmount()));
         assertEquals(saved.id(), service.saveReviewedOrder(latest, null, userId).id());
         assertEquals(1, ctx.getInvoiceArchiveService().countInvoices());
+    }
+
+    @Test
+    void invalidVatLeavesOrdersInvoicesAndDocumentsUntouched() {
+        var invoices = ctx.getInvoiceService();
+        long invoiceCount = ctx.getInvoiceDao().count();
+        int reportCount = ctx.getNavReportDao().findAll().size();
+        BigDecimal negative = new BigDecimal("-0.001");
+        var tax = ctx.getFinanceConfigDao().findTaxTypeByCode("EU-0").orElseThrow();
+        var mismatch = new TaxType(tax.id(), tax.code(), tax.nameEn(), tax.nameHu(), BigDecimal.ONE,
+                tax.countryScope(), tax.active());
+        var invalid = new TaxType(tax.id(), tax.code(), tax.nameEn(), tax.nameHu(), negative,
+                tax.countryScope(), tax.active());
+        var entry = new InvoiceService.ManualEntry(InvoiceDirection.OUTGOING, InvoiceCategory.WHOLESALE_SALES, null,
+                new InvoiceService.ManualPartner(null, "VAT fixture", "", "", "", "HU", false), List.of(),
+                BigDecimal.TEN, invalid, "EUR", BusinessClock.today(), BusinessClock.today(), InvoiceStatus.ISSUED,
+                userId, null);
+        long orderId = newOrderForVat();
+        var review = invoices.reviewOrder(orderId);
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class, () -> manualVatInvoice(negative, "EU-0")),
+                () -> assertThrows(IllegalArgumentException.class, () -> manualVatInvoice(BigDecimal.ONE, "EU-0")),
+                () -> assertThrows(IllegalArgumentException.class, () -> invoices.saveManualEntry(entry, ctx.getReceiptVaultService())),
+                () -> assertThrows(IllegalArgumentException.class, () -> invoices.ensureInvoiceForOrder(orderId, negative, userId)),
+                () -> assertThrows(IllegalArgumentException.class, () -> invoices.saveReviewedOrder(review, mismatch, userId)),
+                () -> assertThrows(IllegalArgumentException.class, () -> invoices.saveReviewedOrder(review, invalid, userId)));
+        assertEquals(invoiceCount, ctx.getInvoiceDao().count());
+        assertEquals(reportCount, ctx.getNavReportDao().findAll().size());
+        assertTrue(ctx.getInvoiceDao().findByOrderId(orderId).isEmpty());
+        assertEquals(0, ctx.getInvoiceArchiveService().countInvoices());
+    }
+
+    @Test
+    void configuredReducedRateStaysWithItsCodeOnOrderAndManualInvoices() {
+        var tax = ctx.getFinanceConfigDao().findTaxTypeByCode("HU-5").orElseThrow();
+        var invoices = ctx.getInvoiceService();
+        Invoice fromOrder = invoices.ensureInvoiceForOrder(newOrderForVat(), tax.ratePercent(), userId);
+        Invoice manual = manualVatInvoice(tax.ratePercent(), null);
+        for (Invoice invoice : List.of(fromOrder, manual)) {
+            var stored = ctx.getInvoiceDao().findById(invoice.id()).orElseThrow();
+            assertEquals(tax.code(), stored.effectiveTaxTypeCode());
+            assertEquals(0, tax.ratePercent().compareTo(stored.vatRate()));
+            BigDecimal expectedVat = stored.netAmount().multiply(new BigDecimal("0.05")).setScale(2, RoundingMode.HALF_UP);
+            assertEquals(0, expectedVat.compareTo(stored.vatAmount()));
+            String path = ctx.getDatabaseManager().executeInTransaction(conn -> ctx.getInvoiceDao().findArchivedPdfPath(conn, stored.id()));
+            assertTrue(ctx.getInvoiceArchiveService().resolve(path).isPresent());
+        }
+    }
+
+    private long newOrderForVat() {
+        var buyer = ctx.getCustomerDao().findBuyers(true).get(0);
+        var pkg = ctx.getPackageDao().findByFilter(null).stream().filter(p -> p.status() == PackageStatus.IN_STOCK)
+                .findFirst().orElseThrow();
+        long orderId = ctx.getOrderService().createOrder(buyer.id(), "EUR", null, userId).id();
+        ctx.getOrderService().addPackageToOrder(orderId, pkg.id(), BigDecimal.TEN, userId);
+        return orderId;
+    }
+
+    private Invoice manualVatInvoice(BigDecimal rate, String code) {
+        var date = BusinessClock.today();
+        return ctx.getInvoiceService().createManualInvoice(InvoiceDirection.INCOMING, InvoiceCategory.OTHER_EXPENSE,
+                null, null, "VAT fixture", "", "", "", "Bales", BigDecimal.ONE, "kg", new BigDecimal("100"),
+                rate, code, "EUR", date, date, InvoiceStatus.ISSUED, userId);
     }
 
     @Test

@@ -654,6 +654,7 @@ invoice.entry.existing,Save opens existing invoice {0}.,A mentés megnyitja a me
 invoice.entry.order_locked,To change invoice lines edit the order first.,A tételek módosításához először a rendelést szerkessze.
 invoice.entry.order_required,Select a non-cancelled order with at least one line.,Válasszon legalább egy tételes és nem törölt rendelést.
 invoice.entry.tax_required,Select a VAT type.,Válasszon ÁFA-típust.
+invoice.entry.vat_invalid,Choose a configured VAT type with a matching non-negative rate.,Válasszon a megadott nem negatív kulcshoz tartozó beállított áfatípust.
 invoice.entry.line_description,Enter a description for each invoice line.,Minden számlatételhez adjon meg megnevezést.
 invoice.entry.partner_required,Select a partner or enter the partner name.,Válasszon partnert vagy adja meg a partner nevét.
 invoice.entry.country_invalid,Enter a two-letter country code.,Kétbetűs országkódot adjon meg.

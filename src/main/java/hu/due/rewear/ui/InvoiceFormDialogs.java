@@ -623,6 +623,8 @@ final class InvoiceFormDialogs {
                 } catch (InvoiceService.OrderChangedException ex) {
                     JOptionPane.showMessageDialog(owner, i18n.t("invoice.entry.order_changed"), title, JOptionPane.WARNING_MESSAGE);
                     orderChanged(orderLookup.selected());
+                } catch (InvoiceService.InvalidVatException ex) {
+                    JOptionPane.showMessageDialog(owner, i18n.t("invoice.entry.vat_invalid"), title, JOptionPane.WARNING_MESSAGE);
                 } catch (SecurityException ex) {
                     JOptionPane.showMessageDialog(owner, i18n.t("invoice.action_denied"),
                             i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);

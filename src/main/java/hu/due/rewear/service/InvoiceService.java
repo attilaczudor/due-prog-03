@@ -78,6 +78,12 @@ public final class InvoiceService {
         }
     }
 
+    public static final class InvalidVatException extends IllegalArgumentException {
+        private InvalidVatException(String message) {
+            super(message);
+        }
+    }
+
     public record ManualPartner(Long id, String name, String taxNumber, String address, String email,
                                 String country, boolean allowBoth) { }
 
@@ -155,12 +161,7 @@ public final class InvoiceService {
             return ensureInvoiceForOrder(orderId, (TaxType) null, userId);
         }
         long actor = requireAccess(userId);
-        String code = vatRate.compareTo(BigDecimal.ZERO) == 0 ? "EU-0" : "HU-27";
-        TaxType matched = financeConfigDao.findTaxTypes(false).stream()
-                .filter(t -> t.ratePercent().compareTo(vatRate) == 0)
-                .findFirst()
-                .orElse(new TaxType(0, code, code, code, vatRate, "ANY", true));
-        return saveOrderInvoice(reviewOrder(orderId), matched, actor);
+        return saveOrderInvoice(reviewOrder(orderId), configuredTaxForRate(normalizeVatRate(vatRate)), actor);
     }
 
     /**
@@ -197,7 +198,7 @@ public final class InvoiceService {
                 : prior != null ? financeConfigDao.findTaxTypeByCode(prior.effectiveTaxTypeCode())
                         .orElseGet(() -> resolveDefaultTaxForCustomer(customer))
                         : resolveDefaultTaxForCustomer(customer);
-        BigDecimal vatRate = effectiveTax.ratePercent();
+        BigDecimal vatRate = normalizeVatRate(effectiveTax.ratePercent());
         String taxCode = effectiveTax.code();
         String cur = order.effectiveCurrencyCode();
         int decimals = financeConfigDao.decimalPlacesFor(cur);
@@ -223,6 +224,7 @@ public final class InvoiceService {
             if (order.status() == OrderStatus.CANCELLED || orderItems.isEmpty()) {
                 throw new IllegalArgumentException("An active order with at least one line is required.");
             }
+            validateConfiguredVatPair(conn, taxCode, vatRate);
             if (existing != null) {
                 invoiceDao.deleteItemsByInvoiceId(conn, existing.id());
                 insertOrderLines(conn, existing.id(), orderItems, decimals);
@@ -269,7 +271,7 @@ public final class InvoiceService {
                                        long userId) {
         return createManualInvoice(direction, category, optionalInvoiceNumber, null, partnerName,
                 partnerTaxNumber, partnerAddress, partnerEmail, itemDescription, quantity, unit,
-                unitPrice, vatRate, vatRate != null && vatRate.compareTo(BigDecimal.ZERO) == 0 ? "EU-0" : "HU-27",
+                unitPrice, vatRate, null,
                 "EUR", issueDate, dueDate, status, userId);
     }
 
@@ -375,7 +377,9 @@ public final class InvoiceService {
 
     public Invoice saveManualEntry(ManualEntry entry, ReceiptVaultService receipts) throws IOException {
         long actor = requireAccess(entry.userId());
-        if (entry.tax() == null) throw new IllegalArgumentException("Choose a VAT type.");
+        if (entry.tax() == null || entry.tax().ratePercent() == null) {
+            throw new InvalidVatException("Choose a VAT type with a configured rate.");
+        }
         List<InvoiceLineInput> lines = entry.lines() == null ? List.of() : entry.lines();
         if (lines.isEmpty()) {
             if (entry.totalNet() == null || entry.totalNet().signum() < 0) {
@@ -406,11 +410,10 @@ public final class InvoiceService {
         }
         String cur = (currencyCode != null && !currencyCode.isBlank()) ? currencyCode.trim().toUpperCase(Locale.ROOT) : "EUR";
         int decimals = financeConfigDao.decimalPlacesFor(cur);
-        BigDecimal effectiveVat = vatRate != null && vatRate.compareTo(BigDecimal.ZERO) >= 0
-                ? vatRate.setScale(2, RoundingMode.HALF_UP) : DEFAULT_VAT_RATE;
+        BigDecimal effectiveVat = normalizeVatRate(vatRate != null ? vatRate : DEFAULT_VAT_RATE);
         String effectiveTaxCode = (taxTypeCode != null && !taxTypeCode.isBlank())
                 ? taxTypeCode.trim().toUpperCase(Locale.ROOT)
-                : (effectiveVat.compareTo(BigDecimal.ZERO) == 0 ? "EU-0" : "HU-27");
+                : configuredTaxForRate(effectiveVat).code();
 
         record ComputedLine(String desc, BigDecimal qty, String unit, BigDecimal unitPrice, BigDecimal lineNet) {}
         java.util.List<ComputedLine> computed = new java.util.ArrayList<>(lines.size());
@@ -447,6 +450,7 @@ public final class InvoiceService {
 
         final BigDecimal finalNet = net;
         return saveWithDocuments(conn -> {
+            validateConfiguredVatPair(conn, effectiveTaxCode, effectiveVat);
             Long partnerId = partner.id();
             if (savePartner) partnerId = linkManualPartner(conn, partner, direction, cur);
             String invNo = manualNumber.isBlank() ? invoiceDao.generateNextInvoiceNumber(conn, direction) : manualNumber;
@@ -464,6 +468,28 @@ public final class InvoiceService {
             }
             return id;
         }, false, receipts, attachment);
+    }
+
+    private static BigDecimal normalizeVatRate(BigDecimal rate) {
+        if (rate == null || rate.signum() < 0) {
+            throw new InvalidVatException("VAT rates must be present and non-negative.");
+        }
+        return rate.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private TaxType configuredTaxForRate(BigDecimal rate) {
+        String preferred = rate.signum() == 0 ? "EU-0" : "HU-27";
+        return financeConfigDao.findTaxTypes(false).stream()
+                .filter(tax -> tax.ratePercent().compareTo(rate) == 0)
+                .min(java.util.Comparator.comparing(tax -> !preferred.equalsIgnoreCase(tax.code())))
+                .orElseThrow(() -> new InvalidVatException("Choose a configured VAT rate."));
+    }
+
+    private void validateConfiguredVatPair(Connection conn, String code, BigDecimal rate) throws SQLException {
+        var configured = financeConfigDao.findTaxTypeByCode(conn, code);
+        if (configured.isPresent() && configured.get().ratePercent().compareTo(rate) != 0) {
+            throw new InvalidVatException("The selected tax code and VAT rate do not match the configuration.");
+        }
     }
 
     private static final class DocumentWriteException extends IllegalStateException {
