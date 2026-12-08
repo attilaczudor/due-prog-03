@@ -1,6 +1,7 @@
 package hu.due.rewear.service;
 
 import hu.due.rewear.config.DatabaseManager;
+import hu.due.rewear.dao.SettingsDao;
 import hu.due.rewear.util.BusinessClock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -96,6 +97,26 @@ public final class BackupService {
             stmt.execute("VACUUM INTO '" + escaped + "'");
         } catch (SQLException e) {
             throw new IOException("Database backup failed: " + e.getMessage(), e);
+        }
+        scrubLegacyMailPasswords(snapshot);
+    }
+
+    private static void scrubLegacyMailPasswords(Path stagedDatabase) throws IOException {
+        try (Connection conn = DriverManager.getConnection("jdbc:sqlite:" + stagedDatabase);
+             Statement stmt = conn.createStatement()) {
+            try (ResultSet tables = stmt.executeQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'app_settings'")) {
+                if (!tables.next()) return;
+            }
+            stmt.execute("PRAGMA secure_delete = ON");
+            try (PreparedStatement delete = conn.prepareStatement("DELETE FROM app_settings WHERE setting_key IN (?, ?)")) {
+                delete.setString(1, SettingsDao.KEY_MAIL_SMTP_PASS);
+                delete.setString(2, SettingsDao.KEY_MAIL_IMAP_PASS);
+                if (delete.executeUpdate() == 0) return;
+            }
+            // Older databases may also have earlier copies of the passwords in free pages.
+            stmt.execute("VACUUM");
+        } catch (SQLException e) {
+            throw new IOException("Could not remove legacy mail passwords from the staged database.", e);
         }
     }
 
@@ -296,6 +317,7 @@ public final class BackupService {
             if (Files.size(staged) != Files.size(absSource)) {
                 throw new IOException("Restore copy was incomplete; the live database was not changed.");
             }
+            scrubLegacyMailPasswords(staged);
             for (String suffix : SIDECAR_SUFFIXES) {
                 Files.deleteIfExists(activeDb.resolveSibling(activeDb.getFileName() + suffix));
             }

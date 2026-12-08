@@ -4,6 +4,7 @@ import hu.due.rewear.config.DatabaseManager;
 import hu.due.rewear.config.DemoDataSeeder;
 import hu.due.rewear.config.SchemaInitializer;
 import hu.due.rewear.dao.DictionaryDao;
+import hu.due.rewear.dao.SettingsDao;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -22,6 +23,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -128,6 +130,57 @@ class BackupBundleTest {
             assertFalse(files.map(f -> f.getFileName().toString()).anyMatch(n -> n.startsWith(".rewear-")),
                     "Staging folders must be cleaned up");
         }
+    }
+
+    @Test
+    void databaseAndBundleBackupsDoNotCarryLegacyMailPasswords() throws Exception {
+        setUp();
+        var settings = new SettingsDao(db);
+        String smtpFixture = "disposable-smtp-password-fixture";
+        String imapFixture = "disposable-imap-password-fixture";
+        settings.set(SettingsDao.KEY_MAIL_SMTP_HOST, "smtp.example.test");
+        settings.set(SettingsDao.KEY_MAIL_SMTP_PASS, smtpFixture);
+        settings.set(SettingsDao.KEY_MAIL_IMAP_PASS, imapFixture);
+
+        Path bare = tempDir.resolve("without-mail-passwords.db");
+        Path bundle = tempDir.resolve("without-mail-passwords.zip");
+        backup.backupDatabase(bare);
+        backup.backupBundle(bundle);
+        String bareBytes = new String(Files.readAllBytes(bare), StandardCharsets.ISO_8859_1);
+        String bundledBytes = new String(entries(bundle).get(BackupBundle.DATABASE), StandardCharsets.ISO_8859_1);
+        assertAll(
+                () -> assertFalse(bareBytes.contains(smtpFixture) || bareBytes.contains(imapFixture),
+                        "The standalone database backup must omit both password values"),
+                () -> assertFalse(bundledBytes.contains(smtpFixture) || bundledBytes.contains(imapFixture),
+                        "The bundle database must omit both password values"),
+                () -> assertTrue(bareBytes.contains("smtp.example.test")),
+                () -> assertTrue(bundledBytes.contains("smtp.example.test")));
+        assertTrue(settings.get(SettingsDao.KEY_MAIL_SMTP_PASS).filter(smtpFixture::equals).isPresent(),
+                "A backup may clean only the staged copy");
+    }
+
+    @Test
+    void legacyBundleRestoresMailSettingsWithoutImportingItsPasswords() throws Exception {
+        setUp();
+        var settings = new SettingsDao(db);
+        String oldPassword = "disposable-legacy-bundle-mail-fixture";
+        String replacedPassword = "disposable-local-mail-fixture";
+        settings.set(SettingsDao.KEY_MAIL_SMTP_HOST, "legacy.example.test");
+        settings.set(SettingsDao.KEY_MAIL_SMTP_PASS, oldPassword);
+        var files = Map.of(BackupBundle.DATABASE, Files.readAllBytes(db.getDatabasePath()));
+        Path legacy = handBuilt("legacy-mail.zip", files, files);
+        byte[] original = Files.readAllBytes(legacy);
+        settings.set(SettingsDao.KEY_MAIL_SMTP_HOST, "local.example.test");
+        settings.set(SettingsDao.KEY_MAIL_SMTP_PASS, replacedPassword);
+
+        var restored = backup.restoreBundle(legacy);
+
+        assertEquals("legacy.example.test", settings.get(SettingsDao.KEY_MAIL_SMTP_HOST).orElseThrow());
+        assertTrue(settings.get(SettingsDao.KEY_MAIL_SMTP_PASS).isEmpty());
+        assertFalse(new String(Files.readAllBytes(db.getDatabasePath()), StandardCharsets.ISO_8859_1).contains(oldPassword));
+        assertFalse(new String(Files.readAllBytes(restored.databaseSafetyCopy()), StandardCharsets.ISO_8859_1)
+                .contains(replacedPassword));
+        assertArrayEquals(original, Files.readAllBytes(legacy));
     }
 
     @Test
