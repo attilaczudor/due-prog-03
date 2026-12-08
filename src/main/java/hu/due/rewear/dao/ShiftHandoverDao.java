@@ -15,7 +15,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.Optional;
 
@@ -109,12 +111,26 @@ public final class ShiftHandoverDao {
     public int acknowledge(Connection conn, long id, long userId, LocalDateTime at) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement("""
                 UPDATE shift_handovers SET acknowledged_by = ?, acknowledged_at = ?
-                WHERE id = ? AND acknowledged_at IS NULL
+                WHERE id = ? AND acknowledged_at IS NULL AND outgoing_by <> ?
                 """)) {
             ps.setLong(1, userId);
             ps.setString(2, DaoDateUtil.format(at));
             ps.setLong(3, id);
+            ps.setLong(4, userId);
             return ps.executeUpdate();
+        }
+    }
+
+    public Set<Long> scheduledUsers(Connection conn, LocalDate day, ShiftCode shift) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT user_id FROM rota_shifts WHERE work_day = ? AND shift_code = ?")) {
+            ps.setString(1, day.toString());
+            ps.setString(2, shift.name());
+            try (ResultSet rs = ps.executeQuery()) {
+                Set<Long> scheduled = new HashSet<>();
+                while (rs.next()) scheduled.add(rs.getLong("user_id"));
+                return scheduled;
+            }
         }
     }
 

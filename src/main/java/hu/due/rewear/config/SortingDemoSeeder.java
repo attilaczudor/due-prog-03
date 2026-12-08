@@ -578,7 +578,7 @@ final class SortingDemoSeeder {
      * A week of shift handovers, written by the shift leader.
      *
      * <p>They are seeded with their figures frozen the way a real one is, so the sheet reads as a document of
-     * a shift rather than as a live query. One is left unacknowledged — today's morning, the one the person
+     * a shift rather than as a live query. One is left unacknowledged — the newest completed shift, the one the person
      * opening the demo is taking over from — and three issues are left open, one of them old enough that the
      * application escalates it the moment it starts.
      */
@@ -596,6 +596,8 @@ final class SortingDemoSeeder {
 
         List<LocalDate> days = historyDays();
         LocalDateTime now = BusinessClock.now();
+        Long previousId = null;
+        LocalDateTime previousSubmission = null;
         for (Sheet sheet : SHEETS) {
             if (sheet.dayIndex() >= days.size()) continue;
             LocalDate day = days.get(sheet.dayIndex());
@@ -613,14 +615,17 @@ final class SortingDemoSeeder {
             }
             var window = hu.due.rewear.service.ShiftHandoverService.window(
                     new hu.due.rewear.service.ShiftHandoverService.ShiftSlot(day, shift));
-            var figures = handovers.figuresBetween(conn, window[0], window[1]);
-            LocalDateTime submitted = window[1].isAfter(now) ? now : window[1];
+            LocalDateTime submitted = window[1];
+            if (submitted.isAfter(now)) continue;
+            var figures = handovers.figuresBetween(conn, window[0], submitted);
             long id = handovers.insert(conn, day, shift, author, sheet.equipment(), sheet.staffing(),
                     sheet.safety(), sheet.mustKnow(), figures, submitted);
             // Everything except the last one has been picked up; the newest is what the reader takes over.
-            if (sheet.dayIndex() < days.size() - 1) {
-                handovers.acknowledge(conn, id, manager, submitted.plusMinutes(12));
+            if (previousId != null) {
+                handovers.acknowledge(conn, previousId, manager, previousSubmission.plusMinutes(12));
             }
+            previousId = id;
+            previousSubmission = submitted;
             if (sheet.issue() == null) continue;
             Long owner = switch (sheet.owner()) {
                 case "operator" -> station;

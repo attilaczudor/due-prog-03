@@ -414,6 +414,60 @@ class ShiftHandoverTest {
     }
 
     @Test
+    void theOutgoingSupervisorCannotSignTheirOwnHandover() {
+        long id = handovers.submit(sheet(ShiftCode.AFTERNOON, List.of()));
+
+        var rejection = assertThrows(IllegalStateException.class, () -> handovers.acknowledge(id));
+        assertEquals(ctx.getI18n().t("handover.sign_other_supervisor"), rejection.getMessage());
+        int directWrite = ctx.getDatabaseManager().executeInTransaction(conn ->
+                ctx.getShiftHandoverDao().acknowledge(conn, id, manager.id(), BusinessClock.now()));
+        assertEquals(0, directWrite);
+        assertFalse(handovers.findById(id).orElseThrow().acknowledged());
+
+        User incoming = withRole("second-signer", RoleCode.SHIFT_LEAD);
+        ctx.getSession().login(incoming);
+        handovers.acknowledge(id);
+        var signed = handovers.findById(id).orElseThrow();
+        assertEquals(incoming.id(), signed.acknowledgedBy());
+        assertEquals(BusinessClock.now(), signed.acknowledgedAt());
+    }
+
+    @Test
+    void signingNotificationTargetsTheNextRosteringDateAfterANightShift() {
+        pinClockAt(6, 0);
+        LocalDate today = BusinessClock.today();
+        User incoming = withRole("incoming-signer", RoleCode.SHIFT_LEAD);
+        User offShift = withRole("off-shift-signer", RoleCode.SHIFT_LEAD);
+        ctx.getRotaService().planShift(manager.id(), today, ShiftCode.MORNING, null);
+        ctx.getRotaService().planShift(incoming.id(), today, ShiftCode.MORNING, null);
+        ctx.getRotaService().planShift(offShift.id(), today, ShiftCode.AFTERNOON, null);
+
+        long id = handovers.submit(new NewHandover(today.minusDays(1), ShiftCode.NIGHT,
+                "Scale ready", "Full crew", "Clear", "Check batch 29", List.of()));
+        String target = ShiftHandoverService.targetFor(id);
+
+        var notices = ctx.getNotificationService();
+        var invitation = notices.listForUser(incoming.id(), 150).stream()
+                .filter(row -> target.equals(row.targetView())).findFirst().orElseThrow();
+        assertTrue(invitation.title().contains(today.minusDays(1).toString()));
+        assertTrue(invitation.message().contains("Check batch 29"));
+        assertTrue(notices.listForUser(manager.id(), 150).stream().noneMatch(row -> target.equals(row.targetView())));
+        assertTrue(notices.listForUser(offShift.id(), 150).stream().noneMatch(row -> target.equals(row.targetView())));
+    }
+
+    @Test
+    void missingIncomingRotaNotifiesAnotherSupervisorInsteadOfTheAuthor() {
+        LocalDate oldDate = BusinessClock.today().minusDays(80);
+        User fallback = withRole("fallback-signer", RoleCode.SHIFT_LEAD);
+        long id = handovers.submit(new NewHandover(oldDate, ShiftCode.MORNING,
+                "Scale ready", "Full crew", "Clear", "Check the bag labels", List.of()));
+        String target = ShiftHandoverService.targetFor(id);
+        var notices = ctx.getNotificationService();
+        assertTrue(notices.listForUser(fallback.id(), 150).stream().anyMatch(row -> target.equals(row.targetView())));
+        assertTrue(notices.listForUser(manager.id(), 150).stream().noneMatch(row -> target.equals(row.targetView())));
+    }
+
+    @Test
     void aHandoverIsPickedUpOnceAndTheRecordSaysByWhom() {
         long id = handovers.submit(sheet(ShiftCode.AFTERNOON, List.of()));
         var incoming = withRole("shiftlead-test", RoleCode.SHIFT_LEAD);
@@ -479,6 +533,9 @@ class ShiftHandoverTest {
         assertEquals(leader.id(), recent.get(0).outgoingBy(), "Written by the shift leader, who now exists");
         assertFalse(recent.get(0).acknowledged(),
                 "The newest is the one the person opening the demo is taking over from");
+        assertTrue(recent.stream().allMatch(row -> !row.submittedAt().isBefore(ShiftHandoverService.window(
+                        new ShiftHandoverService.ShiftSlot(row.workDay(), row.shift()))[1])),
+                "Demo handovers must also belong to a completed shift");
         assertTrue(recent.get(0).processedGrams() > 0,
                 "And it shows the shift's own work rather than nought kilograms: today's seeded work is"
                         + " anchored to the hour the demo is opened at, so which shift it falls in is only"

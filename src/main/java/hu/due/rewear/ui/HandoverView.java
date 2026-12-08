@@ -209,6 +209,23 @@ public final class HandoverView extends JPanel implements NavigableView {
         pinnedToASpecificShift = false;
     }
 
+    void showHandover(long id) {
+        var target = service.findById(id);
+        if (target.isEmpty()) {
+            shown = null;
+            document.setText(t("handover.none_for_shift"));
+            summaryLabel.setText(t("handover.none"));
+            acknowledgeBtn.setEnabled(false);
+            addIssueBtn.setEnabled(false);
+            return;
+        }
+        dayField.setText(target.get().workDay().toString());
+        shiftBox.setSelectedItem(target.get().shift().name());
+        pinnedToASpecificShift = true;
+        feedbackLabel.setText(" ");
+        refreshData();
+    }
+
     private void acknowledge() {
         if (shown == null) {
             throw new IllegalStateException(t("handover.none"));
@@ -338,7 +355,9 @@ public final class HandoverView extends JPanel implements NavigableView {
                   + issueRows.stream().filter(HandoverIssue::escalated).count() + " · "
                   + t("handover.overdue") + ": "
                   + issueRows.stream().filter(issue -> issue.overdue(today)).count());
-        acknowledgeBtn.setEnabled(shown != null && !shown.acknowledged());
+        boolean ownSheet = shown != null && shown.outgoingBy() == ctx.getSession().requireCurrentUser().id();
+        acknowledgeBtn.setEnabled(shown != null && !shown.acknowledged() && !ownSheet);
+        acknowledgeBtn.setToolTipText(ownSheet && !shown.acknowledged() ? t("handover.sign_other_supervisor") : null);
         addIssueBtn.setEnabled(shown != null);
     }
 

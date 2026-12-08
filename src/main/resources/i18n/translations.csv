@@ -578,7 +578,7 @@ todo.sys.stoppage_open_detail,Started {0} · {1} person(s) · {2},Kezdés: {0} �
 todo.sys.no_reason,no reason recorded yet,még nincs megadva ok
 todo.sys.handover_missing,No handover written for {0} {1},Nincs műszakátadás: {0} {1}
 todo.sys.handover_missing_detail,Write it before the next shift's meeting.,Írd meg a következő műszak eleje előtt.
-todo.sys.handover_unacknowledged,The {0} handover has not been picked up,A(z) {0} műszak átadását még nem vette át senki
+todo.sys.handover_unacknowledged,The {0} handover is awaiting sign-off,A(z) {0} műszak átadása aláírásra vár
 todo.sys.handover_unacknowledged_detail,{0} wrote it at {1}.,{0} írta {1}-kor.
 todo.sys.issue_mine,Your handover issue: {1},Rád bízott átadási tétel: {1}
 todo.sys.issue_open,Handover issue with {0}: {1},Átadási tétel ({0}): {1}
@@ -1092,7 +1092,12 @@ handover.history,Recent handovers,Legutóbbi átadások
 handover.show,Show This Shift,Ez a műszak
 handover.last_shift,Last Shift,Előző műszak
 handover.write,Write Handover,Átadás írása
-handover.pick_up,Pick It Up,Átvétel
+handover.pick_up,Sign Handover,Átadás aláírása
+handover.sign_other_supervisor,A different supervisor must sign this handover.,Ezt a műszakátadást egy másik műszakvezetőnek kell aláírnia.
+handover.sign_access,Your role cannot sign handovers.,A szerepkörével nem írhat alá műszakátadást.
+handover.sign_already_signed,This handover has already been signed.,Ezt a műszakátadást már aláírták.
+handover.sign_notification_title,Sign the {0} {1} handover,Aláírásra vár a(z) {0} {1} műszakátadás
+handover.sign_notification_message,{0} submitted this handover. Review it and sign it in ReWear. For the next shift: {1},{0} beküldte a műszakátadást. Ellenőrizze és írja alá a ReWear alkalmazásban. A következő műszaknak: {1}
 handover.add_issue,Add Issue,Nyitott ügy hozzáadása
 handover.resolve,Close Issue,Ügy lezárása
 handover.resolution,What was done about it,Mi történt vele
@@ -1105,8 +1110,8 @@ handover.owner_required,Give the issue an owner by name.,Nevezd meg az ügy fele
 handover.due,Wanted by (YYYY-MM-DD),Határidő (ÉÉÉÉ-HH-NN)
 handover.hours_open,Hours open,Nyitva (óra)
 handover.outgoing,Handed over by,Átadta
-handover.picked_up_by,Picked up by,Átvette
-handover.not_picked_up,Not picked up yet,Még nincs átvéve
+handover.picked_up_by,Signed by,Aláírta
+handover.not_picked_up,Awaiting sign-off,Aláírásra vár
 handover.none,No shift has been handed over yet.,Még nem volt műszakátadás.
 handover.none_for_shift,Nothing was handed over for this shift.,Ehhez a műszakhoz nem készült átadás.
 handover.select_issue,Select an open issue first.,Előbb válassz egy nyitott ügyet.

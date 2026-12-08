@@ -550,6 +550,17 @@ public final class MainFrame extends JFrame implements LanguageChangeListener, T
     }
 
     public void navigateTo(String viewKey) {
+        long handoverId = 0;
+        String handoverPrefix = hu.due.rewear.service.ShiftHandoverService.HANDOVER_TARGET_PREFIX;
+        if (viewKey != null && viewKey.startsWith(handoverPrefix)) {
+            try {
+                handoverId = Long.parseLong(viewKey.substring(handoverPrefix.length()));
+                if (handoverId < 1) return;
+            } catch (NumberFormatException ex) {
+                return;
+            }
+            viewKey = VIEW_HANDOVER;
+        }
         boolean openTranslations = NotificationService.TRANSLATIONS_TARGET.equals(viewKey);
         if (openTranslations) viewKey = VIEW_ADMIN;
         if (VIEW_TRANSPORT.equals(viewKey)) {
@@ -581,7 +592,11 @@ public final class MainFrame extends JFrame implements LanguageChangeListener, T
         if (controls != null) headerActions.add(controls, BorderLayout.CENTER);
         headerActions.revalidate();
         headerActions.repaint();
-        view.refreshData();
+        if (handoverId > 0 && view instanceof HandoverView handover) {
+            handover.showHandover(handoverId);
+        } else {
+            view.refreshData();
+        }
         cardLayout.show(contentHost, viewKey);
         if (openTranslations && view instanceof AdminView admin) admin.showTranslations();
         refreshSidebarBadges();

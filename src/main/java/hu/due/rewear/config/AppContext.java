@@ -312,7 +312,7 @@ public final class AppContext {
         this.downtimeService = new DowntimeService(databaseManager, session, downtimeDao);
         this.handoverDao = new ShiftHandoverDao(databaseManager);
         this.handoverService = new ShiftHandoverService(databaseManager, session, handoverDao, userDao,
-                notificationService);
+                notificationService, roleModuleService);
         this.workListDao = new WorkListDao(databaseManager);
         this.changeLogDao = new ChangeLogDao(databaseManager);
         this.syncConflictDao = new SyncConflictDao(databaseManager);

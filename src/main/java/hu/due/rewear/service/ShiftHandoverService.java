@@ -40,6 +40,7 @@ import java.util.Optional;
 public final class ShiftHandoverService {
     private static final Logger LOG = LoggerFactory.getLogger(ShiftHandoverService.class);
     private static final String VIEW = AppModule.HANDOVER.viewKey();
+    public static final String HANDOVER_TARGET_PREFIX = VIEW + "/";
     private static final int FIELD_LIMIT = 2000;
     private static final int MUST_KNOW_LIMIT = 300;
 
@@ -64,14 +65,16 @@ public final class ShiftHandoverService {
     private final ShiftHandoverDao handovers;
     private final UserDao users;
     private final NotificationService notifications;
+    private final RoleModuleService modules;
 
     public ShiftHandoverService(DatabaseManager db, SessionContext session, ShiftHandoverDao handovers,
-                                UserDao users, NotificationService notifications) {
+                                UserDao users, NotificationService notifications, RoleModuleService modules) {
         this.db = db;
         this.session = session;
         this.handovers = handovers;
         this.users = users;
         this.notifications = notifications;
+        this.modules = modules;
     }
 
     // ---------------------------------------------------------------- writing one
@@ -161,33 +164,58 @@ public final class ShiftHandoverService {
             }
         }
 
-        ShiftFigures figures = handovers.figuresBetween(window[0], window[1]);
-        long id = db.executeInTransaction(conn -> {
+        ShiftSlot incoming = currentSlot(window[1]);
+        List<Long> eligible = users.findAll().stream()
+                .filter(user -> user.active() && user.id() != actor.id() && user.roleCode().runsProduction()
+                        && modules.isModuleEnabled(user.roleCode(), AppModule.HANDOVER))
+                .map(User::id)
+                .toList();
+        I18nManager i18n = I18nManager.getInstance();
+        String title = i18n.t("handover.sign_notification_title", input.workDay(),
+                i18n.t("rota.shift." + input.shift().name()));
+        String message = i18n.t("handover.sign_notification_message", actor.displayName(), mustKnow);
+
+        long id = db.executeInImmediateTransaction(conn -> {
+            ShiftFigures figures = handovers.figuresBetween(conn, window[0], window[1]);
             long handoverId = handovers.insert(conn, input.workDay(), input.shift(), actor.id(),
                     equipment, staffing, safety, mustKnow, figures, now);
             for (NewIssue issue : issues) {
                 handovers.insertIssue(conn, handoverId, issue.summary().strip(), issue.ownerId(),
                         issue.dueOn(), now);
             }
+            var scheduled = handovers.scheduledUsers(conn, incoming.workDay(), incoming.shift());
+            var incomingSupervisors = eligible.stream().filter(scheduled::contains).toList();
+            var recipients = incomingSupervisors.isEmpty() ? eligible : incomingSupervisors;
+            for (Long recipient : recipients) {
+                notifications.record(conn, recipient, AppNotification.CAT_SYSTEM, title, message, targetFor(handoverId));
+            }
             return handoverId;
         });
-        // The next supervisor needs to know there is something to pick up before their shift meeting, not
-        // when they happen to open the screen.
-        notifications.notifyRoles(EnumSet.of(RoleCode.SHIFT_LEAD, RoleCode.PRODUCTION_LEAD, RoleCode.MANAGER),
-                AppNotification.CAT_SYSTEM,
-                input.workDay() + " · " + input.shift() + " · " + actor.displayName(), mustKnow, VIEW);
+        notifications.publishCommitted();
         LOG.info("Shift handover {} written by {} for {} {}", id, actor.username(), input.workDay(),
                 input.shift());
         return id;
     }
 
-    /** Picking it up. A handover nobody acknowledged is a handover that did not happen. */
+    public static String targetFor(long handoverId) {
+        return HANDOVER_TARGET_PREFIX + handoverId;
+    }
+
+    /** Records a different supervisor's authenticated sign-off. */
     public void acknowledge(long handoverId) {
         User actor = requireSupervisor();
+        if (!modules.isModuleEnabled(actor.roleCode(), AppModule.HANDOVER)) {
+            throw new IllegalStateException(I18nManager.getInstance().t("handover.sign_access"));
+        }
+        ShiftHandover sheet = handovers.findById(handoverId)
+                .orElseThrow(() -> new IllegalArgumentException(I18nManager.getInstance().t("handover.none")));
+        if (sheet.outgoingBy() == actor.id()) {
+            throw new IllegalStateException(I18nManager.getInstance().t("handover.sign_other_supervisor"));
+        }
         LocalDateTime now = BusinessClock.now();
         db.runInTransaction(conn -> {
             if (handovers.acknowledge(conn, handoverId, actor.id(), now) != 1) {
-                throw new IllegalStateException("That handover has already been picked up.");
+                throw new IllegalStateException(I18nManager.getInstance().t("handover.sign_already_signed"));
             }
         });
     }
@@ -297,6 +325,11 @@ public final class ShiftHandoverService {
     public Optional<ShiftHandover> find(LocalDate workDay, ShiftCode shift) {
         requireReader();
         return handovers.find(workDay, shift);
+    }
+
+    public Optional<ShiftHandover> findById(long handoverId) {
+        requireReader();
+        return handovers.findById(handoverId);
     }
 
     public List<ShiftHandover> recent(int limit) {

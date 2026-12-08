@@ -328,6 +328,63 @@ class ScreenWalkthroughTest {
     }
 
     @Test
+    void aSigningNotificationOpensTheExactSheetAndLetsTheIncomingSupervisorSign() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless(), "needs a display");
+        var i18n = I18nManager.getInstance();
+        i18n.loadBundledDefault();
+        i18n.setLanguage("en");
+        var ctx = new AppContext(new DatabaseManager(tempDir.resolve("signing.db")),
+                new AppPreferences(tempDir.resolve("signing.properties")), i18n);
+        var author = ctx.getUserDao().findByUsername("manager").orElseThrow();
+        var incoming = ctx.getUserDao().findByUsername("shiftlead").orElseThrow();
+        ctx.getSession().login(author);
+        var handovers = ctx.getShiftHandoverService();
+        var day = hu.due.rewear.util.BusinessClock.today().minusDays(80);
+        var morning = hu.due.rewear.model.RotaShift.ShiftCode.MORNING;
+        long older = handovers.submit(new hu.due.rewear.service.ShiftHandoverService.NewHandover(
+                day, morning, "Ready", "Full crew", "Clear", "Inspect batch 29", List.of()));
+        handovers.submit(new hu.due.rewear.service.ShiftHandoverService.NewHandover(
+                day.plusDays(1), morning, "Ready", "Full crew", "Clear", "Inspect batch 30", List.of()));
+
+        ctx.getSession().login(incoming);
+        var alert = ctx.getNotificationService().listForUser(incoming.id(), 150).stream()
+                .filter(n -> hu.due.rewear.service.ShiftHandoverService.targetFor(older).equals(n.targetView()))
+                .findFirst().orElseThrow();
+        SwingUtilities.invokeAndWait(() -> {
+            var frame = new MainFrame(ctx, () -> { });
+            frame.setSize(WIDTH, HEIGHT);
+            frame.addNotify();
+            try {
+                frame.navigateTo(alert.targetView());
+                assertFalse(handovers.findById(older).orElseThrow().acknowledged(), "Opening the alert does not sign");
+                JButton sign = findSignButton(frame.getContentPane(), i18n.t("handover.pick_up"));
+                assertTrue(sign != null && sign.isEnabled());
+                sign.doClick();
+                assertEquals(incoming.id(), handovers.findById(older).orElseThrow().acknowledgedBy());
+                if (System.getProperty("shot.dir") != null) {
+                    ImageIO.write(paint(frame), "png",
+                            Path.of(System.getProperty("shot.dir"), "shift-handover-signed.png").toFile());
+                }
+            } catch (IOException ex) {
+                throw new java.io.UncheckedIOException(ex);
+            } finally {
+                frame.dispose();
+            }
+        });
+    }
+
+    private static JButton findSignButton(java.awt.Container root, String text) {
+        for (var child : root.getComponents()) {
+            if (child instanceof JButton button && text.equals(button.getText())) return button;
+            if (child instanceof java.awt.Container nested) {
+                JButton found = findSignButton(nested, text);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    @Test
     void theFirstRunSetupScreenIsDrawnInBothLanguages() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless(), "needs a display");
         I18nManager i18n = I18nManager.getInstance();

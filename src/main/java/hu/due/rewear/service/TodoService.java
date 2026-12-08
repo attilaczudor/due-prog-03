@@ -395,7 +395,7 @@ public final class TodoService {
                     i18n.t("todo.sys.handover_unacknowledged", shiftName),
                     i18n.t("todo.sys.handover_unacknowledged_detail", sheet.get().outgoingByName(),
                             sheet.get().submittedAt() == null ? "—" : HHMM.format(sheet.get().submittedAt())),
-                    MainFrame.VIEW_HANDOVER
+                    ShiftHandoverService.targetFor(sheet.get().id())
             ));
         }
 
