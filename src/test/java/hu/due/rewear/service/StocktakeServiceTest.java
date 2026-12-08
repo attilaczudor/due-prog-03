@@ -196,6 +196,49 @@ class StocktakeServiceTest {
     }
 
     @Test
+    void editsCannotBypassTheOperationsThatChangeInventoryStatus() {
+        setUp();
+        InventoryPackage item = onShelf(shelfA);
+        var dictionary = ctx.getDictionaryDao();
+        var group = dictionary.findTargetGroups(false).stream()
+                .filter(row -> row.id() == item.targetGroupId()).findFirst().orElseThrow();
+        var garment = dictionary.findGarmentTypes(false).stream()
+                .filter(row -> row.id() == item.garmentTypeId()).findFirst().orElseThrow();
+        var grade = dictionary.findQualityGrades(false).stream()
+                .filter(row -> row.id() == item.qualityGradeId()).findFirst().orElseThrow();
+        var type = dictionary.findPackageTypes(false).stream()
+                .filter(row -> row.id() == item.packageTypeId()).findFirst().orElseThrow();
+        var inventory = ctx.getInventoryService();
+        java.util.function.Consumer<PackageStatus> editStatus = status -> inventory.updatePackageDetails(
+                item.id(), group, garment, grade, type, shelfA, item.weightKg(), status, item.notes(), manager.id());
+
+        var originalHistory = movementNotes(item.id());
+        assertThrows(IllegalStateException.class, () -> editStatus.accept(PackageStatus.DISCARDED));
+        assertThrows(IllegalStateException.class, () -> editStatus.accept(PackageStatus.QUARANTINED));
+        assertEquals(PackageStatus.IN_STOCK, reload(item.id()).status());
+        assertEquals(originalHistory, movementNotes(item.id()));
+
+        var session = stocktake.open(null, shelfA.id(), null);
+        stocktake.count(session.id(), item.qrCode(), null, true, "Water damage");
+        stocktake.close(session.id());
+        var quarantineHistory = movementNotes(item.id());
+        assertThrows(IllegalStateException.class, () -> editStatus.accept(PackageStatus.IN_STOCK));
+        assertThrows(IllegalStateException.class, () -> editStatus.accept(PackageStatus.DISCARDED));
+        assertEquals(PackageStatus.QUARANTINED, reload(item.id()).status());
+        assertEquals(quarantineHistory, movementNotes(item.id()));
+
+        stocktake.returnToStock(item.id(), "Inspection complete");
+        inventory.discardPackage(item.id(), "Do not use", manager.id());
+        var discardHistory = movementNotes(item.id());
+        assertThrows(IllegalStateException.class, () -> editStatus.accept(PackageStatus.IN_STOCK));
+        assertEquals(PackageStatus.DISCARDED, reload(item.id()).status());
+        assertEquals(discardHistory, movementNotes(item.id()));
+        assertEquals(List.of("DISCARD:Do not use", "QUARANTINE_RELEASE:Returned to stock — Inspection complete",
+                        "QUARANTINE:Stocktake #" + session.id() + ": damaged — Water damage"),
+                discardHistory.subList(0, 3));
+    }
+
+    @Test
     void quarantinedStockCannotBeSoldOrCountedTowardsStock() {
         setUp();
         InventoryPackage item = onShelf(shelfA);

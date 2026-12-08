@@ -184,6 +184,22 @@ class DialogWalkthroughTest {
     }
 
     @Test
+    void thePackageEditDialogOffersNoStatusChanges() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "needs a display");
+        AppContext ctx = context();
+        ctx.getSession().login(ctx.getUserDao().findByUsername("manager").orElseThrow());
+        var item = ctx.getPackageDao().findByFilter(hu.due.rewear.model.PackageFilter.empty()).get(0);
+        for (String language : List.of("en", "hu")) {
+            ctx.getI18n().setLanguage(language);
+            Inspection seen = openAndInspect("package-edit-" + language,
+                    () -> EditPackageDialog.showDialog(null, ctx, item));
+            assertTrue(seen.hasEnabled(ctx.getI18n().t("common.save")));
+            assertFalse(seen.comboItems().stream().flatMap(List::stream)
+                    .anyMatch(ctx.getI18n().t("status.package.DISCARDED")::equals));
+        }
+    }
+
+    @Test
     void theInvoiceDialogShowsItsHistoryAndOffersOnlyTheStatusChangesThatAreAllowed() throws Exception {
         org.junit.jupiter.api.Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "needs a display");
         AppContext ctx = context();

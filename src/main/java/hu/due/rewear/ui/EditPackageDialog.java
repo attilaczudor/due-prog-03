@@ -5,7 +5,6 @@ import hu.due.rewear.config.ThemeManager;
 import hu.due.rewear.i18n.I18nManager;
 import hu.due.rewear.model.GarmentType;
 import hu.due.rewear.model.InventoryPackage;
-import hu.due.rewear.model.PackageStatus;
 import hu.due.rewear.model.PackageType;
 import hu.due.rewear.model.QualityGrade;
 import hu.due.rewear.model.StockMovement;
@@ -64,7 +63,7 @@ public final class EditPackageDialog extends JDialog {
     private final JComboBox<ComboEntry<QualityGrade>> qualityCombo = new JComboBox<>();
     private final JComboBox<ComboEntry<PackageType>> packageTypeCombo = new JComboBox<>();
     private final JComboBox<ComboEntry<WarehouseLocation>> locationCombo = new JComboBox<>();
-    private final JComboBox<ComboEntry<PackageStatus>> statusCombo = new JComboBox<>();
+    private final JLabel statusLabel = new JLabel();
     private final JTextField weightField = new JTextField(12);
     private final JTextArea notesArea = new JTextArea(3, 24);
 
@@ -135,7 +134,7 @@ public final class EditPackageDialog extends JDialog {
         BrutalistStyle.addFormRow(form, gbc, r++, i18n.t("intake.package_type") + ":", packageTypeCombo);
         BrutalistStyle.addFormRow(form, gbc, r++, i18n.t("intake.weight_kg") + ":", weightField);
         BrutalistStyle.addFormRow(form, gbc, r++, i18n.t("intake.location") + ":", locationCombo);
-        BrutalistStyle.addFormRow(form, gbc, r++, i18n.t("common.status") + ":", statusCombo);
+        BrutalistStyle.addFormRow(form, gbc, r++, i18n.t("common.status") + ":", statusLabel);
 
         topSplit.add(form, BorderLayout.CENTER);
 
@@ -270,12 +269,8 @@ public final class EditPackageDialog extends JDialog {
                     if (loc.id() == original.locationId()) locationCombo.setSelectedItem(entry);
                 }
             }
-            for (PackageStatus st : PackageStatus.values()) {
-                ComboEntry<PackageStatus> entry = new ComboEntry<>(st, i18n.t("status.package." + st.name()));
-                statusCombo.addItem(entry);
-                if (st == original.status()) statusCombo.setSelectedItem(entry);
-            }
-            statusCombo.setEnabled(ctx.getSession().isManagerOrAdmin());
+            statusLabel.setText(i18n.t("status.package." + original.status().name()));
+            statusLabel.setToolTipText(i18n.t("inventory.edit.status_workflow"));
 
             BigDecimal w = original.weightKg().stripTrailingZeros();
             weightField.setText((w.scale() < 0 ? w.setScale(0) : w).toPlainString());
@@ -337,10 +332,9 @@ public final class EditPackageDialog extends JDialog {
         QualityGrade qg = selectedValue(qualityCombo);
         PackageType pt = selectedValue(packageTypeCombo);
         WarehouseLocation loc = selectedValue(locationCombo);
-        PackageStatus st = selectedValue(statusCombo);
         BigDecimal weight = parsePositiveWeight();
 
-        if (tg == null || gt == null || qg == null || pt == null || loc == null || st == null) {
+        if (tg == null || gt == null || qg == null || pt == null || loc == null) {
             JOptionPane.showMessageDialog(this, i18n.t("intake.validation.select_all"),
                     i18n.t("common.warning"), JOptionPane.WARNING_MESSAGE);
             return;
@@ -353,7 +347,7 @@ public final class EditPackageDialog extends JDialog {
 
         try {
             updatedPackage = ctx.getInventoryService().updatePackageDetails(
-                    original.id(), tg, gt, qg, pt, loc, weight, st, null,
+                    original.id(), tg, gt, qg, pt, loc, weight, original.status(), null,
                     ctx.getSession().requireCurrentUser().id()
             );
             if (openPrintPreview) {

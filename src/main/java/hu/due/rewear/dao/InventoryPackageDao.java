@@ -353,13 +353,13 @@ public final class InventoryPackageDao {
     public void updateDetails(Connection conn, long packageId, String qrCode,
                               long targetGroupId, long garmentTypeId, long qualityGradeId,
                               long packageTypeId, long locationId, BigDecimal weightKg,
-                              String hexSuffix, PackageStatus status, String notes,
+                              String hexSuffix, String notes,
                               LocalDateTime updatedAt) throws SQLException {
         String sql = """
                 UPDATE inventory_packages
                 SET qr_code = ?, target_group_id = ?, garment_type_id = ?, quality_grade_id = ?,
                     package_type_id = ?, location_id = ?, weight_kg = ?, hex_suffix = ?,
-                    status = ?, notes = ?, updated_at = ?
+                    notes = ?, updated_at = ?
                 WHERE id = ?
                 """;
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -371,10 +371,9 @@ public final class InventoryPackageDao {
             ps.setLong(6, locationId);
             ExactDecimal.set(ps, 7, weightKg);
             ps.setString(8, hexSuffix.trim().toUpperCase(Locale.ROOT));
-            ps.setString(9, status.name());
-            ps.setString(10, notes);
-            ps.setString(11, DaoDateUtil.format(updatedAt));
-            ps.setLong(12, packageId);
+            ps.setString(9, notes);
+            ps.setString(10, DaoDateUtil.format(updatedAt));
+            ps.setLong(11, packageId);
             ps.executeUpdate();
         }
     }

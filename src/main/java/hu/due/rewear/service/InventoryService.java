@@ -4,6 +4,7 @@ import hu.due.rewear.config.DatabaseManager;
 import hu.due.rewear.dao.DaoException;
 import hu.due.rewear.dao.InventoryPackageDao;
 import hu.due.rewear.dao.StockMovementDao;
+import hu.due.rewear.i18n.I18nManager;
 import hu.due.rewear.model.GarmentType;
 import hu.due.rewear.model.InventoryPackage;
 import hu.due.rewear.model.LocationType;
@@ -446,7 +447,7 @@ public final class InventoryService {
             PackageType packageType,
             WarehouseLocation location,
             BigDecimal weightKg,
-            PackageStatus status,
+            PackageStatus expectedStatus,
             String notes,
             long userId
     ) {
@@ -455,7 +456,7 @@ public final class InventoryService {
         Objects.requireNonNull(qualityGrade, "qualityGrade");
         Objects.requireNonNull(packageType, "packageType");
         Objects.requireNonNull(location, "location");
-        Objects.requireNonNull(status, "status");
+        Objects.requireNonNull(expectedStatus, "expectedStatus");
         if (weightKg == null || weightKg.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("Weight must be positive.");
         }
@@ -467,11 +468,10 @@ public final class InventoryService {
         String finalQr = db.executeInTransaction(conn -> {
             InventoryPackage existing = packageDao.findById(conn, packageId)
                     .orElseThrow(() -> new IllegalArgumentException("Package not found: " + packageId));
-            boolean allocated = existing.status() == PackageStatus.RESERVED || existing.status() == PackageStatus.SHIPPED;
-            if (status != existing.status()
-                    && (allocated || status == PackageStatus.RESERVED || status == PackageStatus.SHIPPED)) {
-                throw new IllegalStateException("Change the package's reservation or shipment through its order.");
+            if (expectedStatus != existing.status()) {
+                throw new IllegalStateException(I18nManager.getInstance().t("inventory.edit.status_workflow"));
             }
+            boolean allocated = existing.status() == PackageStatus.RESERVED || existing.status() == PackageStatus.SHIPPED;
             if (allocated && (weightKg.compareTo(existing.weightKg()) != 0
                     || targetGroup.id() != existing.targetGroupId() || garmentType.id() != existing.garmentTypeId()
                     || qualityGrade.id() != existing.qualityGradeId() || packageType.id() != existing.packageTypeId())) {
@@ -515,7 +515,7 @@ public final class InventoryService {
             packageDao.updateDetails(
                     conn, packageId, resolvedQr,
                     targetGroup.id(), garmentType.id(), qualityGrade.id(), packageType.id(),
-                    location.id(), weightKg, finalHex, status, cleanNotes, now
+                    location.id(), weightKg, finalHex, cleanNotes, now
             );
             movementDao.insert(conn, packageId, auditType, existing.locationId(), location.id(), userId, auditNote, now);
             return resolvedQr;
