@@ -19,20 +19,25 @@ import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
+import javax.swing.JDialog;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
+import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.KeyStroke;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
+import javax.swing.WindowConstants;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.DefaultTableModel;
 import java.awt.BorderLayout;
+import java.awt.Dialog;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
@@ -49,6 +54,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.Callable;
+import java.util.function.Consumer;
 
 /**
  * Administrator-only console providing:
@@ -81,6 +88,7 @@ public final class AdminView extends JPanel implements NavigableView {
     private final JLabel dbInfoLabel = new JLabel();
     private final JButton backupDbBtn = new JButton();
     private final JButton restoreDbBtn = new JButton();
+    private boolean databaseTransferRunning;
 
     private final JPanel i18nCard = new JPanel();
     private final JLabel i18nCardTitle = new JLabel();
@@ -484,6 +492,7 @@ public final class AdminView extends JPanel implements NavigableView {
     }
 
     private void handleBackupDb() {
+        if (databaseTransferRunning) return;
         I18nManager i18n = ctx.getI18n();
         JFileChooser chooser = new JFileChooser();
         chooser.setFileFilter(new FileNameExtensionFilter("ReWear backup (*.zip)", "zip"));
@@ -491,16 +500,15 @@ public final class AdminView extends JPanel implements NavigableView {
         if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
         File file = chooser.getSelectedFile();
         Path target = file.getName().toLowerCase().endsWith(".zip") ? file.toPath() : Path.of(file.getAbsolutePath() + ".zip");
-        try {
+        runDatabaseTransfer(i18n.t("admin.db.backup_running"), () -> {
             ctx.getBackupService().backupBundle(target);
-            JOptionPane.showMessageDialog(this, i18n.t("print.exported", target.toAbsolutePath()),
-                    i18n.t("common.success"), JOptionPane.INFORMATION_MESSAGE);
-        } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
-        }
+            return null;
+        }, () -> JOptionPane.showMessageDialog(this, i18n.t("print.exported", target.toAbsolutePath()),
+                i18n.t("common.success"), JOptionPane.INFORMATION_MESSAGE), this::showDatabaseTransferError);
     }
 
     private void handleRestoreDb() {
+        if (databaseTransferRunning) return;
         I18nManager i18n = ctx.getI18n();
         JFileChooser chooser = new JFileChooser();
         chooser.setFileFilter(new FileNameExtensionFilter("ReWear backup (*.zip, *.db)", "zip", "db"));
@@ -510,28 +518,71 @@ public final class AdminView extends JPanel implements NavigableView {
                 i18n.t("common.confirm"), JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) {
             return;
         }
-        try {
-            Path chosen = chooser.getSelectedFile().toPath();
-            // A .zip is a full backup (database and documents); a bare .db from an older version
-            // restores the database only and leaves the document folders as they are.
+
+        Path chosen = chooser.getSelectedFile().toPath();
+        runDatabaseTransfer(i18n.t("admin.db.restore_running"), () -> {
             if (BackupService.isBundle(chosen)) {
                 ctx.getBackupService().restoreBundle(chosen);
             } else {
                 ctx.getBackupService().restoreDatabase(chosen);
             }
             new SchemaInitializer(ctx.getDatabaseManager()).initialize();
+            return null;
+        }, () -> {
             JOptionPane.showMessageDialog(this, i18n.t("admin.db.restored"),
                     i18n.t("common.success"), JOptionPane.INFORMATION_MESSAGE);
-            // The session still holds the user as they were before the restore. The backup may lack
-            // that account or give it another role, so require a fresh login against the restored data.
+            // The restored database can remove the current account or change its role.
             if (SwingUtilities.getWindowAncestor(this) instanceof MainFrame frame) {
                 frame.performLogout();
             } else {
                 refreshData();
             }
-        } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
-        }
+        }, this::showDatabaseTransferError);
+    }
+
+    void runDatabaseTransfer(String title, Callable<Void> work, Runnable success, Consumer<Throwable> failure) {
+        if (databaseTransferRunning) return;
+
+        // A modal progress window lets Swing repaint while preventing edits to the database being replaced.
+        var dialog = new JDialog(SwingUtilities.getWindowAncestor(this), ctx.getI18n().t("admin.tab.database"),
+                Dialog.ModalityType.APPLICATION_MODAL);
+        dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+        var bar = new JProgressBar();
+        bar.setIndeterminate(true);
+        bar.setPreferredSize(new Dimension(315, 14));
+        bar.getAccessibleContext().setAccessibleName(title);
+        var content = new JPanel(new BorderLayout(0, 10));
+        content.setBorder(BorderFactory.createEmptyBorder(18, 18, 18, 18));
+        content.add(new JLabel(title), BorderLayout.NORTH);
+        content.add(bar, BorderLayout.CENTER);
+        dialog.setContentPane(content);
+        dialog.pack();
+        dialog.setLocationRelativeTo(this);
+        setDatabaseTransferRunning(true);
+        AsyncUiRunner.run(dialog, work, result -> {
+            finishDatabaseTransfer(dialog);
+            success.run();
+        }, error -> {
+            finishDatabaseTransfer(dialog);
+            failure.accept(error);
+        });
+        dialog.setVisible(true);
+    }
+
+    private void finishDatabaseTransfer(JDialog dialog) {
+        dialog.dispose();
+        setDatabaseTransferRunning(false);
+    }
+
+    private void setDatabaseTransferRunning(boolean running) {
+        databaseTransferRunning = running;
+        backupDbBtn.setEnabled(!running);
+        restoreDbBtn.setEnabled(!running);
+    }
+
+    private void showDatabaseTransferError(Throwable error) {
+        JOptionPane.showMessageDialog(this, error.getMessage(), ctx.getI18n().t("common.error"),
+                JOptionPane.ERROR_MESSAGE);
     }
 
     private void handleExportTranslations() {

@@ -11,7 +11,12 @@ import hu.due.rewear.model.User;
 import org.junit.jupiter.api.Test;
 
 import javax.imageio.ImageIO;
+import javax.swing.JButton;
+import javax.swing.JDialog;
+import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
+import javax.swing.WindowConstants;
+import java.awt.Dialog;
 import java.awt.GraphicsEnvironment;
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -22,8 +27,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
@@ -208,6 +219,112 @@ class ScreenWalkthroughTest {
         if (!problems.isEmpty()) {
             fail("Screens that did not come up properly:\n" + String.join("\n", problems));
         }
+    }
+
+    @Test
+    void adminDatabaseTransferKeepsSwingResponsiveAndRejectsAnOverlap() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless(), "needs a display");
+        I18nManager i18n = I18nManager.getInstance();
+        i18n.loadBundledDefault();
+        i18n.setLanguage("en");
+        ThemeManager.applyTheme(false);
+        var ctx = new AppContext(new DatabaseManager(tempDir.resolve("admin.db")),
+                new AppPreferences(tempDir.resolve("admin.properties")), i18n,
+                step -> { }, AppContext.InitialData.AWAIT_SETUP);
+        var frameRef = new AtomicReference<JFrame>();
+        var verification = new CompletableFuture<Void>();
+        var transferDone = new CompletableFuture<Void>();
+        var recoveredFromFailure = new CompletableFuture<Void>();
+        var overlap = new AtomicBoolean();
+        var releaseTransfer = new CountDownLatch(1);
+        String progressTitle = i18n.t("admin.db.restore_running");
+
+        try {
+            SwingUtilities.invokeLater(() -> {
+                try {
+                    var admin = new AdminView(ctx);
+                    var frame = new JFrame();
+                    frameRef.set(frame);
+                    frame.setContentPane(admin);
+                    frame.setSize(760, 600);
+                    frame.setVisible(true);
+                    JButton backupButton = transferButton(admin, "backupDbBtn");
+                    JButton restoreButton = transferButton(admin, "restoreDbBtn");
+                    admin.runDatabaseTransfer(progressTitle, () -> {
+                        assertFalse(SwingUtilities.isEventDispatchThread(), "Database work must leave the EDT");
+                        SwingUtilities.invokeLater(() -> {
+                            try {
+                                assertFalse(backupButton.isEnabled());
+                                assertFalse(restoreButton.isEnabled());
+                                var progress = (JDialog) frame.getOwnedWindows()[0];
+                                assertTrue(progress.isShowing());
+                                assertEquals(Dialog.ModalityType.APPLICATION_MODAL, progress.getModalityType());
+                                assertEquals(WindowConstants.DO_NOTHING_ON_CLOSE, progress.getDefaultCloseOperation());
+                                admin.runDatabaseTransfer(progressTitle, () -> {
+                                    overlap.set(true);
+                                    return null;
+                                }, () -> { }, verification::completeExceptionally);
+                                assertFalse(overlap.get());
+                                String shotDir = System.getProperty("shot.dir");
+                                if (shotDir != null) {
+                                    BufferedImage image = new BufferedImage(progress.getWidth(),
+                                            progress.getHeight(), BufferedImage.TYPE_INT_RGB);
+                                    var graphics = image.createGraphics();
+                                    progress.printAll(graphics);
+                                    graphics.dispose();
+                                    ImageIO.write(image, "png", Path.of(shotDir, "admin-restore-progress.png").toFile());
+                                }
+                                verification.complete(null);
+                            } catch (Throwable failure) {
+                                verification.completeExceptionally(failure);
+                            } finally {
+                                releaseTransfer.countDown();
+                            }
+                        });
+                        assertTrue(releaseTransfer.await(10, TimeUnit.SECONDS), "Swing stopped processing events");
+                        return null;
+                    }, () -> {
+                        try {
+                            assertTrue(backupButton.isEnabled());
+                            assertTrue(restoreButton.isEnabled());
+                            transferDone.complete(null);
+                        } catch (Throwable failure) {
+                            transferDone.completeExceptionally(failure);
+                        }
+                    }, transferDone::completeExceptionally);
+                    var forcedFailure = new IOException("disposable restore failure");
+                    admin.runDatabaseTransfer(progressTitle, () -> {
+                        throw forcedFailure;
+                    }, () -> recoveredFromFailure.completeExceptionally(new AssertionError("Unexpected successful restore")),
+                            failure -> {
+                                try {
+                                    assertEquals(forcedFailure, failure);
+                                    assertTrue(backupButton.isEnabled());
+                                    assertTrue(restoreButton.isEnabled());
+                                    recoveredFromFailure.complete(null);
+                                } catch (Throwable assertion) {
+                                    recoveredFromFailure.completeExceptionally(assertion);
+                                }
+                            });
+                } catch (Throwable failure) {
+                    transferDone.completeExceptionally(failure);
+                }
+            });
+            transferDone.get(20, TimeUnit.SECONDS);
+            verification.get(2, TimeUnit.SECONDS);
+            recoveredFromFailure.get(5, TimeUnit.SECONDS);
+        } finally {
+            releaseTransfer.countDown();
+            SwingUtilities.invokeAndWait(() -> {
+                if (frameRef.get() != null) frameRef.get().dispose();
+            });
+        }
+    }
+
+    private static JButton transferButton(AdminView admin, String fieldName) throws ReflectiveOperationException {
+        var field = AdminView.class.getDeclaredField(fieldName);
+        field.setAccessible(true);
+        return (JButton) field.get(admin);
     }
 
     @Test

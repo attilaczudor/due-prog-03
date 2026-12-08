@@ -1,10 +1,13 @@
 package hu.due.rewear.service;
 
+import hu.due.rewear.config.AppContext;
+import hu.due.rewear.config.AppPreferences;
 import hu.due.rewear.config.DatabaseManager;
 import hu.due.rewear.config.DemoDataSeeder;
 import hu.due.rewear.config.SchemaInitializer;
 import hu.due.rewear.dao.DictionaryDao;
 import hu.due.rewear.dao.SettingsDao;
+import hu.due.rewear.i18n.I18nManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -218,6 +221,29 @@ class BackupBundleTest {
     }
 
     @Test
+    void firstLaunchCanRestoreAnExistingWorkspaceBeforeAnyoneSignsIn() throws Exception {
+        setUp();
+        Path zip = tempDir.resolve("existing-workspace.zip");
+        write("receipts/2026/11/r.png", "receipt from the existing workspace");
+        backup.backupBundle(zip);
+
+        Path restoredDir = tempDir.resolve("new-workspace");
+        var restoredDb = new DatabaseManager(restoredDir.resolve("live.db"));
+        var ctx = new AppContext(restoredDb, new AppPreferences(restoredDir.resolve("preferences.properties")),
+                I18nManager.getInstance(), step -> { }, AppContext.InitialData.AWAIT_SETUP);
+        assertTrue(ctx.getOnboardingService().needsSetup());
+        assertFalse(ctx.getSession().isAuthenticated());
+
+        ctx.getBackupService().restoreBundle(zip);
+        new SchemaInitializer(restoredDb).initialize();
+        ctx.getOnboardingService().recordModeOfExistingDatabase();
+
+        assertFalse(ctx.getOnboardingService().needsSetup());
+        assertTrue(ctx.getUserDao().findByUsername("superadmin").isPresent());
+        assertEquals("receipt from the existing workspace", Files.readString(restoredDir.resolve("receipts/2026/11/r.png")));
+    }
+
+    @Test
     void backupSkipsScratchFilesAndSymlinksAndRefusesBadDestinations() throws Exception {
         setUp();
         write("invoices/2026/11/real.pdf", "real");
@@ -361,10 +387,12 @@ class BackupBundleTest {
     void aFailureAfterTheFolderSwapRestoresThePreviousDocuments() throws Exception {
         setUp();
         write("invoices/2026/11/a.pdf", "from the backup");
+        write("mail-attachments/2026/11/m.pdf", "old attachment");
         Path zip = tempDir.resolve("full.zip");
         backup.backupBundle(zip);
         write("invoices/2026/11/a.pdf", "edited after the backup");
         write("receipts/2026/11/live.png", "only in the live data");
+        write("mail-attachments/2026/11/m.pdf", "live attachment");
         dictionary.insertTargetGroup("TMP", "Temp Group", "Ideiglenes");
 
         java.time.Instant pinned = java.time.Instant.parse("2026-11-25T10:00:00Z");
@@ -380,6 +408,7 @@ class BackupBundleTest {
 
         assertEquals("edited after the backup", Files.readString(dataDir.resolve("invoices/2026/11/a.pdf")));
         assertEquals("only in the live data", Files.readString(dataDir.resolve("receipts/2026/11/live.png")));
+        assertEquals("live attachment", Files.readString(dataDir.resolve("mail-attachments/2026/11/m.pdf")));
         assertTrue(hasGroup("TMP"), "The live database must be untouched");
         assertNoRestoreLeftovers();
     }
