@@ -8,12 +8,15 @@ import hu.due.rewear.model.AppNotification;
 import hu.due.rewear.model.InventoryPackage;
 import hu.due.rewear.model.LocationType;
 import hu.due.rewear.model.WarehouseLocation;
+import hu.due.rewear.service.LocalPutawayExchange;
 import hu.due.rewear.util.BusinessClock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import javax.swing.JLabel;
 import javax.swing.JTable;
+import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import java.awt.Component;
 import java.awt.Container;
@@ -24,6 +27,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -117,6 +121,75 @@ class WarehouseRefreshTest {
             view.refreshData();
             assertEquals(List.of(packages.get(1).qrCode()), selectedText(table, 1));
         });
+    }
+
+    @Test
+    void putawayScanMovesStandaloneAndRecordsAnEnrolledOperatorsMove() throws Exception {
+        var from = location(LocationType.OPERATOR_STATION);
+        var shelf = location(LocationType.STORAGE);
+        var dock = location(LocationType.DISPATCH_ZONE);
+        var packages = packagesAt(from);
+        var exchange = ctx.getLocalPutawayExchange();
+        var supervisor = ctx.getSession().requireCurrentUser();
+        var forklift = ctx.getUserDao().findByUsername("forklift").orElseThrow();
+
+        SwingUtilities.invokeAndWait(() -> {
+            ctx.getSession().login(forklift);
+            var view = new TransportView(ctx, TransportView.Mode.PUTAWAY);
+            view.refreshData();
+            var packageField = fieldLabelled(view, "Package QR");
+            var shelfField = fieldLabelled(view, "Shelf code");
+            assertNotNull(packageField);
+            assertNotNull(shelfField);
+            String qr = packages.get(0).qrCode();
+
+            packageField.setText(qr);
+            packageField.postActionEvent();
+            assertEquals(from.id(), ctx.getPackageDao().findById(packages.get(0).id()).orElseThrow().locationId());
+
+            shelfField.setText(dock.code());
+            shelfField.postActionEvent();
+            assertEquals(qr, packageField.getText(), "An invalid shelf must preserve the package scan");
+            assertEquals(from.id(), ctx.getPackageDao().findById(packages.get(0).id()).orElseThrow().locationId());
+
+            shelfField.setText(shelf.code());
+            shelfField.postActionEvent();
+            assertEquals("", packageField.getText());
+            assertEquals("", shelfField.getText());
+            assertEquals(shelf.id(), ctx.getPackageDao().findById(packages.get(0).id()).orElseThrow().locationId());
+
+            ctx.getSession().login(supervisor);
+            exchange.enrol(new LocalPutawayExchange.Station(UUID.randomUUID(), UUID.randomUUID()));
+            assertTrue(exchange.outgoingAfter(0).isEmpty(), "Moves from before enrolment must stay local");
+            ctx.getSession().login(forklift);
+            packageField.setText(packages.get(1).qrCode());
+            shelfField.setText(shelf.code());
+            shelfField.postActionEvent();
+            assertEquals("", packageField.getText());
+            assertEquals(shelf.id(), ctx.getPackageDao().findById(packages.get(1).id()).orElseThrow().locationId());
+
+            ctx.getSession().login(supervisor);
+            var outgoing = exchange.outgoingAfter(0);
+            assertEquals(1, outgoing.size());
+            assertEquals(packages.get(1).qrCode(), outgoing.get(0).move().packageQr());
+            assertEquals(forklift.username(), outgoing.get(0).move().actorUsername());
+        });
+    }
+
+    private static JTextField fieldLabelled(Container root, String text) {
+        for (Component child : root.getComponents()) {
+            if (child instanceof JLabel label && label.getText().equals(text)
+                    && label.getLabelFor() instanceof JTextField field) {
+                return field;
+            }
+            if (child instanceof Container container) {
+                JTextField field = fieldLabelled(container, text);
+                if (field != null) {
+                    return field;
+                }
+            }
+        }
+        return null;
     }
 
     @Test

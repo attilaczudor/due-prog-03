@@ -94,6 +94,33 @@ class LocalPutawayExchangeTest {
     }
 
     @Test
+    void selectedPutawayIsAtomicAndUsesOneOutgoingOperationPerPackage() {
+        var exchange = left.getLocalPutawayExchange();
+        var shelf = shelves.get(0);
+        assertThrows(IllegalArgumentException.class,
+                () -> exchange.putawaySelected(List.of(item.id(), Long.MAX_VALUE), shelf.id()));
+        assertEquals(item.locationId(), current(left).locationId());
+        assertTrue(exchange.outgoingAfter(0).isEmpty());
+
+        assertEquals(1, exchange.putawaySelected(List.of(item.id(), item.id()), shelf.id()));
+        assertEquals(shelf.id(), current(left).locationId());
+        assertEquals(List.of(item.qrCode()), exchange.outgoingAfter(0).stream()
+                .map(entry -> entry.move().packageQr()).toList());
+    }
+
+    @Test
+    void rolesWithoutPutawayCannotMovePackagesOrEnrolAStation() {
+        var exchange = left.getLocalPutawayExchange();
+        left.getSession().login(left.getUserDao().findByUsername("helper01").orElseThrow());
+        var shelf = shelves.get(0);
+        assertThrows(SecurityException.class, () -> exchange.scanPutaway(item.qrCode(), shelf.code()));
+        assertThrows(SecurityException.class, () -> exchange.putawaySelected(List.of(item.id()), shelf.id()));
+        assertThrows(SecurityException.class, exchange::stationIdentity);
+        assertThrows(SecurityException.class, () -> exchange.enrol(sender));
+        assertEquals(item.locationId(), current(left).locationId());
+    }
+
+    @Test
     void twoOfflineMovesRetainBothLocationsForReview() {
         var to = shelves.get(0);
         var competing = shelves.get(1);

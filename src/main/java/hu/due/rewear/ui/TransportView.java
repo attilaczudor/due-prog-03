@@ -6,6 +6,7 @@ import hu.due.rewear.i18n.I18nManager;
 import hu.due.rewear.model.InventoryPackage;
 import hu.due.rewear.model.LocationType;
 import hu.due.rewear.model.WarehouseLocation;
+import hu.due.rewear.service.LocalPutawayExchange;
 import hu.due.rewear.service.TransportService;
 import hu.due.rewear.util.FormatUtil;
 
@@ -18,6 +19,8 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
+import javax.swing.JTextArea;
+import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
 import javax.swing.table.DefaultTableCellRenderer;
@@ -30,6 +33,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 
 /**
  * Forklift Driver &amp; In-House Transporter workspace:
@@ -53,6 +57,13 @@ public final class TransportView extends JPanel implements NavigableView {
     private final Mode mode;
 
     // Putaway (OPERATOR_STATION -> STORAGE)
+    private final JLabel packageScanLabel = new JLabel();
+    private final JTextField packageScanField = new JTextField(22);
+    private final JLabel shelfScanLabel = new JLabel();
+    private final JTextField shelfScanField = new JTextField(12);
+    private final JButton scanPutawayBtn = new JButton();
+    private final JButton stationSetupBtn = new JButton();
+    private final JLabel putawayFeedbackLabel = new JLabel(" ");
     private final JLabel putawayTargetLabel = new JLabel();
     private final JComboBox<LocChoice> storageCombo = new JComboBox<>();
     private final JButton moveToStorageBtn = new JButton();
@@ -112,7 +123,20 @@ public final class TransportView extends JPanel implements NavigableView {
             putawayBar.add(putawayTargetLabel);
             putawayBar.add(storageCombo);
             putawayBar.add(moveToStorageBtn);
-            putawayPanel.add(putawayBar, BorderLayout.NORTH);
+            putawayBar.add(stationSetupBtn);
+            JPanel scanBar = new JPanel(new WrapLayout(FlowLayout.LEFT, 8, 4));
+            packageScanLabel.setLabelFor(packageScanField);
+            shelfScanLabel.setLabelFor(shelfScanField);
+            scanBar.add(packageScanLabel);
+            scanBar.add(packageScanField);
+            scanBar.add(shelfScanLabel);
+            scanBar.add(shelfScanField);
+            scanBar.add(scanPutawayBtn);
+            JPanel putawayHeader = new JPanel(new BorderLayout());
+            putawayHeader.add(scanBar, BorderLayout.NORTH);
+            putawayHeader.add(putawayBar, BorderLayout.CENTER);
+            putawayHeader.add(putawayFeedbackLabel, BorderLayout.SOUTH);
+            putawayPanel.add(putawayHeader, BorderLayout.NORTH);
 
             BrutalistStyle.styleTable(putawayTable);
             putawayTable.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
@@ -148,6 +172,14 @@ public final class TransportView extends JPanel implements NavigableView {
 
     private void wireEvents() {
         moveToStorageBtn.addActionListener(e -> handleMoveToStorage());
+        packageScanField.addActionListener(e -> {
+            if (!packageScanField.getText().isBlank()) {
+                shelfScanField.requestFocusInWindow();
+            }
+        });
+        shelfScanField.addActionListener(e -> handleScanPutaway());
+        scanPutawayBtn.addActionListener(e -> handleScanPutaway());
+        stationSetupBtn.addActionListener(e -> showStationSetup());
         moveToDispatchBtn.addActionListener(e -> handleMoveToDispatch());
         loadOrderBtn.setEnabled(false);
         loadOrderBtn.addActionListener(e -> verifyVehicleLoading());
@@ -222,6 +254,61 @@ public final class TransportView extends JPanel implements NavigableView {
         }
     }
 
+    private void handleScanPutaway() {
+        I18nManager i18n = ctx.getI18n();
+        if (packageScanField.getText().isBlank() || shelfScanField.getText().isBlank()) {
+            putawayFeedbackLabel.setText(i18n.t("transport.putaway.scan_required"));
+            (packageScanField.getText().isBlank() ? packageScanField : shelfScanField).requestFocusInWindow();
+            return;
+        }
+        try {
+            String shelf = ctx.getLocalPutawayExchange().scanPutaway(packageScanField.getText(), shelfScanField.getText());
+            packageScanField.setText("");
+            shelfScanField.setText("");
+            putawayFeedbackLabel.setText(i18n.t("transport.moved_success", 1, shelf));
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            putawayFeedbackLabel.setText(i18n.t("transport.putaway.scan_invalid"));
+            return;
+        } catch (RuntimeException ex) {
+            putawayFeedbackLabel.setText(i18n.t("transport.putaway.scan_failed"));
+            return;
+        }
+        packageScanField.requestFocusInWindow();
+        refreshData();
+    }
+
+    private void showStationSetup() {
+        I18nManager i18n = ctx.getI18n();
+        var exchange = ctx.getLocalPutawayExchange();
+        try {
+            var existing = exchange.stationIdentity();
+            LocalPutawayExchange.Station station;
+            if (existing.isEmpty()) {
+                String site = (String) JOptionPane.showInputDialog(this, i18n.t("transport.putaway.site_prompt"),
+                        i18n.t("transport.putaway.station_setup"), JOptionPane.QUESTION_MESSAGE, null, null,
+                        UUID.randomUUID().toString());
+                if (site == null) {
+                    return;
+                }
+                station = exchange.enrol(new LocalPutawayExchange.Station(
+                        UUID.fromString(site.strip()), UUID.randomUUID()));
+            } else {
+                station = existing.get();
+            }
+            var labels = new JTextArea(i18n.t("transport.putaway.station_identity", station.siteId(), station.stationId()));
+            labels.setEditable(false);
+            labels.setCaretPosition(0);
+            JOptionPane.showMessageDialog(this, labels,
+                    i18n.t("transport.putaway.station_setup"), JOptionPane.INFORMATION_MESSAGE);
+        } catch (IllegalArgumentException ex) {
+            JOptionPane.showMessageDialog(this, i18n.t("transport.putaway.site_invalid"),
+                    i18n.t("common.warning"), JOptionPane.WARNING_MESSAGE);
+        } catch (RuntimeException ex) {
+            JOptionPane.showMessageDialog(this, i18n.t("transport.putaway.setup_failed"),
+                    i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
     private void handleMoveToStorage() {
         I18nManager i18n = ctx.getI18n();
         int[] selectedRows = putawayTable.getSelectedRows();
@@ -241,8 +328,7 @@ public final class TransportView extends JPanel implements NavigableView {
             }
         }
         try {
-            long driverId = ctx.getSession().requireCurrentUser().id();
-            int moved = ctx.getTransportService().putawayToStorage(ids, choice.location().id(), driverId);
+            int moved = ctx.getLocalPutawayExchange().putawaySelected(ids, choice.location().id());
             refreshData();
             JOptionPane.showMessageDialog(this,
                     i18n.t("transport.moved_success", moved, choice.location().code()),
@@ -312,6 +398,8 @@ public final class TransportView extends JPanel implements NavigableView {
         String lang = i18n.getActiveLanguage();
 
         if (mode == Mode.PUTAWAY) {
+            stationSetupBtn.setVisible(ctx.getSession().getCurrentUser()
+                    .filter(user -> user.roleCode().runsProduction()).isPresent());
             refreshLocationChoices(storageCombo, LocationType.STORAGE);
 
             var selected = TableSorting.selectedKeys(putawayTable, putawayRows, InventoryPackage::id);
@@ -374,6 +462,10 @@ public final class TransportView extends JPanel implements NavigableView {
     public void applyTranslations() {
         I18nManager i18n = ctx.getI18n();
 
+        packageScanLabel.setText(i18n.t("transport.putaway.package_scan"));
+        shelfScanLabel.setText(i18n.t("transport.putaway.shelf_scan"));
+        scanPutawayBtn.setText(i18n.t("transport.putaway.move_scan"));
+        stationSetupBtn.setText(i18n.t("transport.putaway.station_setup"));
         putawayTargetLabel.setText(i18n.t("transport.target_shelf") + ":");
         moveToStorageBtn.setText(i18n.t("transport.btn.move_storage"));
         putawayModel.setColumnIdentifiers(new Object[]{
@@ -404,7 +496,8 @@ public final class TransportView extends JPanel implements NavigableView {
 
     @Override
     public void applyTheme() {
-        BrutalistStyle.stylePrimaryButton(moveToStorageBtn);
+        BrutalistStyle.stylePrimaryButton(scanPutawayBtn);
+        BrutalistStyle.styleSecondaryButtons(moveToStorageBtn, stationSetupBtn);
         BrutalistStyle.stylePrimaryButton(scanCollectBtn);
         BrutalistStyle.styleSecondaryButtons(moveToDispatchBtn, loadOrderBtn, pickListBtn);
         BrutalistStyle.styleTable(putawayTable);

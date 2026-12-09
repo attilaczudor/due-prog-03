@@ -442,11 +442,22 @@ transport.tab.putaway,Putaway (Station → Shelf),Betárolás (Állomás → Pol
 transport.tab.staging,Order Staging (Shelf → Dock),Összekészítés (Polc → Kiadó zóna)
 transport.target_shelf,Target Storage Shelf,Cél raktárpolc
 transport.target_dock,Target Dispatch Zone,Cél kiadó / összekészítő zóna
-transport.btn.move_storage,Move to Storage Shelf,Betárolás polcra
+transport.btn.move_storage,Move selected packages,Kijelöltek betárolása
 transport.btn.move_dock,Move to Dispatch Zone,Átszállítás kiadó zónába
 transport.select_packages,Select one or more packages first.,Válassz ki legalább egy csomagot!
 transport.already_staged,Selected packages are already in the dispatch zone.,A kijelölt csomagok már a kiadó zónában vannak.
 transport.moved_success,Moved {0} package(s) to {1}.,{0} csomag sikeresen átszállítva ide: {1}.
+transport.putaway.package_scan,Package QR,Csomag QR-kód
+transport.putaway.shelf_scan,Shelf code,Polckód
+transport.putaway.scan_required,Scan the package QR and the shelf code.,Olvasd be a csomag QR-kódját és a polckódot!
+transport.putaway.scan_invalid,Check that the package is awaiting putaway and the shelf is active.,Ellenőrizd a csomag betárolási állapotát és a polc érvényességét!
+transport.putaway.scan_failed,The move could not be saved.,A betárolást nem sikerült menteni.
+transport.putaway.move_scan,Put away scan,Beolvasott csomag betárolása
+transport.putaway.station_setup,Station setup,Állomás beállítása
+transport.putaway.site_prompt,Use the suggested ID for a new site or paste the existing site ID.,Új telephelyhez használd a javasolt azonosítót vagy illeszd be a meglévő telephelyazonosítót!
+transport.putaway.site_invalid,Enter a valid site UUID.,Adj meg érvényes telephely-UUID-t!
+transport.putaway.setup_failed,The station identity could not be saved or read.,Az állomásazonosítót nem sikerült menteni vagy beolvasni.
+transport.putaway.station_identity,Site {0} | Station {1},Telephely {0} | Állomás {1}
 transport.putaway.summary,Waiting at operator stations: {0} package(s),Operátori állomásokon várakozó csomagok: {0} db
 transport.staging.summary,Pending pickup: {0} / Total allocated: {1} package(s),Felvételre vár: {0} / Összes rendelt csomag: {1} db
 transport.status.pickup,PICKUP NEEDED,ELSZÁLLÍTANDÓ

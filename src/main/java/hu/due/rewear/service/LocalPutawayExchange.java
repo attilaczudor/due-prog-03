@@ -6,6 +6,7 @@ import hu.due.rewear.dao.InventoryPackageDao;
 import hu.due.rewear.dao.StockMovementDao;
 import hu.due.rewear.dao.WarehouseLocationDao;
 import hu.due.rewear.model.AppModule;
+import hu.due.rewear.model.InventoryPackage;
 import hu.due.rewear.model.LocationType;
 import hu.due.rewear.model.PackageStatus;
 import hu.due.rewear.model.User;
@@ -20,6 +21,7 @@ import java.sql.Types;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -105,34 +107,90 @@ public final class LocalPutawayExchange {
         });
     }
 
+    public Optional<Station> stationIdentity() {
+        requireSupervisor();
+        return db.executeInTransaction(LocalPutawayExchange::station);
+    }
+
     /** Records a scan and its durable outgoing operation in one SQLite transaction. */
     public Move putaway(String rawQr, String shelfCode) {
+        User actor = requirePutawayOperator();
+        return db.executeInImmediateTransaction(conn -> {
+            Station origin = enrolledStation(conn);
+            return moveFromStation(conn, Optional.of(origin), scannedPackage(conn, rawQr),
+                    selectedShelf(conn, shelfCode), actor).orElseThrow();
+        });
+    }
+
+    /** Handles scanner input in both standalone and enrolled workspaces. */
+    public String scanPutaway(String rawQr, String shelfCode) {
+        User actor = requirePutawayOperator();
+        return db.executeInImmediateTransaction(conn -> {
+            var shelf = selectedShelf(conn, shelfCode);
+            moveFromStation(conn, station(conn), scannedPackage(conn, rawQr), shelf, actor);
+            return shelf.code();
+        });
+    }
+
+    /** Keeps table-based putaway and scanner-based putaway in the same outbox. */
+    public int putawaySelected(List<Long> packageIds, long shelfId) {
+        User actor = requirePutawayOperator();
+        return db.executeInImmediateTransaction(conn -> {
+            var origin = station(conn);
+            if (origin.isEmpty()) {
+                return transport.putawayToStorage(conn, packageIds, shelfId, actor.id());
+            }
+            var shelf = locations.findById(conn, shelfId).filter(LocalPutawayExchange::isStorageShelf)
+                    .orElseThrow(() -> new IllegalArgumentException("Choose an active storage shelf."));
+            var selected = new LinkedHashSet<>(packageIds);
+            for (long packageId : selected) {
+                var pkg = packages.findById(conn, packageId)
+                        .orElseThrow(() -> new IllegalArgumentException("Unknown package."));
+                moveFromStation(conn, origin, pkg, shelf, actor);
+            }
+            return selected.size();
+        });
+    }
+
+    private InventoryPackage scannedPackage(Connection conn, String rawQr) throws SQLException {
+        if (rawQr == null || rawQr.isBlank()) {
+            throw new IllegalArgumentException("Scan or enter a package QR code.");
+        }
+        return packages.findByQrCode(conn, rawQr.strip().toUpperCase(Locale.ROOT))
+                .orElseThrow(() -> new IllegalArgumentException("Unknown package."));
+    }
+
+    private WarehouseLocation selectedShelf(Connection conn, String code) throws SQLException {
+        return storageShelf(conn, code)
+                .orElseThrow(() -> new IllegalArgumentException("Choose an active storage shelf."));
+    }
+
+    private Optional<Move> moveFromStation(Connection conn, Optional<Station> origin, InventoryPackage pkg,
+                                           WarehouseLocation shelf, User actor) throws SQLException {
+        if (pkg.status() != PackageStatus.IN_STOCK) {
+            throw new IllegalStateException("This package is not awaiting putaway.");
+        }
+        var from = locations.findById(conn, pkg.locationId())
+                .filter(location -> location.active() && location.locationType() == LocationType.OPERATOR_STATION)
+                .orElseThrow(() -> new IllegalStateException("The package is not at an operator station."));
+        Move move = null;
+        if (origin.isPresent()) {
+            move = new Move(origin.get(), UUID.randomUUID(), pkg.qrCode(), from.code(), shelf.code(), actor.username(),
+                    movements.countForPackage(conn, pkg.id()), BusinessClock.clock().instant().truncatedTo(ChronoUnit.SECONDS));
+        }
+        transport.putawayToStorage(conn, List.of(pkg.id()), shelf.id(), actor.id());
+        if (move != null) {
+            store(conn, new Receipt(move, Outcome.LOCAL, null, null), null);
+        }
+        return Optional.ofNullable(move);
+    }
+
+    private User requirePutawayOperator() {
         User actor = session.requireCurrentUser();
         if (!session.canAccessModule(AppModule.PUTAWAY)) {
             throw new SecurityException("This user cannot put packages away.");
         }
-        if (rawQr == null || rawQr.isBlank()) {
-            throw new IllegalArgumentException("Scan or enter a package QR code.");
-        }
-        String qr = rawQr.strip().toUpperCase(Locale.ROOT);
-        return db.executeInImmediateTransaction(conn -> {
-            Station origin = enrolledStation(conn);
-            var pkg = packages.findByQrCode(conn, qr)
-                    .orElseThrow(() -> new IllegalArgumentException("Unknown package."));
-            if (pkg.status() != PackageStatus.IN_STOCK) {
-                throw new IllegalStateException("This package is not awaiting putaway.");
-            }
-            var from = locations.findById(conn, pkg.locationId())
-                    .filter(location -> location.active() && location.locationType() == LocationType.OPERATOR_STATION)
-                    .orElseThrow(() -> new IllegalStateException("The package is not at an operator station."));
-            var to = storageShelf(conn, shelfCode)
-                    .orElseThrow(() -> new IllegalArgumentException("Choose an active storage shelf."));
-            var move = new Move(origin, UUID.randomUUID(), pkg.qrCode(), from.code(), to.code(), actor.username(),
-                    movements.countForPackage(conn, pkg.id()), BusinessClock.clock().instant().truncatedTo(ChronoUnit.SECONDS));
-            transport.putawayToStorage(conn, List.of(pkg.id()), to.id(), actor.id());
-            store(conn, new Receipt(move, Outcome.LOCAL, null, null), null);
-            return move;
-        });
+        return actor;
     }
 
     /** Reads source operations in stable cursor order, including ones saved before a restart. */
@@ -216,7 +274,11 @@ public final class LocalPutawayExchange {
 
     private Optional<WarehouseLocation> storageShelf(Connection conn, String code) throws SQLException {
         return locations.findByCode(conn, Objects.requireNonNull(code).strip())
-                .filter(location -> location.active() && location.locationType() == LocationType.STORAGE);
+                .filter(LocalPutawayExchange::isStorageShelf);
+    }
+
+    private static boolean isStorageShelf(WarehouseLocation location) {
+        return location.active() && location.locationType() == LocationType.STORAGE;
     }
 
     private static Station enrolledStation(Connection conn) throws SQLException {
