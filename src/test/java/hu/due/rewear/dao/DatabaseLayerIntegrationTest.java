@@ -24,6 +24,7 @@ import org.mindrot.jbcrypt.BCrypt;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -132,6 +133,29 @@ class DatabaseLayerIntegrationTest {
                         tgId, gtId, qgId, ptId, 99999L, BigDecimal.TEN, "AA",
                         PackageStatus.IN_STOCK, null, admin.id(), BusinessClock.now())
         ));
+    }
+
+    @Test
+    void reopeningInstallsAnIndexThatFindsEligibleStockInAllocationOrder() throws Exception {
+        try (var conn = db.getConnection(); var stmt = conn.createStatement()) {
+            stmt.execute("DROP INDEX IF EXISTS idx_packages_order_allocation");
+        }
+
+        new SchemaInitializer(db).initialize();
+
+        try (var conn = db.getConnection(); var stmt = conn.createStatement(); var rows = stmt.executeQuery("""
+                EXPLAIN QUERY PLAN
+                SELECT p.id FROM inventory_packages p JOIN warehouse_locations w ON w.id=p.location_id
+                WHERE p.status='IN_STOCK' AND w.location_type='STORAGE' AND w.active=1
+                  AND p.target_group_id=1 AND p.garment_type_id=1 AND p.quality_grade_id=1 AND p.package_type_id=1
+                ORDER BY p.created_at,p.id LIMIT 10
+                """)) {
+            var plan = new ArrayList<String>();
+            while (rows.next()) plan.add(rows.getString("detail"));
+            assertTrue(plan.stream().anyMatch(step -> step.contains("SEARCH")
+                    && step.contains("idx_packages_order_allocation")), plan.toString());
+            assertFalse(plan.stream().anyMatch(step -> step.contains("TEMP B-TREE")), plan.toString());
+        }
     }
 
     @Test

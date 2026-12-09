@@ -426,6 +426,10 @@ CREATE INDEX IF NOT EXISTS idx_packages_qr_code_nocase ON inventory_packages(qr_
 CREATE INDEX IF NOT EXISTS idx_packages_status ON inventory_packages(status);
 CREATE INDEX IF NOT EXISTS idx_packages_location ON inventory_packages(location_id);
 CREATE INDEX IF NOT EXISTS idx_packages_created_at ON inventory_packages(created_at);
+-- Stock allocation filters by product and reads oldest packages first, using id to break ties.
+CREATE INDEX IF NOT EXISTS idx_packages_order_allocation ON inventory_packages(
+    target_group_id, garment_type_id, quality_grade_id, package_type_id, created_at, id, location_id)
+WHERE status = 'IN_STOCK';
 CREATE INDEX IF NOT EXISTS idx_movements_package ON stock_movements(package_id);
 CREATE INDEX IF NOT EXISTS idx_invoices_direction ON invoices(direction);
 CREATE INDEX IF NOT EXISTS idx_invoices_order ON invoices(order_id);
