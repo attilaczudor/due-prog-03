@@ -226,6 +226,47 @@ class InvoiceLifecycleTest {
         assertThrows(IllegalStateException.class, () -> ctx.getInvoiceService().issueCreditNote(original.id(), userId));
     }
 
+    @Test
+    void changingStatusToPaidAfterAConcurrentIssueDoesNotRewriteTheArchivedPdf() throws Exception {
+        setUp();
+        Invoice draft = invoice(InvoiceStatus.DRAFT);
+        String originalPdfPath = ctx.getDatabaseManager().executeInTransaction(
+                conn -> ctx.getInvoiceDao().findArchivedPdfPath(conn, draft.id()));
+        assertNotNull(originalPdfPath);
+        Path archivedFile = ctx.getInvoiceArchiveService().resolve(originalPdfPath).orElseThrow();
+        byte[] issuedArchiveMarker = "%PDF-1.4\n%ISSUED-SENTINEL\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        java.nio.file.Files.write(archivedFile, issuedArchiveMarker);
+
+        var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try (Connection writer = ctx.getDatabaseManager().getConnection()) {
+            writer.setAutoCommit(false);
+            try (var ps = writer.prepareStatement("UPDATE invoices SET status = 'ISSUED' WHERE id = ?")) {
+                ps.setLong(1, draft.id());
+                assertEquals(1, ps.executeUpdate());
+            }
+
+            var started = new java.util.concurrent.CountDownLatch(1);
+            var markPaid = executor.submit(() -> {
+                started.countDown();
+                return ctx.getInvoiceService().changeStatus(draft.id(), InvoiceStatus.PAID, userId);
+            });
+            assertTrue(started.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertThrows(java.util.concurrent.TimeoutException.class,
+                    () -> markPaid.get(200, java.util.concurrent.TimeUnit.MILLISECONDS));
+            writer.commit();
+
+            Invoice paid = markPaid.get(5, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(InvoiceStatus.PAID, paid.status());
+            String pdfPathAfter = ctx.getDatabaseManager().executeInTransaction(
+                    conn -> ctx.getInvoiceDao().findArchivedPdfPath(conn, draft.id()));
+            assertEquals(originalPdfPath, pdfPathAfter, "Issued invoice archive path must not be replaced when marking PAID");
+            assertTrue(java.util.Arrays.equals(issuedArchiveMarker, java.nio.file.Files.readAllBytes(archivedFile)),
+                    "Issued invoice PDF bytes must not be rewritten by a stale pre-transaction DRAFT read");
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
     /** Id of the credit note linked to the invoice, or 0. */
     private long linkedCreditNote(long originalId) {
         try (Connection conn = ctx.getDatabaseManager().getConnection();

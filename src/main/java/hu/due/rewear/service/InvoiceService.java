@@ -504,18 +504,21 @@ public final class InvoiceService {
         String receipt;
     }
 
-    private Invoice saveWithDocuments(DatabaseManager.SqlFunction<Long> save, boolean refreshDraft,
-                                      ReceiptVaultService receipts, Path attachment) {
-        return saveWithDocuments(save, refreshDraft, receipts, attachment, false);
-    }
+    private record SavedInvoice(long id, boolean rewritePdf) { }
 
     private Invoice saveWithDocuments(DatabaseManager.SqlFunction<Long> save, boolean refreshDraft,
-                                      ReceiptVaultService receipts, Path attachment, boolean rewritePdf) {
+                                      ReceiptVaultService receipts, Path attachment) {
+        return saveWithDocumentsResult(conn -> new SavedInvoice(save.apply(conn), false), refreshDraft, receipts, attachment);
+    }
+
+    private Invoice saveWithDocumentsResult(DatabaseManager.SqlFunction<SavedInvoice> save, boolean refreshDraft,
+                                            ReceiptVaultService receipts, Path attachment) {
         var files = new StoredDocuments();
         Invoice result;
         try {
             result = db.executeInImmediateTransaction(conn -> {
-                long id = save.apply(conn);
+                SavedInvoice saved = save.apply(conn);
+                long id = saved.id();
                 Invoice invoice = invoiceDao.findById(conn, id).orElseThrow();
                 try {
                     if (attachment != null) {
@@ -525,7 +528,7 @@ public final class InvoiceService {
                         }
                     }
                     String previous = invoiceDao.findArchivedPdfPath(conn, id);
-                    if (archive.resolve(previous).isEmpty() || rewritePdf
+                    if (archive.resolve(previous).isEmpty() || saved.rewritePdf()
                             || (refreshDraft && invoice.status() == InvoiceStatus.DRAFT)) {
                         files.pdf = archive.store(invoice, invoiceDao.findItemsByInvoiceId(conn, id));
                         invoiceDao.setArchivedPdfPath(conn, id, files.pdf);
@@ -642,10 +645,10 @@ public final class InvoiceService {
     public Invoice changeStatus(long invoiceId, InvoiceStatus targetStatus, long userId) {
         long actor = requireAccess(userId);
         // Only a draft's stored PDF is rewritten (to carry its real issue date); an issued invoice's archive is never touched.
-        boolean wasDraft = invoiceDao.findById(invoiceId).map(i -> i.status() == InvoiceStatus.DRAFT).orElse(false);
-        Invoice changed = saveWithDocuments(conn -> {
+        Invoice changed = saveWithDocumentsResult(conn -> {
             Invoice existing = invoiceDao.findById(conn, invoiceId)
                     .orElseThrow(() -> new IllegalArgumentException("Invoice not found: " + invoiceId));
+            boolean wasDraft = existing.status() == InvoiceStatus.DRAFT;
             boolean reversed = invoiceDao.hasCreditNoteFor(conn, invoiceId, creditNoteReference(existing));
             InvoiceLifecycle.require(existing, targetStatus, reversed);
 
@@ -656,18 +659,18 @@ public final class InvoiceService {
             String event = targetStatus == InvoiceStatus.PAID ? "PAID"
                     : targetStatus == InvoiceStatus.ISSUED && existing.status() == InvoiceStatus.PAID ? "PAYMENT_WITHDRAWN"
                     : "ISSUED";
-            if (existing.status() == InvoiceStatus.DRAFT) {
+            if (wasDraft) {
                 long termDays = Math.max(0, java.time.temporal.ChronoUnit.DAYS.between(existing.issueDate(), existing.dueDate()));
                 invoiceDao.updateIssueDates(conn, invoiceId, today, today.plusDays(termDays));
             }
             invoiceDao.updateStatus(conn, invoiceId, targetStatus, paidDate);
             invoiceDao.insertEvent(conn, invoiceId, event, existing.status(), targetStatus, null, actor,
                     BusinessClock.now());
-            if (targetStatus == InvoiceStatus.ISSUED && existing.status() == InvoiceStatus.DRAFT) {
+            if (targetStatus == InvoiceStatus.ISSUED && wasDraft) {
                 reportingHook.onInvoiceIssued(conn, invoiceId, actor);
             }
-            return invoiceId;
-        }, false, null, null, wasDraft);
+            return new SavedInvoice(invoiceId, wasDraft);
+        }, false, null, null);
         LOG.info("Invoice {} status changed to {} by user {}", changed.invoiceNumber(), targetStatus, actor);
         return changed;
     }
