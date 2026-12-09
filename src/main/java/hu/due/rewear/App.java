@@ -68,6 +68,10 @@ public final class App {
                 startup.dispose();
                 try {
                     AppContext context = get();
+                    if (context.getTimestampUpgrade().needsReview()) {
+                        JOptionPane.showMessageDialog(null, context.getTimestampUpgrade().notice(i18n),
+                                i18n.t("common.warning"), JOptionPane.WARNING_MESSAGE);
+                    }
                     // A brand-new installation has nobody who could sign in: the owner chooses first.
                     if (context.getOnboardingService().needsSetup()
                             && !new SetupWizardDialog(context).showDialog()) {

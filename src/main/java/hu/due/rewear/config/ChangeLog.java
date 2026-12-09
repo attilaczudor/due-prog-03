@@ -87,9 +87,16 @@ public final class ChangeLog {
      * quietly stops recording.
      */
     public static void withoutLogging(DatabaseManager db, Runnable action) {
+        callWithoutLogging(db, () -> {
+            action.run();
+            return null;
+        });
+    }
+
+    static <T> T callWithoutLogging(DatabaseManager db, java.util.function.Supplier<T> action) {
         db.runInTransaction(conn -> setLogging(conn, false));
         try {
-            action.run();
+            return action.get();
         } finally {
             db.runInTransaction(conn -> setLogging(conn, true));
         }

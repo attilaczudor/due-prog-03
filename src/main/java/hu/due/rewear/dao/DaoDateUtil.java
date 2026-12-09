@@ -2,10 +2,17 @@ package hu.due.rewear.dao;
 
 import hu.due.rewear.util.BusinessClock;
 
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeFormatterBuilder;
+import java.time.format.ResolverStyle;
+import java.time.temporal.ChronoField;
+import java.time.temporal.ChronoUnit;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
@@ -38,7 +45,7 @@ public final class DaoDateUtil {
 
     /** How a moment is written: a UTC instant, whole seconds, twenty characters. */
     public static final DateTimeFormatter MOMENT_FORMAT =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'").withZone(ZoneOffset.UTC);
+            DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss'Z'").withZone(ZoneOffset.UTC);
 
     /** What a stored moment must look like. Used by the guard test and by the migration. */
     public static final Pattern MOMENT = Pattern.compile("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z");
@@ -49,6 +56,13 @@ public final class DaoDateUtil {
      */
     public static final DateTimeFormatter LEGACY_LOCAL_FORMAT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+    private static final DateTimeFormatter STRICT_LEGACY_FORMAT = new DateTimeFormatterBuilder()
+            .appendPattern("uuuu-MM-dd HH:mm:ss")
+            .optionalStart().appendFraction(ChronoField.NANO_OF_SECOND, 1, 9, true).optionalEnd()
+            .toFormatter(Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
+
+    private static final Pattern EXPLICIT_OFFSET = Pattern.compile("[+-]\\d{2}:\\d{2}$");
 
     private DaoDateUtil() {
     }
@@ -99,6 +113,20 @@ public final class DaoDateUtil {
             normalized = normalized.substring(0, 19);
         }
         return LocalDateTime.parse(normalized, LEGACY_LOCAL_FORMAT).atZone(BusinessClock.ZONE).toInstant();
+    }
+
+    /** Interprets legacy text only when it names one real instant without guessing or rounding the date. */
+    public static Instant parseForMigration(String raw) {
+        String text = raw.strip();
+        if (text.endsWith("Z") || EXPLICIT_OFFSET.matcher(text).find()) {
+            return OffsetDateTime.parse(text.replace(' ', 'T')).toInstant().truncatedTo(ChronoUnit.SECONDS);
+        }
+        LocalDateTime local = LocalDateTime.parse(text.replace('T', ' '), STRICT_LEGACY_FORMAT);
+        var offsets = BusinessClock.ZONE.getRules().getValidOffsets(local);
+        if (offsets.size() != 1) {
+            throw new DateTimeException("Legacy local time has no unique UTC interpretation");
+        }
+        return local.toInstant(offsets.get(0)).truncatedTo(ChronoUnit.SECONDS);
     }
 
     /** True if a stored value is already written the one way moments are written. */

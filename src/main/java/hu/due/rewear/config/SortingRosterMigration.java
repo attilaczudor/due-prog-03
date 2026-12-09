@@ -1,11 +1,12 @@
 package hu.due.rewear.config;
 
+import hu.due.rewear.dao.DaoDateUtil;
 import hu.due.rewear.dao.DaoException;
 import hu.due.rewear.util.BusinessClock;
 
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.time.Instant;
+import java.time.DateTimeException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -57,8 +58,14 @@ final class SortingRosterMigration {
              var update = conn.prepareStatement("UPDATE sorting_bags SET packed_by=?, pack_day=? WHERE id=?")) {
             while (rows.next()) {
                 update.setLong(1, rows.getLong("helper_id"));
-                update.setString(2, hu.due.rewear.dao.DaoDateUtil.parse(rows.getString("packed_at"))
-                        .toLocalDate().toString());
+                String packDay = null;
+                try {
+                    packDay = DaoDateUtil.parseForMigration(rows.getString("packed_at"))
+                            .atZone(BusinessClock.ZONE).toLocalDate().toString();
+                } catch (DateTimeException ex) {
+                    // TimestampMigration will report this value. The helper assignment is still known.
+                }
+                update.setString(2, packDay);
                 update.setLong(3, rows.getLong("id"));
                 update.addBatch();
             }

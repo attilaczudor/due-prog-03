@@ -503,7 +503,7 @@ public final class AdminView extends JPanel implements NavigableView {
         runDatabaseTransfer(i18n.t("admin.db.backup_running"), () -> {
             ctx.getBackupService().backupBundle(target);
             return null;
-        }, () -> JOptionPane.showMessageDialog(this, i18n.t("print.exported", target.toAbsolutePath()),
+        }, result -> JOptionPane.showMessageDialog(this, i18n.t("print.exported", target.toAbsolutePath()),
                 i18n.t("common.success"), JOptionPane.INFORMATION_MESSAGE), this::showDatabaseTransferError);
     }
 
@@ -526,11 +526,14 @@ public final class AdminView extends JPanel implements NavigableView {
             } else {
                 ctx.getBackupService().restoreDatabase(chosen);
             }
-            new SchemaInitializer(ctx.getDatabaseManager()).initialize();
-            return null;
-        }, () -> {
-            JOptionPane.showMessageDialog(this, i18n.t("admin.db.restored"),
-                    i18n.t("common.success"), JOptionPane.INFORMATION_MESSAGE);
+            return new SchemaInitializer(ctx.getDatabaseManager()).initialize();
+        }, timestamps -> {
+            String message = i18n.t("admin.db.restored");
+            if (timestamps.needsReview()) {
+                message += "\n\n" + timestamps.notice(i18n);
+            }
+            JOptionPane.showMessageDialog(this, message, i18n.t("common.success"),
+                    timestamps.needsReview() ? JOptionPane.WARNING_MESSAGE : JOptionPane.INFORMATION_MESSAGE);
             // The restored database can remove the current account or change its role.
             if (SwingUtilities.getWindowAncestor(this) instanceof MainFrame frame) {
                 frame.performLogout();
@@ -540,7 +543,7 @@ public final class AdminView extends JPanel implements NavigableView {
         }, this::showDatabaseTransferError);
     }
 
-    void runDatabaseTransfer(String title, Callable<Void> work, Runnable success, Consumer<Throwable> failure) {
+    <T> void runDatabaseTransfer(String title, Callable<T> work, Consumer<T> success, Consumer<Throwable> failure) {
         if (databaseTransferRunning) return;
 
         // A modal progress window lets Swing repaint while preventing edits to the database being replaced.
@@ -561,7 +564,7 @@ public final class AdminView extends JPanel implements NavigableView {
         setDatabaseTransferRunning(true);
         AsyncUiRunner.run(dialog, work, result -> {
             finishDatabaseTransfer(dialog);
-            success.run();
+            success.accept(result);
         }, error -> {
             finishDatabaseTransfer(dialog);
             failure.accept(error);

@@ -11,6 +11,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.DateTimeException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -138,6 +139,21 @@ public final class DeviceRegistry {
     }
 
     private static void touch(Connection conn, long id) throws SQLException {
+        try (PreparedStatement read = conn.prepareStatement("SELECT last_seen_at FROM devices WHERE id = ?")) {
+            read.setLong(1, id);
+            try (ResultSet rs = read.executeQuery()) {
+                if (rs.next()) {
+                    String previous = rs.getString(1);
+                    if (previous != null && !previous.isEmpty()) {
+                        try {
+                            DaoDateUtil.parseForMigration(previous);
+                        } catch (DateTimeException ex) {
+                            return; // Keep the unresolved value for the maintenance report.
+                        }
+                    }
+                }
+            }
+        }
         try (PreparedStatement ps = conn.prepareStatement("UPDATE devices SET last_seen_at = ? WHERE id = ?")) {
             ps.setString(1, DaoDateUtil.now());
             ps.setLong(2, id);

@@ -2,6 +2,7 @@ package hu.due.rewear.ui;
 
 import hu.due.rewear.config.AppContext;
 import hu.due.rewear.config.SchemaInitializer;
+import hu.due.rewear.config.TimestampUpgradeReport;
 import hu.due.rewear.i18n.I18nManager;
 import hu.due.rewear.service.BackupService;
 import hu.due.rewear.service.OnboardingService.CompanySetup;
@@ -252,27 +253,30 @@ public final class SetupWizardDialog extends JDialog {
             } else {
                 ctx.getBackupService().restoreDatabase(chosen);
             }
-            new SchemaInitializer(ctx.getDatabaseManager()).initialize();
+            var timestamps = new SchemaInitializer(ctx.getDatabaseManager()).initialize();
             ctx.getOnboardingService().recordModeOfExistingDatabase();
             if (ctx.getOnboardingService().needsSetup()) {
                 throw new IllegalStateException(i18n.t("setup.restore.empty"));
             }
-            return null;
+            return timestamps;
         });
     }
 
     /** Runs a slow step off the event thread (password hashing, seeding, restoring) and reports its outcome. */
-    private void runBusy(Callable<Void> work) {
+    private void runBusy(Callable<TimestampUpgradeReport> work) {
         setBusy(true);
-        new SwingWorker<Void, Void>() {
-            @Override protected Void doInBackground() throws Exception {
+        new SwingWorker<TimestampUpgradeReport, Void>() {
+            @Override protected TimestampUpgradeReport doInBackground() throws Exception {
                 return work.call();
             }
 
             @Override protected void done() {
                 setBusy(false);
                 try {
-                    get();
+                    var timestamps = get();
+                    if (timestamps != null && timestamps.needsReview()) {
+                        warn(timestamps.notice(ctx.getI18n()));
+                    }
                     completed = ctx.getOnboardingService().needsSetup() == false;
                     if (completed) {
                         dispose();

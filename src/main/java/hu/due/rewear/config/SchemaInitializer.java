@@ -35,7 +35,7 @@ public final class SchemaInitializer {
         this.dbManager = dbManager;
     }
 
-    public void initialize() {
+    public TimestampUpgradeReport initialize() {
         String sql = loadSchemaSql();
         boolean[] existed = new boolean[1];
         dbManager.runInTransaction(conn -> {
@@ -78,13 +78,13 @@ public final class SchemaInitializer {
             }
         });
         // The schema's own tidying up is not a change anybody made, so the log is off while it happens.
-        ChangeLog.withoutLogging(dbManager, () -> {
+        var timestamps = ChangeLog.callWithoutLogging(dbManager, () -> {
             new SortingRosterMigration(dbManager).upgrade(sql);
             new SortingRawMaterialMigration(dbManager).upgrade(sql);
             new QuarantineMigration(dbManager).upgrade(sql);
             new ExactDecimalMigration(dbManager).upgrade(sql);
             // Last of the migrations, because the ones above write timestamps of their own as they go.
-            new TimestampMigration(dbManager).upgrade();
+            return new TimestampMigration(dbManager).upgrade();
         });
         // The stoppage reason list is reference data an existing installation needs as much as a new one, so
         // it is filled here rather than with the first-run sample data — but only when it is empty.
@@ -100,6 +100,7 @@ public final class SchemaInitializer {
         });
         LOG.info("SQLite schema initialized at {} (version {})",
                 dbManager.getDatabasePath(), SchemaVersion.CURRENT);
+        return timestamps;
     }
 
     /**

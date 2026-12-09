@@ -263,7 +263,7 @@ class ScreenWalkthroughTest {
                                 admin.runDatabaseTransfer(progressTitle, () -> {
                                     overlap.set(true);
                                     return null;
-                                }, () -> { }, verification::completeExceptionally);
+                                }, result -> { }, verification::completeExceptionally);
                                 assertFalse(overlap.get());
                                 String shotDir = System.getProperty("shot.dir");
                                 if (shotDir != null) {
@@ -283,7 +283,7 @@ class ScreenWalkthroughTest {
                         });
                         assertTrue(releaseTransfer.await(10, TimeUnit.SECONDS), "Swing stopped processing events");
                         return null;
-                    }, () -> {
+                    }, result -> {
                         try {
                             assertTrue(backupButton.isEnabled());
                             assertTrue(restoreButton.isEnabled());
@@ -295,7 +295,7 @@ class ScreenWalkthroughTest {
                     var forcedFailure = new IOException("disposable restore failure");
                     admin.runDatabaseTransfer(progressTitle, () -> {
                         throw forcedFailure;
-                    }, () -> recoveredFromFailure.completeExceptionally(new AssertionError("Unexpected successful restore")),
+                    }, result -> recoveredFromFailure.completeExceptionally(new AssertionError("Unexpected successful restore")),
                             failure -> {
                                 try {
                                     assertEquals(forcedFailure, failure);

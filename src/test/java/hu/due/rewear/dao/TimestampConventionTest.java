@@ -4,6 +4,7 @@ import hu.due.rewear.TestWorkspaces;
 import hu.due.rewear.config.AppContext;
 import hu.due.rewear.config.AppPreferences;
 import hu.due.rewear.config.DatabaseManager;
+import hu.due.rewear.config.TimestampUpgradeReport;
 import hu.due.rewear.i18n.I18nManager;
 import hu.due.rewear.util.BusinessClock;
 import org.junit.jupiter.api.AfterEach;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -307,65 +309,136 @@ class TimestampConventionTest {
 
     @Test
     void anOlderDatabaseIsBroughtIntoTheOneFormatWithoutChangingAnyMoment() throws SQLException {
-        Instant moment;
-        try (Connection conn = ctx.getDatabaseManager().getConnection();
-             Statement stmt = conn.createStatement()) {
-            // Put the two older spellings back: a local date-time, and an instant with a fraction on it.
-            stmt.executeUpdate("UPDATE notifications SET created_at = '2026-11-25 00:30:00'");
-            stmt.executeUpdate("UPDATE chat_messages SET created_at = '2026-11-25T10:20:30.456Z'");
-            moment = Instant.parse("2026-11-24T23:30:00Z");
-        }
+        executeSql(
+                "DELETE FROM app_settings WHERE setting_key = 'schema.timestamps.utc.v1'",
+                "UPDATE notifications SET created_at = '2026-11-25 00:30:00'",
+                "UPDATE chat_messages SET created_at = '2026-11-25T10:20:30.456Z'",
+                "UPDATE users SET created_at = '2026-10-25T02:30:00+01:00'");
 
-        // Opening the workspace again is what converts them.
-        new AppContext(new DatabaseManager(tempDir.resolve("moments.db")),
-                new AppPreferences(tempDir.resolve("moments.properties")), I18nManager.getInstance());
+        var report = reopen().getTimestampUpgrade();
 
-        try (Connection conn = ctx.getDatabaseManager().getConnection();
-             Statement stmt = conn.createStatement()) {
-            try (ResultSet rs = stmt.executeQuery("SELECT DISTINCT created_at FROM notifications")) {
-                assertTrue(rs.next(), "The demo workspace has notifications in it");
-                assertEquals(DaoDateUtil.format(moment), rs.getString(1),
-                        "The same moment, written the one way, not shifted by an hour");
-            }
-            try (ResultSet rs = stmt.executeQuery("SELECT DISTINCT created_at FROM chat_messages")) {
-                assertTrue(rs.next());
-                assertEquals("2026-11-25T10:20:30Z", rs.getString(1), "And the fraction is gone");
-            }
-        }
+        assertFalse(report.alreadyCurrent());
+        assertFalse(report.needsReview());
+        assertTrue(report.converted() > 0);
+        assertEquals("2026-11-24T23:30:00Z", readValue("SELECT created_at FROM notifications"));
+        assertEquals("2026-11-25T10:20:30Z", readValue("SELECT created_at FROM chat_messages"));
+        assertEquals("2026-10-25T01:30:00Z", readValue("SELECT created_at FROM users"));
+    }
+
+    @Test
+    void startupRetainsDamagedTimestampsAndStillConvertsValidHistory() throws SQLException {
+        executeSql(
+                "DELETE FROM app_settings WHERE setting_key = 'schema.timestamps.utc.v1'",
+                "CREATE TABLE old_timestamp_fixture (id INTEGER PRIMARY KEY, created_at TEXT)",
+                """
+                INSERT INTO old_timestamp_fixture VALUES
+                (1, '2026-02-31 07:15:00'), (2, '2026-02-31T07:15:00Z'), (3, 'unreadable'),
+                (4, '2026-10-25 02:30:00'), (5, '2026-03-29 02:30:00'), (6, '   '),
+                (7, NULL), (8, '2026-11-25 00:30:00')
+                """,
+                "UPDATE devices SET last_seen_at = 'device history needs attention'");
+
+        var report = reopen().getTimestampUpgrade();
+
+        assertFalse(report.alreadyCurrent());
+        assertTrue(report.needsReview());
+        assertEquals(7, report.invalidCount());
+        assertEquals(1, report.converted());
+        assertTrue(report.locations().contains(new TimestampUpgradeReport.Cell("old_timestamp_fixture", "created_at", 1)));
+        assertTrue(report.locations().contains(new TimestampUpgradeReport.Cell("devices", "last_seen_at", 1)));
+        String notice = report.notice(I18nManager.getInstance());
+        assertTrue(notice.contains("old_timestamp_fixture.created_at"));
+        assertFalse(notice.contains("unreadable"));
+        assertEquals("2026-02-31 07:15:00", readValue("SELECT created_at FROM old_timestamp_fixture WHERE id = 1"));
+        assertEquals("2026-02-31T07:15:00Z", readValue("SELECT created_at FROM old_timestamp_fixture WHERE id = 2"));
+        assertEquals("unreadable", readValue("SELECT created_at FROM old_timestamp_fixture WHERE id = 3"));
+        assertEquals("2026-10-25 02:30:00", readValue("SELECT created_at FROM old_timestamp_fixture WHERE id = 4"));
+        assertEquals("2026-03-29 02:30:00", readValue("SELECT created_at FROM old_timestamp_fixture WHERE id = 5"));
+        assertEquals("   ", readValue("SELECT created_at FROM old_timestamp_fixture WHERE id = 6"));
+        assertNull(readValue("SELECT created_at FROM old_timestamp_fixture WHERE id = 7"));
+        assertEquals("2026-11-24T23:30:00Z", readValue("SELECT created_at FROM old_timestamp_fixture WHERE id = 8"));
+        assertEquals("device history needs attention", readValue("SELECT last_seen_at FROM devices WHERE id = 1"));
+
+        // The maintainer repairs these fixture records using verified values from the original documents.
+        executeSql(
+                "UPDATE old_timestamp_fixture SET created_at = '2026-02-28T06:15:00Z' WHERE id <= 6",
+                "UPDATE devices SET last_seen_at = '2026-11-24T23:30:00Z'");
+        var repaired = reopen().getTimestampUpgrade();
+        assertFalse(repaired.alreadyCurrent(), "A database with unresolved values must be tried again");
+        assertFalse(repaired.needsReview());
+        assertTrue(reopen().getTimestampUpgrade().alreadyCurrent());
+    }
+
+    @Test
+    void olderSortingRosterUsesKnownHelperWhenPackTimeIsDamaged() throws SQLException {
+        executeSql(
+                "DELETE FROM app_settings WHERE setting_key = 'schema.timestamps.utc.v1'",
+                "ALTER TABLE sorting_teams ADD COLUMN helper_id INTEGER REFERENCES users(id)",
+                "ALTER TABLE sorting_requests ADD COLUMN helper_id INTEGER REFERENCES users(id)",
+                """
+                UPDATE sorting_requests SET helper_id = (SELECT id FROM users WHERE username = 'helper01')
+                WHERE id = (SELECT request_id FROM sorting_bags WHERE packed_at IS NOT NULL ORDER BY id LIMIT 1)
+                """,
+                """
+                UPDATE sorting_bags SET packed_at = 'unreadable', packed_by = NULL, pack_day = NULL
+                WHERE id = (SELECT id FROM sorting_bags WHERE packed_at IS NOT NULL ORDER BY id LIMIT 1)
+                """);
+        String expectedPacker = readValue("SELECT id FROM users WHERE username = 'helper01'");
+
+        var report = reopen().getTimestampUpgrade();
+
+        assertEquals(1, report.invalidCount());
+        assertEquals(expectedPacker, readValue("SELECT packed_by FROM sorting_bags WHERE packed_at = 'unreadable'"));
+        assertNull(readValue("SELECT pack_day FROM sorting_bags WHERE packed_at = 'unreadable'"));
     }
 
     @Test
     void convertingADatabaseThatIsAlreadyConvertedChangesNothing() throws SQLException {
+        assertFalse(ctx.getTimestampUpgrade().alreadyCurrent(), "Fresh installs record completion the first time");
         List<String> before = allMoments();
 
-        new AppContext(new DatabaseManager(tempDir.resolve("moments.db")),
-                new AppPreferences(tempDir.resolve("moments.properties")), I18nManager.getInstance());
+        var report = reopen().getTimestampUpgrade();
 
-        assertEquals(before, allMoments(), "A second run is a no-op, so it can be interrupted and resumed");
+        assertTrue(report.alreadyCurrent());
+        assertEquals(0, report.converted());
+        assertEquals(before, allMoments());
         assertTrue(before.size() > 100);
     }
 
     @Test
     void aNullMomentStaysNull() throws SQLException {
-        try (Connection conn = ctx.getDatabaseManager().getConnection();
-             Statement stmt = conn.createStatement()) {
-            stmt.executeUpdate("UPDATE sorting_requests SET finished_at = NULL, processed_grams = NULL,"
-                    + " work_day = NULL");
-        }
+        executeSql(
+                "DELETE FROM app_settings WHERE setting_key = 'schema.timestamps.utc.v1'",
+                "UPDATE sorting_requests SET finished_at = NULL, processed_grams = NULL, work_day = NULL");
 
-        new AppContext(new DatabaseManager(tempDir.resolve("moments.db")),
-                new AppPreferences(tempDir.resolve("moments.properties")), I18nManager.getInstance());
+        assertFalse(reopen().getTimestampUpgrade().needsReview());
 
-        try (Connection conn = ctx.getDatabaseManager().getConnection();
-             Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery(
-                     "SELECT COUNT(*) FROM sorting_requests WHERE finished_at IS NOT NULL")) {
-            rs.next();
-            assertEquals(0, rs.getInt(1), "A run that never finished has no moment to convert");
-        }
+        assertEquals("0", readValue("SELECT COUNT(*) FROM sorting_requests WHERE finished_at IS NOT NULL"));
         assertNull(DaoDateUtil.format((Instant) null));
         assertNull(DaoDateUtil.parse(null));
         assertNull(DaoDateUtil.parse("  "));
+    }
+
+    private AppContext reopen() {
+        return new AppContext(new DatabaseManager(tempDir.resolve("moments.db")),
+                new AppPreferences(tempDir.resolve("moments.properties")), I18nManager.getInstance());
+    }
+
+    private void executeSql(String... statements) throws SQLException {
+        try (var conn = ctx.getDatabaseManager().getConnection(); var stmt = conn.createStatement()) {
+            for (String sql : statements) {
+                stmt.executeUpdate(sql);
+            }
+        }
+    }
+
+    private String readValue(String sql) throws SQLException {
+        try (var conn = ctx.getDatabaseManager().getConnection();
+             var stmt = conn.createStatement();
+             var rows = stmt.executeQuery(sql)) {
+            assertTrue(rows.next(), "Expected an existing record");
+            return rows.getString(1);
+        }
     }
 
     private List<String> allMoments() throws SQLException {

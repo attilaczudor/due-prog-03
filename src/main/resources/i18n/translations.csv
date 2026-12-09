@@ -5,6 +5,8 @@ startup.progress,Startup progress,Indítás folyamatjelzője
 startup.storage,Preparing document folders,Tárhelymappák előkészítése
 startup.database,Opening the warehouse database,Raktári adatbázis megnyitása
 startup.initial_data,Checking initial warehouse data,Kezdeti raktáradatok ellenőrzése
+startup.timestamp_review,"ReWear kept {0} timestamp value(s) that require review.\nAsk the workspace maintainer to check the database.\nVerify the affected records before using them. The first {1} locations are shown below.","A ReWear megőrzött {0} ellenőrzésre váró időbélyeget.\nAz érintett adatok használata előtt kérje meg a munkaterület karbantartóját az adatbázis ellenőrzésére.\nAz első {1} hely alább látható."
+startup.timestamp_location,{0}.{1} (row {2}),{0}.{1} ({2}. sor)
 startup.services,Loading settings and services,Beállítások és szolgáltatások betöltése
 startup.failed,Could not start ReWear WMS. {0},A ReWear WMS indítása sikertelen. {0}
 common.save,Save,Mentés

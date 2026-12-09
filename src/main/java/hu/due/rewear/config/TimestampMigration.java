@@ -1,7 +1,6 @@
 package hu.due.rewear.config;
 
 import hu.due.rewear.dao.DaoDateUtil;
-import hu.due.rewear.dao.DaoException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -10,6 +9,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.DateTimeException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -28,12 +28,14 @@ import java.util.List;
  *
  * <p>The conversion is done in Java, one row at a time, because SQLite has no time zone database: it can add
  * a fixed offset but it does not know that Budapest was an hour ahead of UTC in November and two in July.
- * Only rows that are not already in the right format are touched, so this costs nothing on a database that
- * is already converted and can be interrupted and resumed.
+ * A database records completion only after a clean pass. Values without a unique interpretation
+ * stay available for repair, and other values can still be converted.
  */
 final class TimestampMigration {
 
     private static final Logger LOG = LoggerFactory.getLogger(TimestampMigration.class);
+    private static final String COMPLETE = "schema.timestamps.utc.v1";
+    private static final int NOTICE_LIMIT = 12;
 
     private final DatabaseManager db;
 
@@ -44,31 +46,48 @@ final class TimestampMigration {
     /** One column that holds moments. */
     private record MomentColumn(String table, String column) { }
 
-    /**
-     * Rewrites every stored moment that is not already a canonical instant.
-     *
-     * @return how many values were rewritten, which is zero on a database that has already been converted
-     */
-    int upgrade() {
-        try (Connection conn = db.getConnection()) {
-            List<MomentColumn> columns = momentColumns(conn);
-            conn.setAutoCommit(false);
-            int rewritten = 0;
-            try {
-                for (MomentColumn column : columns) {
-                    rewritten += convert(conn, column);
+    private record Conversion(long rowId, String canonical) { }
+
+    TimestampUpgradeReport upgrade() {
+        var result = db.executeInImmediateTransaction(conn -> {
+            if (completed(conn)) {
+                return new TimestampUpgradeReport(0, 0, List.of(), true);
+            }
+
+            var sample = new ArrayList<TimestampUpgradeReport.Cell>();
+            int converted = 0;
+            int invalid = 0;
+            for (MomentColumn column : momentColumns(conn)) {
+                ColumnResult outcome = convert(conn, column, sample);
+                converted += outcome.converted();
+                invalid += outcome.invalid();
+            }
+            if (invalid == 0) {
+                try (PreparedStatement ps = conn.prepareStatement("""
+                        INSERT INTO app_settings(setting_key, setting_value) VALUES (?, '1')
+                        """)) {
+                    ps.setString(1, COMPLETE);
+                    ps.executeUpdate();
                 }
-                conn.commit();
-            } catch (SQLException | RuntimeException ex) {
-                conn.rollback();
-                throw ex;
             }
-            if (rewritten > 0) {
-                LOG.info("Rewrote {} stored moments into UTC instants", rewritten);
+            return new TimestampUpgradeReport(converted, invalid, sample, false);
+        });
+        if (result.converted() > 0) {
+            LOG.info("Rewrote {} stored moments into UTC instants", result.converted());
+        }
+        if (result.needsReview()) {
+            LOG.warn("Kept {} uncertain timestamp values for review. Sample locations: {}",
+                    result.invalidCount(), result.locations());
+        }
+        return result;
+    }
+
+    private static boolean completed(Connection conn) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("SELECT 1 FROM app_settings WHERE setting_key = ?")) {
+            ps.setString(1, COMPLETE);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
             }
-            return rewritten;
-        } catch (SQLException ex) {
-            throw new DaoException("Could not bring stored moments into one format", ex);
         }
     }
 
@@ -98,38 +117,49 @@ final class TimestampMigration {
         return columns;
     }
 
-    private static int convert(Connection conn, MomentColumn column) throws SQLException {
+    private record ColumnResult(int converted, int invalid) { }
+
+    private static ColumnResult convert(Connection conn, MomentColumn column,
+                                        List<TimestampUpgradeReport.Cell> sample) throws SQLException {
         String table = quote(column.table());
         String field = quote(column.column());
-        List<String> values = new ArrayList<>();
-        List<Long> rowIds = new ArrayList<>();
-        // A row is identified by its rowid, because these tables have every shape of primary key between
-        // them and some have none of their own.
+        var conversions = new ArrayList<Conversion>();
+        int invalid = 0;
+        // The tables use several primary key shapes, so use SQLite's rowid in the repair report.
         try (Statement stmt = conn.createStatement();
              ResultSet rs = stmt.executeQuery("SELECT rowid, " + field + " FROM " + table
-                     + " WHERE " + field + " IS NOT NULL AND " + field + " <> ''")) {
+                     + " WHERE " + field + " IS NOT NULL AND " + field + " <> '' ORDER BY rowid")) {
             while (rs.next()) {
+                long rowId = rs.getLong(1);
                 String raw = rs.getString(2);
-                if (DaoDateUtil.isCanonicalMoment(raw)) {
-                    continue;
+                try {
+                    String canonical = DaoDateUtil.format(DaoDateUtil.parseForMigration(raw));
+                    if (!DaoDateUtil.isCanonicalMoment(canonical)) {
+                        throw new DateTimeException("Timestamp is outside the stored year range");
+                    }
+                    if (!raw.equals(canonical)) {
+                        conversions.add(new Conversion(rowId, canonical));
+                    }
+                } catch (DateTimeException ex) {
+                    invalid++;
+                    if (sample.size() < NOTICE_LIMIT) {
+                        sample.add(new TimestampUpgradeReport.Cell(column.table(), column.column(), rowId));
+                    }
                 }
-                rowIds.add(rs.getLong(1));
-                values.add(raw);
             }
         }
-        if (rowIds.isEmpty()) {
-            return 0;
-        }
-        try (PreparedStatement update = conn.prepareStatement(
-                "UPDATE " + table + " SET " + field + " = ? WHERE rowid = ?")) {
-            for (int i = 0; i < rowIds.size(); i++) {
-                update.setString(1, DaoDateUtil.format(DaoDateUtil.parseInstant(values.get(i))));
-                update.setLong(2, rowIds.get(i));
-                update.addBatch();
+        if (!conversions.isEmpty()) {
+            try (PreparedStatement update = conn.prepareStatement(
+                    "UPDATE " + table + " SET " + field + " = ? WHERE rowid = ?")) {
+                for (Conversion conversion : conversions) {
+                    update.setString(1, conversion.canonical());
+                    update.setLong(2, conversion.rowId());
+                    update.addBatch();
+                }
+                update.executeBatch();
             }
-            update.executeBatch();
         }
-        return rowIds.size();
+        return new ColumnResult(conversions.size(), invalid);
     }
 
     /** SQLite identifier quoting, for the one table whose name could ever need it. */

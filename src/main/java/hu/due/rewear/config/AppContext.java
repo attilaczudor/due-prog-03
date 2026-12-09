@@ -74,6 +74,7 @@ import hu.due.rewear.service.TransportService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.time.DateTimeException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -91,6 +92,7 @@ public final class AppContext {
     private static final Logger LOG = LoggerFactory.getLogger(AppContext.class);
 
     private final DatabaseManager databaseManager;
+    private final TimestampUpgradeReport timestampUpgrade;
     private final AppPreferences preferences;
     private final I18nManager i18n;
     private final SessionContext session;
@@ -206,7 +208,7 @@ public final class AppContext {
         }
 
         progress.accept(StartupStep.DATABASE);
-        new SchemaInitializer(databaseManager).initialize();
+        this.timestampUpgrade = new SchemaInitializer(databaseManager).initialize();
         progress.accept(StartupStep.INITIAL_DATA);
         this.onboardingService = new OnboardingService(databaseManager);
         if (onboardingService.needsSetup()) {
@@ -221,7 +223,7 @@ public final class AppContext {
             // Only a demo workspace is kept current with the demo's accounts. The seeder's own gate is a
             // published password on one account, which a real company can have too.
             if (onboardingService.isDemoWorkspace()) {
-                new DemoDataSeeder(databaseManager).upgradeDemoWorkspace();
+                runDateSensitiveStartupStep(new DemoDataSeeder(databaseManager)::upgradeDemoWorkspace);
             }
         }
 
@@ -325,11 +327,26 @@ public final class AppContext {
         this.todoService = new TodoService(todoDao, transportService, packageDao, locationDao, orderDao,
                 invoiceDao, workListDao, downtimeDao, handoverDao, gradeYieldDao);
 
-        invoiceService.syncOverdueStatuses();
+        runDateSensitiveStartupStep(invoiceService::syncOverdueStatuses);
         // An issue left open for two days goes up a tier on its own, so that the person who raised it does
         // not have to keep pushing it. Nobody is logged in yet, which is the point: it is the record's doing.
-        handoverService.escalateStaleIssues();
+        runDateSensitiveStartupStep(handoverService::escalateStaleIssues);
         initLocalizationFromPreferences();
+    }
+
+    private void runDateSensitiveStartupStep(Runnable task) {
+        try {
+            task.run();
+        } catch (DateTimeException ex) {
+            if (!timestampUpgrade.needsReview()) {
+                throw ex;
+            }
+            LOG.warn("Deferred a startup operation that reads a timestamp requiring review.");
+        }
+    }
+
+    public TimestampUpgradeReport getTimestampUpgrade() {
+        return timestampUpgrade;
     }
 
     private void initLocalizationFromPreferences() {
