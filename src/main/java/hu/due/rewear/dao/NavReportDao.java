@@ -80,7 +80,7 @@ public final class NavReportDao {
 
     /** Pending rows whose backoff has elapsed, oldest first so a queue drains in the order it filled. */
     public List<NavReport> findDue(LocalDateTime now) {
-        return query(SELECT + " WHERE r.state = 'PENDING' AND (r.next_attempt_at IS NULL OR r.next_attempt_at <= ?)"
+        return query(SELECT + " WHERE r.state = 'PENDING' AND r.request_id IS NULL AND (r.next_attempt_at IS NULL OR r.next_attempt_at <= ?)"
                 + " ORDER BY r.id", ps -> ps.setString(1, DaoDateUtil.format(now)));
     }
 
@@ -109,7 +109,7 @@ public final class NavReportDao {
         String sql = """
                 UPDATE nav_invoice_reports
                 SET next_attempt_at = ?, updated_at = ?
-                WHERE id = ? AND state = 'PENDING' AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
+                WHERE id = ? AND state = 'PENDING' AND request_id IS NULL AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
                 """;
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, DaoDateUtil.format(leaseUntil));
@@ -120,28 +120,58 @@ public final class NavReportDao {
         }
     }
 
-    /**
-     * Records the transaction NAV handed back. Only a report still PENDING is moved, so an answer that
-     * arrives after somebody aborted or re-queued the row cannot overwrite what they decided.
-     *
-     * @return true when the row was moved
-     */
-    public boolean markSubmitted(Connection conn, long reportId, String requestId, String transactionId,
-                              int index, LocalDateTime now) throws SQLException {
+    /** Retains the exact outgoing request id before the invoice can leave the process. */
+    public boolean recordOutgoingRequest(Connection conn, long reportId, String requestId,
+                                         LocalDateTime leaseUntil, LocalDateTime now) throws SQLException {
         String sql = """
-                UPDATE nav_invoice_reports
-                SET state = 'SUBMITTED', request_id = ?, transaction_id = ?, invoice_index = ?,
-                    submitted_at = ?, updated_at = ?, attempt_count = attempt_count + 1,
-                    next_attempt_at = NULL, response_code = NULL, message = NULL
-                WHERE id = ? AND state = 'PENDING'
+                UPDATE nav_invoice_reports SET request_id = ?, next_attempt_at = NULL, updated_at = ?
+                WHERE id = ? AND state = 'PENDING' AND request_id IS NULL AND next_attempt_at = ?
                 """;
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, requestId);
-            ps.setString(2, transactionId);
-            ps.setInt(3, index);
+            ps.setString(2, DaoDateUtil.format(now));
+            ps.setLong(3, reportId);
+            ps.setString(4, DaoDateUtil.format(leaseUntil));
+            return ps.executeUpdate() == 1;
+        }
+    }
+
+    /** Records the transaction NAV handed back for this specific request. */
+    public boolean markSubmitted(Connection conn, long reportId, String requestId, String transactionId,
+                                 int index, LocalDateTime now) throws SQLException {
+        String sql = """
+                UPDATE nav_invoice_reports
+                SET state = 'SUBMITTED', transaction_id = ?, invoice_index = ?,
+                    submitted_at = ?, updated_at = ?, attempt_count = attempt_count + 1,
+                    next_attempt_at = NULL, response_code = NULL, message = NULL
+                WHERE id = ? AND state = 'PENDING' AND request_id = ?
+                """;
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, transactionId);
+            ps.setInt(2, index);
+            ps.setString(3, DaoDateUtil.format(now));
             ps.setString(4, DaoDateUtil.format(now));
-            ps.setString(5, DaoDateUtil.format(now));
-            ps.setLong(6, reportId);
+            ps.setLong(5, reportId);
+            ps.setString(6, requestId);
+            return ps.executeUpdate() == 1;
+        }
+    }
+
+    /** Records a preparation failure while the run still owns the lease and has made no invoice request. */
+    public boolean failPreparation(Connection conn, long reportId, LocalDateTime leaseUntil,
+                                   String code, String message, LocalDateTime now) throws SQLException {
+        String sql = """
+                UPDATE nav_invoice_reports SET state = 'ERROR', response_code = ?, message = ?,
+                    updated_at = ?, completed_at = ?, next_attempt_at = NULL
+                WHERE id = ? AND state = 'PENDING' AND request_id IS NULL AND next_attempt_at = ?
+                """;
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, code);
+            ps.setString(2, message);
+            ps.setString(3, DaoDateUtil.format(now));
+            ps.setString(4, DaoDateUtil.format(now));
+            ps.setLong(5, reportId);
+            ps.setString(6, DaoDateUtil.format(leaseUntil));
             return ps.executeUpdate() == 1;
         }
     }
@@ -168,20 +198,25 @@ public final class NavReportDao {
     }
 
     /** Puts a failed attempt back in the queue behind a delay. */
-    public void scheduleRetry(Connection conn, long reportId, String message, LocalDateTime nextAttemptAt,
-                              LocalDateTime now) throws SQLException {
+    public boolean scheduleRetry(Connection conn, long reportId, NavReportState previous, String message,
+                                 LocalDateTime nextAttemptAt, LocalDateTime now, LocalDateTime leaseUntil) throws SQLException {
         String sql = """
                 UPDATE nav_invoice_reports
                 SET state = 'PENDING', message = ?, attempt_count = attempt_count + 1,
-                    next_attempt_at = ?, updated_at = ?
-                WHERE id = ?
+                    next_attempt_at = ?, updated_at = ?, request_id = NULL, transaction_id = NULL,
+                    submitted_at = NULL, completed_at = NULL, response_code = NULL
+                WHERE id = ? AND state = ? AND (request_id IS NULL OR submitted_at IS NOT NULL)
+                    AND (? IS NULL OR next_attempt_at = ?)
                 """;
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, message);
             ps.setString(2, DaoDateUtil.format(nextAttemptAt));
             ps.setString(3, DaoDateUtil.format(now));
             ps.setLong(4, reportId);
-            ps.executeUpdate();
+            ps.setString(5, previous.name());
+            ps.setString(6, DaoDateUtil.format(leaseUntil));
+            ps.setString(7, DaoDateUtil.format(leaseUntil));
+            return ps.executeUpdate() == 1;
         }
     }
 

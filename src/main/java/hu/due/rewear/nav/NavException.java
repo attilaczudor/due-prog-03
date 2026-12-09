@@ -3,10 +3,9 @@ package hu.due.rewear.nav;
 /**
  * A call to the tax authority did not succeed.
  *
- * <p>{@link #retryable()} separates the two cases that must never be confused. A network outage, a timeout or
- * a server fault is retryable: the same report sent again later may well go through. A rejection on the
- * content — a malformed number, a missing exemption code, a bad signature — is not: sending the same bytes
- * again produces the same rejection, and a queue that retries it forever only hides the problem.
+ * <p>{@link #retryable()} identifies conditions that may clear, such as a timeout or temporary outage.
+ * The queue can retry those failures during preparation. Once an invoice request may have reached NAV,
+ * its outcome needs to be established before another submission.
  */
 public class NavException extends RuntimeException {
     private final boolean retryable;

@@ -59,7 +59,7 @@ public final class NavHttpClient implements NavClient {
     }
 
     @Override
-    public String manageInvoice(String exchangeToken, List<Submission> submissions) {
+    public String manageInvoice(String requestId, String exchangeToken, List<Submission> submissions) {
         if (submissions.isEmpty()) {
             throw new IllegalArgumentException("Nothing to submit");
         }
@@ -70,7 +70,6 @@ public final class NavHttpClient implements NavClient {
             operations.add(new NavEnvelope.InvoiceOperation(submission.operation().name(), base64));
         }
         Instant at = BusinessClock.clock().instant();
-        String requestId = NavRequestSigner.newRequestId();
         String reply = post("/manageInvoice", NavEnvelope.manageInvoice(
                 settings, credentials, requestId, at, exchangeToken, operations));
         String transactionId = NavResponses.text(reply, "transactionId");
@@ -100,8 +99,7 @@ public final class NavHttpClient implements NavClient {
         try {
             response = http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         } catch (IOException ex) {
-            // The service was unreachable. That is an outage, not a rejection: the invoice is still
-            // reportable and the queue should come back to it.
+            // A transport failure gives no assurance that NAV did or did not receive the request.
             throw new NavException("Could not reach NAV at " + baseUrl + path + ": " + ex.getMessage(),
                     true, null, ex);
         } catch (InterruptedException ex) {

@@ -52,6 +52,7 @@ final class NavIntegrationPanel extends JPanel {
     private final JButton runQueue = new JButton();
     private final JButton retry = new JButton();
     private final JButton annul = new JButton();
+    private final JLabel selectionNotice = new JLabel();
     private final JButton history = new JButton();
     private final javax.swing.table.DefaultTableModel queueModel = BrutalistStyle.nonEditableTableModel();
     private final JTable queue = new JTable(queueModel) {
@@ -127,6 +128,13 @@ final class NavIntegrationPanel extends JPanel {
         var tableScroll = new JScrollPane(queue);
         tableScroll.setPreferredSize(new Dimension(250, 160));
         queueCard.add(tableScroll, BorderLayout.CENTER);
+        queueCard.add(selectionNotice, BorderLayout.SOUTH);
+        selectionNotice.setVisible(false);
+        queue.getSelectionModel().addListSelectionListener(event -> {
+            if (!event.getValueIsAdjusting()) {
+                updateSelectionNotice();
+            }
+        });
 
         var split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, configCard, queueCard);
         split.setResizeWeight(0.65);
@@ -327,7 +335,7 @@ final class NavIntegrationPanel extends JPanel {
                 result -> {
                     runQueue.setEnabled(true);
                     status.setText(t("nav.queue_run", result.submitted(), result.confirmed(),
-                            result.failed(), result.deferred()));
+                            result.failed(), result.deferred(), result.needsReview()));
                     renderQueue();
                 },
                 error -> {
@@ -339,6 +347,11 @@ final class NavIntegrationPanel extends JPanel {
     private void retrySelected() {
         NavReport selected = selected();
         if (selected == null) {
+            return;
+        }
+        if (selected.needsSubmissionReview()) {
+            JOptionPane.showMessageDialog(this, t("nav.verify_message", selected.requestId()),
+                    t("common.warning"), JOptionPane.WARNING_MESSAGE);
             return;
         }
         try {
@@ -406,6 +419,16 @@ final class NavIntegrationPanel extends JPanel {
         return shown.get(queue.convertRowIndexToModel(index));
     }
 
+    private void updateSelectionNotice() {
+        int row = queue.getSelectedRow();
+        NavReport report = row < 0 ? null : shown.get(queue.convertRowIndexToModel(row));
+        boolean needsReview = report != null && report.needsSubmissionReview();
+        selectionNotice.setVisible(needsReview);
+        if (needsReview) {
+            selectionNotice.setText(t("nav.verify_message", report.requestId()));
+        }
+    }
+
     private void renderQueue() {
         shown = ctx.getNavReportDao().findAll();
         queueModel.setRowCount(0);
@@ -414,9 +437,10 @@ final class NavIntegrationPanel extends JPanel {
                     report.invoiceNumber(),
                     report.partnerName(),
                     report.operation().name(),
-                    stateText(report.state()),
+                    report.needsSubmissionReview() ? t("nav.state.verify_submission") : stateText(report.state()),
                     report.transactionId() == null ? "—" : report.transactionId(),
-                    report.message() == null ? "" : report.message()});
+                    report.needsSubmissionReview() ? t("nav.verify_message", report.requestId())
+                            : report.message() == null ? "" : report.message()});
         }
     }
 

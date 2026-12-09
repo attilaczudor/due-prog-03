@@ -39,6 +39,8 @@ final class FakeNavService implements AutoCloseable {
     /** When set, every call answers with this HTTP status and an error document instead. */
     volatile int failWithStatus;
     volatile String signatureProblem;
+    volatile boolean omitTransactionId;
+    volatile String lastManageRequestId;
 
     FakeNavService(String signKey, String exchangeKey) throws IOException {
         this.signKey = signKey;
@@ -128,9 +130,13 @@ final class FakeNavService implements AutoCloseable {
     }
 
     private String manageInvoice(String body) {
+        lastManageRequestId = between(body, "requestId");
         Matcher data = Pattern.compile("<invoiceData>(.*?)</invoiceData>", Pattern.DOTALL).matcher(body);
         while (data.find()) {
             submittedInvoices.add(new String(Base64.getDecoder().decode(data.group(1)), StandardCharsets.UTF_8));
+        }
+        if (omitTransactionId) {
+            return "<?xml version=\"1.0\"?><ManageInvoiceResponse/>";
         }
         return "<?xml version=\"1.0\"?><ManageInvoiceResponse><transactionId>TX-0001</transactionId>"
                 + "</ManageInvoiceResponse>";

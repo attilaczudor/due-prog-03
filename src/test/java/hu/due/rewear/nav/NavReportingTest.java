@@ -276,6 +276,56 @@ class NavReportingTest {
     }
 
     @Test
+    void anAcceptedInvoiceWithAMissingResponseIdIsNeverAutomaticallySentAgain() {
+        enableReporting(true);
+        var invoice = outgoingInvoice(InvoiceStatus.ISSUED);
+        nav.omitTransactionId = true;
+        assertEquals(1, reporting.runQueue(userId).needsReview());
+        assertEquals(1, nav.submittedInvoices.size());
+
+        var afterResponse = java.time.Clock.offset(BusinessClock.clock(), java.time.Duration.ofMinutes(30));
+        BusinessClock.useForTesting(afterResponse);
+        try {
+            nav.omitTransactionId = false;
+            serviceWith(this::realClient).runQueue(userId);
+            assertEquals(1, nav.submittedInvoices.size(), "A missing acknowledgement cannot authorize a resend");
+            var report = reportFor(invoice.id());
+            assertNotNull(report.requestId());
+            assertEquals(nav.lastManageRequestId, report.requestId(), "The saved reference was sent to NAV");
+            assertNull(report.transactionId());
+            assertFalse(report.isDue(BusinessClock.now()));
+            assertThrows(IllegalStateException.class, () -> reporting.retry(report.id(), userId));
+        } finally {
+            BusinessClock.resetForTesting();
+        }
+    }
+
+    @Test
+    void aFailedLocalCommitAfterAcceptanceCannotPutTheInvoiceBackOnTheWire() throws SQLException {
+        enableReporting(true);
+        var invoice = outgoingInvoice(InvoiceStatus.ISSUED);
+        ctx.getDatabaseManager().runInTransaction(conn -> {
+            try (var stmt = conn.createStatement()) {
+                stmt.executeUpdate("""
+                        CREATE TRIGGER fixture_fail_nav_save BEFORE UPDATE OF state ON nav_invoice_reports
+                        WHEN NEW.state = 'SUBMITTED'
+                        BEGIN SELECT RAISE(ABORT, 'disposable commit failure'); END
+                        """);
+            }
+        });
+
+        reporting.runQueue(userId);
+
+        var report = reportFor(invoice.id());
+        assertEquals(1, nav.submittedInvoices.size());
+        assertThrows(IllegalStateException.class, () -> reporting.retry(report.id(), userId));
+        assertNotNull(report.requestId());
+        assertTrue(ctx.getNavReportDao().findEvents(report.id()).stream()
+                .anyMatch(event -> String.valueOf(event.detail()).contains("TX-0001")),
+                "Keep the transaction id even if the submitted state could not be written");
+    }
+
+    @Test
     void aZeroRatedInvoiceWithNoExemptionCaseIsRefusedWithSomethingActionable() {
         enableReporting(true);
         var invoice = ctx.getInvoiceService().createManualInvoice(
@@ -430,10 +480,10 @@ class NavReportingTest {
             }
 
             @Override
-            public String manageInvoice(String token, java.util.List<Submission> submissions) {
+            public String manageInvoice(String requestId, String token, java.util.List<Submission> submissions) {
                 nested.add(self[0].runQueue(userId));
                 nested.add(other.runQueue(userId));
-                return real.manageInvoice(token, submissions);
+                return real.manageInvoice(requestId, token, submissions);
             }
 
             @Override
@@ -467,8 +517,8 @@ class NavReportingTest {
             }
 
             @Override
-            public String manageInvoice(String token, java.util.List<Submission> submissions) {
-                return real.manageInvoice(token, submissions);
+            public String manageInvoice(String requestId, String token, java.util.List<Submission> submissions) {
+                return real.manageInvoice(requestId, token, submissions);
             }
 
             @Override
@@ -501,12 +551,12 @@ class NavReportingTest {
             }
 
             @Override
-            public String manageInvoice(String token, java.util.List<Submission> submissions) {
+            public String manageInvoice(String requestId, String token, java.util.List<Submission> submissions) {
                 // Somebody gives up on the report while NAV is still answering.
                 ctx.getDatabaseManager().runInTransaction(conn ->
                         ctx.getNavReportDao().markOutcome(conn, reportId, NavReportState.ABORTED, null,
                                 "Withdrawn by hand", BusinessClock.now()));
-                return real.manageInvoice(token, submissions);
+                return real.manageInvoice(requestId, token, submissions);
             }
 
             @Override

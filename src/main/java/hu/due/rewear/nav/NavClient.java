@@ -18,7 +18,7 @@ public interface NavClient {
      * Sends invoices and returns the transaction id NAV assigns, which is the evidence that the report was
      * accepted for processing.
      */
-    String manageInvoice(String exchangeToken, List<Submission> submissions);
+    String manageInvoice(String requestId, String exchangeToken, List<Submission> submissions);
 
     /** Asks what became of a transaction. */
     List<NavResponses.ProcessingResult> queryTransactionStatus(String transactionId);

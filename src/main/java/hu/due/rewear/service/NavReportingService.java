@@ -21,6 +21,7 @@ import hu.due.rewear.nav.NavException;
 import hu.due.rewear.nav.NavHttpClient;
 import hu.due.rewear.nav.NavInvoiceXmlWriter;
 import hu.due.rewear.nav.NavResponses;
+import hu.due.rewear.nav.NavRequestSigner;
 import hu.due.rewear.nav.ReportableInvoice;
 import hu.due.rewear.util.BusinessClock;
 import org.slf4j.Logger;
@@ -45,8 +46,8 @@ import java.util.function.LongPredicate;
  * <p>Two facts shape everything here. The obligation is discharged only when NAV has <em>processed</em> the
  * report, so an accepted submission is a promise and not yet compliance — which is why a report moves to
  * {@code SUBMITTED} and stays there until a status query says what became of it. And a report that fails on
- * its content will fail again identically, so only transport failures are retried; a rejection is put in
- * front of a person instead, because an unreported invoice is somebody's problem to solve and not a queue's.
+ * its content will fail again identically. A failure before transmission can be retried. After transmission
+ * begins, the saved request reference prevents another submission until the outcome has been verified.
  *
  * <p>Nothing leaves this machine unless an administrator has entered a technical user and switched reporting
  * on. Until then the queue still fills, so that when it is switched on the backlog is visible rather than
@@ -55,11 +56,10 @@ import java.util.function.LongPredicate;
 public final class NavReportingService implements InvoiceReportingHook {
     private static final Logger LOG = LoggerFactory.getLogger(NavReportingService.class);
 
-    /** Attempts after which a report stops retrying by itself and waits for a person. */
+    /** Preparation failures the queue tolerates before asking for review. */
     private static final int MAX_ATTEMPTS = 6;
     /**
-     * How long a claimed report is held while it is being sent. Longer than the token exchange and the
-     * submission together at their 60-second timeouts, so a slow network cannot hand the row to a second run.
+     * How long the queue owns an unsent report while it prepares the invoice and obtains an exchange token.
      */
     static final int CLAIM_MINUTES = 10;
 
@@ -150,9 +150,9 @@ public final class NavReportingService implements InvoiceReportingHook {
     // ---------------------------------------------------------------- the queue
 
     /** What one run of the queue did. */
-    public record QueueRun(int submitted, int confirmed, int failed, int deferred) {
+    public record QueueRun(int submitted, int confirmed, int failed, int deferred, int needsReview) {
         public boolean didSomething() {
-            return submitted + confirmed + failed + deferred > 0;
+            return submitted + confirmed + failed + deferred + needsReview > 0;
         }
     }
 
@@ -174,7 +174,7 @@ public final class NavReportingService implements InvoiceReportingHook {
     public QueueRun runQueue(long userId) {
         requireOperator(userId);
         if (!isReady() || !running.compareAndSet(false, true)) {
-            return new QueueRun(0, 0, 0, 0);
+            return new QueueRun(0, 0, 0, 0, 0);
         }
         try {
             return runQueueOnce();
@@ -190,33 +190,49 @@ public final class NavReportingService implements InvoiceReportingHook {
         int confirmed = 0;
         int failed = 0;
         int deferred = 0;
+        int needsReview = 0;
         // Reports sent on this pass are not asked after on the same pass: NAV has had no time to process
         // them, so the answer would be "still working" and the round trip would be spent for nothing.
         java.util.Set<Long> sentJustNow = new java.util.HashSet<>();
 
         for (NavReport report : reports.findDue(BusinessClock.now())) {
             LocalDateTime claimedAt = BusinessClock.now();
-            if (!db.executeInTransaction(conn -> reports.claim(conn, report.id(), claimedAt,
-                    claimedAt.plusMinutes(CLAIM_MINUTES)))) {
-                // Somebody else took it between the read and now: theirs to send, not ours.
+            LocalDateTime leaseUntil = claimedAt.plusMinutes(CLAIM_MINUTES);
+            if (!db.executeInTransaction(conn -> reports.claim(conn, report.id(), claimedAt, leaseUntil))) {
                 continue;
             }
+
+            String xml;
+            String token;
             try {
-                submitOne(client, report);
-                sentJustNow.add(report.id());
-                submitted++;
+                xml = NavInvoiceXmlWriter.toXml(assemble(report));
+                token = client.tokenExchange();
             } catch (NavException ex) {
                 if (ex.retryable() && report.attemptCount() + 1 < MAX_ATTEMPTS) {
-                    defer(report, ex.getMessage());
-                    deferred++;
-                } else {
-                    fail(report, ex.errorCode(), ex.getMessage());
+                    if (defer(report, leaseUntil, ex.getMessage())) {
+                        deferred++;
+                    }
+                } else if (fail(report, leaseUntil, ex.errorCode(), ex.getMessage())) {
                     failed++;
                 }
+                continue;
             } catch (RuntimeException ex) {
                 LOG.warn("Report {} could not be prepared: {}", report.id(), ex.getMessage());
-                fail(report, null, ex.getMessage());
-                failed++;
+                if (fail(report, leaseUntil, null, ex.getMessage())) {
+                    failed++;
+                }
+                continue;
+            }
+
+            String requestId = NavRequestSigner.newRequestId();
+            if (!recordOutgoingRequest(report, requestId, leaseUntil)) {
+                continue;
+            }
+            if (submitOne(client, report, requestId, token, xml)) {
+                sentJustNow.add(report.id());
+                submitted++;
+            } else {
+                needsReview++;
             }
         }
 
@@ -234,32 +250,61 @@ public final class NavReportingService implements InvoiceReportingHook {
                 LOG.info("Status of transaction {} is not available yet: {}", report.transactionId(), ex.getMessage());
             }
         }
-        return new QueueRun(submitted, confirmed, failed, deferred);
+        return new QueueRun(submitted, confirmed, failed, deferred, needsReview);
     }
 
-    private void submitOne(NavClient client, NavReport report) {
-        ReportableInvoice document = assemble(report);
-        String xml = NavInvoiceXmlWriter.toXml(document);
-        String token = client.tokenExchange();
-        String transactionId = client.manageInvoice(token,
-                List.of(new NavClient.Submission(report.operation(), xml)));
+    private boolean recordOutgoingRequest(NavReport report, String requestId, LocalDateTime leaseUntil) {
         LocalDateTime now = BusinessClock.now();
-        db.runInTransaction(conn -> {
-            NavReportLifecycle.require(report.state(), NavReportState.SUBMITTED);
-            if (!reports.markSubmitted(conn, report.id(), null, transactionId, 1, now)) {
-                // NAV has it, but the row moved while we were sending. Overwriting would lose what the
-                // person decided; the transaction id is kept in the event history for them instead.
-                reports.addEvent(conn, report.id(), report.state(), report.state(),
-                        "NAV accepted transaction " + transactionId + " after this report had been changed;"
-                                + " not recorded as submitted", null, now);
-                LOG.warn("Report {} changed while being sent; NAV transaction {} not recorded",
-                        report.id(), transactionId);
-                return;
+        return db.executeInImmediateTransaction(conn -> {
+            if (!reports.recordOutgoingRequest(conn, report.id(), requestId, leaseUntil, now)) {
+                return false;
             }
-            reports.addEvent(conn, report.id(), report.state(), NavReportState.SUBMITTED,
-                    "Transaction " + transactionId, null, now);
+            reports.addEvent(conn, report.id(), report.state(), report.state(),
+                    "Prepared NAV request " + requestId, null, now);
+            return true;
         });
-        LOG.info("Reported invoice {} to NAV as transaction {}", report.invoiceNumber(), transactionId);
+    }
+
+    private boolean submitOne(NavClient client, NavReport report, String requestId, String token, String xml) {
+        String transactionId = null;
+        try {
+            transactionId = client.manageInvoice(requestId, token,
+                    List.of(new NavClient.Submission(report.operation(), xml)));
+            String acceptedId = transactionId;
+            LocalDateTime now = BusinessClock.now();
+            boolean submitted = db.executeInTransaction(conn -> {
+                NavReportLifecycle.require(report.state(), NavReportState.SUBMITTED);
+                if (!reports.markSubmitted(conn, report.id(), requestId, acceptedId, 1, now)) {
+                    return false;
+                }
+                reports.addEvent(conn, report.id(), report.state(), NavReportState.SUBMITTED,
+                        "Transaction " + acceptedId, null, now);
+                return true;
+            });
+            if (submitted) {
+                LOG.info("Reported invoice {} to NAV as transaction {}", report.invoiceNumber(), acceptedId);
+                return true;
+            }
+        } catch (RuntimeException ex) {
+            LOG.warn("NAV request {} needs review after {}", requestId, ex.getClass().getSimpleName());
+        }
+        recordReviewEvidence(report, requestId, transactionId);
+        return false;
+    }
+
+    private void recordReviewEvidence(NavReport report, String requestId, String transactionId) {
+        String evidence = transactionId == null
+                ? "No NAV acknowledgement received for request " + requestId
+                : "NAV accepted request " + requestId + " as transaction " + transactionId;
+        // The original request stamp was saved before the network call and survives a crash or local write failure.
+        // If possible, keep a separate record of any response that reached this process.
+        try {
+            LocalDateTime now = BusinessClock.now();
+            db.runInTransaction(conn -> reports.addEvent(
+                    conn, report.id(), report.state(), report.state(), evidence, null, now));
+        } catch (RuntimeException ex) {
+            LOG.warn("Report {} could not retain evidence in the database. {}", report.id(), evidence);
+        }
     }
 
     /** @return true when the report reached a final state on this pass */
@@ -299,22 +344,27 @@ public final class NavReportingService implements InvoiceReportingHook {
         return result.messages().isEmpty() ? null : result.messages().get(0).code();
     }
 
-    private void defer(NavReport report, String message) {
-        // The wait doubles each time, so a short outage is ridden out quickly and a long one is not hammered.
+    private boolean defer(NavReport report, LocalDateTime leaseUntil, String message) {
         long minutes = (long) Math.pow(2, Math.min(report.attemptCount(), 5));
         LocalDateTime now = BusinessClock.now();
-        db.runInTransaction(conn ->
-                reports.scheduleRetry(conn, report.id(), message, now.plusMinutes(minutes), now));
-        LOG.info("Report {} deferred for {} minute(s): {}", report.id(), minutes, message);
+        return db.executeInTransaction(conn ->
+                reports.scheduleRetry(conn, report.id(), report.state(), message,
+                        now.plusMinutes(minutes), now, leaseUntil));
     }
 
-    private void fail(NavReport report, String code, String message) {
+    private boolean fail(NavReport report, LocalDateTime leaseUntil, String code, String message) {
         LocalDateTime now = BusinessClock.now();
-        db.runInTransaction(conn -> {
-            reports.markOutcome(conn, report.id(), NavReportState.ERROR, code, message, now);
+        boolean failed = db.executeInTransaction(conn -> {
+            if (!reports.failPreparation(conn, report.id(), leaseUntil, code, message, now)) {
+                return false;
+            }
             reports.addEvent(conn, report.id(), report.state(), NavReportState.ERROR, message, null, now);
+            return true;
         });
-        alert(report, message);
+        if (failed) {
+            alert(report, message);
+        }
+        return failed;
     }
 
     /**
@@ -346,7 +396,9 @@ public final class NavReportingService implements InvoiceReportingHook {
         NavReportLifecycle.require(report.state(), NavReportState.PENDING);
         LocalDateTime now = BusinessClock.now();
         db.runInTransaction(conn -> {
-            reports.scheduleRetry(conn, reportId, null, now, now);
+            if (!reports.scheduleRetry(conn, reportId, report.state(), null, now, now, null)) {
+                throw new IllegalStateException("Verify the existing NAV request before retrying this report.");
+            }
             reports.addEvent(conn, reportId, report.state(), NavReportState.PENDING, "Retried by hand", actor, now);
         });
     }

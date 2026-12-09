@@ -968,7 +968,7 @@ nav.credentials_required,Enter the password and both keys.,Adja meg a jelszót �
 nav.exchange_key_length,The exchange key is exactly 16 characters.,A cserekulcs pontosan 16 karakter.
 nav.credentials_saved,Credentials saved to {0}.,A hitelesítő adatok mentve ide: {0}.
 nav.confirm_production,"This will report real invoices for a real taxpayer. A mistaken report can only be annulled with human approval at NAV. Continue?","Ez valódi számlákat jelent be egy valódi adózó nevében. A téves adatszolgáltatás csak a NAV-nál, emberi jóváhagyással vonható vissza. Folytatja?"
-nav.queue_run,"Sent: {0}. Confirmed: {1}. Failed: {2}. Waiting to retry: {3}.","Elküldve: {0}. Visszaigazolva: {1}. Sikertelen: {2}. Újrapróbálásra vár: {3}."
+nav.queue_run,"Sent: {0}. Confirmed: {1}. Failed: {2}. Waiting to retry: {3}. Need review: {4}.","Elküldve: {0}. Visszaigazolva: {1}. Sikertelen: {2}. Újrapróbálásra vár: {3}. Ellenőrizendő: {4}."
 nav.annul_reason,Why is the earlier report wrong?,Miért hibás a korábbi adatszolgáltatás?
 nav.annul_recorded,"Recorded. A technical annulment takes effect only once it is approved on NAVs own web interface.","Rögzítve. A technikai érvénytelenítés csak a NAV saját felületén történő jóváhagyás után lép életbe."
 nav.state.off,Reporting is switched off. Nothing is sent.,Az adatszolgáltatás ki van kapcsolva. Semmi nem kerül elküldésre.
@@ -977,6 +977,8 @@ nav.state.test,Reporting to the NAV test environment.,Adatszolgáltatás a NAV t
 nav.state.live,Reporting to the live NAV service.,Adatszolgáltatás az éles NAV szolgáltatásba.
 nav.state.unprotected,the credentials file is not restricted to this account,a hitelesítő fájl nincs csak ehhez a fiókhoz korlátozva
 nav.state.pending,Queued,Sorban
+nav.state.verify_submission,Verify with NAV,NAV-ellenőrzés
+nav.verify_message,Check request {0} in NAV before resending.,Újraküldés előtt ellenőrizze a(z) {0} kérést a NAV felületén.
 nav.state.submitted,Sent — awaiting NAV,Elküldve — NAV válaszára vár
 nav.state.done,Reported,Bejelentve
 nav.state.warn,Reported with warnings,Bejelentve figyelmeztetéssel
