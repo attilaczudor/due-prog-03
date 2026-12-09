@@ -579,16 +579,6 @@ public final class InvoiceDao {
         }
     }
 
-    public void deleteById(long invoiceId) {
-        try (Connection conn = db.getConnection();
-             PreparedStatement ps = conn.prepareStatement("DELETE FROM invoices WHERE id = ?")) {
-            ps.setLong(1, invoiceId);
-            ps.executeUpdate();
-        } catch (SQLException e) {
-            throw new DaoException("Failed to delete invoice: " + invoiceId, e);
-        }
-    }
-
     private static Invoice mapInvoice(ResultSet rs) throws SQLException {
         long orderIdRaw = rs.getLong("order_id");
         Long orderId = rs.wasNull() ? null : orderIdRaw;

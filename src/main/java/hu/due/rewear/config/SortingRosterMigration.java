@@ -112,6 +112,19 @@ final class SortingRosterMigration {
         }
     }
 
+    static void recreateIndexes(Connection conn, String schema, String table) throws SQLException {
+        String tableClause = " on " + table.toLowerCase(Locale.ROOT) + "(";
+        try (var statement = conn.createStatement()) {
+            for (String sql : SqlScript.statements(schema)) {
+                String lower = sql.toLowerCase(Locale.ROOT);
+                if ((lower.startsWith("create index") || lower.startsWith("create unique index"))
+                        && lower.contains(tableClause)) {
+                    statement.execute(sql);
+                }
+            }
+        }
+    }
+
     /** Includes generated columns in the loss check while restricting the copy to writable columns. */
     private static Map<String, Boolean> columns(Connection conn, String table) throws SQLException {
         try (var statement = conn.prepareStatement("SELECT name, hidden FROM pragma_table_xinfo(?)")) {

@@ -614,7 +614,7 @@ CREATE TABLE IF NOT EXISTS payroll_shifts (
 -- issued invoice is known to the authority. The transaction id is the evidence that it is.
 CREATE TABLE IF NOT EXISTS nav_invoice_reports (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+    invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE RESTRICT,
     operation TEXT NOT NULL CHECK (operation IN ('CREATE', 'MODIFY', 'STORNO', 'ANNUL')),
     state TEXT NOT NULL CHECK (state IN ('PENDING', 'SUBMITTED', 'DONE', 'WARN', 'ERROR', 'ABORTED', 'ANNUL_REQUESTED')),
     request_id TEXT,

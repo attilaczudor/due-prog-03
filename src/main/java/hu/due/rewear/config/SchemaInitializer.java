@@ -84,6 +84,7 @@ public final class SchemaInitializer {
             new SortingRawMaterialMigration(dbManager).upgrade(sql);
             new QuarantineMigration(dbManager).upgrade(sql);
             new ExactDecimalMigration(dbManager).upgrade(sql);
+            new NavReportForeignKeyMigration(dbManager).upgrade(sql);
             // Last of the migrations, because the ones above write timestamps of their own as they go.
             return new TimestampMigration(dbManager).upgrade();
         });

@@ -5,7 +5,6 @@ import hu.due.rewear.dao.DaoException;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
 
@@ -61,7 +60,7 @@ final class ExactDecimalMigration {
                                 + " = rtrim(rtrim(printf('%.4f', " + column + "), '0'), '.')");
                     }
                     SortingRosterMigration.rebuild(conn, schema, table);
-                    recreateIndexes(conn, schema, table);
+                    SortingRosterMigration.recreateIndexes(conn, schema, table);
                 }
                 try (ResultSet problem = statement.executeQuery("PRAGMA foreign_key_check")) {
                     if (problem.next()) {
@@ -96,16 +95,4 @@ final class ExactDecimalMigration {
         }
     }
 
-    private static void recreateIndexes(Connection conn, String schema, String table) throws SQLException {
-        try (Statement statement = conn.createStatement()) {
-            for (String raw : schema.split(";")) {
-                String trimmed = raw.trim();
-                String lower = trimmed.toLowerCase(java.util.Locale.ROOT);
-                if ((lower.startsWith("create index") || lower.startsWith("create unique index"))
-                        && lower.contains(" on " + table.toLowerCase(java.util.Locale.ROOT) + "(")) {
-                    statement.execute(trimmed);
-                }
-            }
-        }
-    }
 }
