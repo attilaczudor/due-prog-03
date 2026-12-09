@@ -18,7 +18,7 @@ import org.slf4j.LoggerFactory;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.EnumSet;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -275,37 +275,33 @@ public final class ShiftHandoverService {
         if (stale.isEmpty()) {
             return 0;
         }
-        Long tier = nextTier();
-        int escalated = db.executeInTransaction(conn -> {
+        int escalated = db.executeInImmediateTransaction(conn -> {
+            var supervisors = users.findAll(conn).stream()
+                    .filter(user -> user.active()
+                            && (user.roleCode() == RoleCode.PRODUCTION_LEAD || user.roleCode() == RoleCode.MANAGER))
+                    .sorted(Comparator.comparingInt(user -> user.roleCode() == RoleCode.PRODUCTION_LEAD ? 0 : 1))
+                    .toList();
             int count = 0;
             for (HandoverIssue issue : stale) {
-                count += handovers.markEscalated(conn, issue.id(), tier, now);
+                var recipients = supervisors.stream().filter(user -> user.id() != issue.ownerId()).toList();
+                Long tier = recipients.stream().map(User::id).findFirst().orElse(null);
+                if (handovers.markEscalated(conn, issue.id(), tier, now) == 0) {
+                    continue;
+                }
+                for (User recipient : recipients) {
+                    notifications.record(conn, recipient.id(), AppNotification.CAT_SYSTEM,
+                            issue.hoursOpen(now) + "h · " + issue.ownerName(), issue.summary(), VIEW);
+                }
+                count++;
             }
             return count;
         });
-        for (HandoverIssue issue : stale) {
-            notifications.notifyRoles(EnumSet.of(RoleCode.PRODUCTION_LEAD, RoleCode.MANAGER),
-                    AppNotification.CAT_SYSTEM,
-                    issue.hoursOpen(now) + "h · " + issue.ownerName(), issue.summary(), VIEW);
+        if (escalated > 0) {
+            notifications.publishCommitted();
+            LOG.info("Escalated {} handover issue(s) open for more than {} hours", escalated,
+                    HandoverIssue.ESCALATION_AFTER.toHours());
         }
-        LOG.info("Escalated {} handover issue(s) open for more than {} hours", escalated,
-                HandoverIssue.ESCALATION_AFTER.toHours());
         return escalated;
-    }
-
-    /** Who an issue goes to when it has waited too long: the production lead, or management above them. */
-    private Long nextTier() {
-        return users.findAll().stream()
-                .filter(User::active)
-                .filter(user -> user.roleCode() == RoleCode.PRODUCTION_LEAD)
-                .map(User::id)
-                .findFirst()
-                .orElseGet(() -> users.findAll().stream()
-                        .filter(User::active)
-                        .filter(user -> user.roleCode() == RoleCode.MANAGER)
-                        .map(User::id)
-                        .findFirst()
-                        .orElse(null));
     }
 
     // ---------------------------------------------------------------- reading

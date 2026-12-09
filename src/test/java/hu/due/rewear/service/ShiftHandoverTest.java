@@ -4,6 +4,7 @@ import hu.due.rewear.TestWorkspaces;
 import hu.due.rewear.config.AppContext;
 import hu.due.rewear.config.AppPreferences;
 import hu.due.rewear.config.DatabaseManager;
+import hu.due.rewear.dao.DaoException;
 import hu.due.rewear.i18n.I18nManager;
 import hu.due.rewear.model.HandoverIssue;
 import hu.due.rewear.model.LocationType;
@@ -332,6 +333,76 @@ class ShiftHandoverTest {
                 "The point of the rule is that the person who raised it does not have to chase it");
 
         assertEquals(0, handovers.escalateStaleIssues(), "It goes up once, not every time anybody looks");
+    }
+
+    @Test
+    void anEscalationGoesToAnEligibleSupervisorOtherThanTheIssueOwner() {
+        var lead = ctx.getUserDao().findByUsername("prodlead").orElseThrow();
+        String summary = "Forklift inspection overdue";
+        handovers.submit(sheet(ShiftCode.AFTERNOON,
+                List.of(new NewIssue(summary, lead.id(), BusinessClock.today().plusDays(1)))));
+        long issueId = handovers.openIssues().get(0).id();
+        BusinessClock.useForTesting(java.time.Clock.fixed(
+                LocalDate.of(2026, 11, 28).atTime(22, 1).atZone(BusinessClock.ZONE).toInstant(),
+                BusinessClock.ZONE));
+
+        assertEquals(1, handovers.escalateStaleIssues());
+        var issue = ctx.getShiftHandoverDao().findIssue(issueId).orElseThrow();
+        assertEquals(manager.id(), issue.escalatedTo());
+        assertEquals(1, ctx.getNotificationService().listForUser(manager.id(), 20).stream()
+                .filter(n -> n.message().equals(summary)).count());
+        assertFalse(ctx.getNotificationService().listForUser(lead.id(), 20).stream()
+                .anyMatch(n -> n.message().equals(summary)));
+    }
+
+    @Test
+    void anEscalationThatChangesNoRowSendsNoNotification() throws Exception {
+        var lead = ctx.getUserDao().findByUsername("prodlead").orElseThrow();
+        String summary = "Check conveyor stop";
+        handovers.submit(sheet(ShiftCode.AFTERNOON,
+                List.of(new NewIssue(summary, manager.id(), BusinessClock.today().plusDays(1)))));
+        // Make the guarded write affect zero rows, as it would if another refresh won the write.
+        try (var conn = ctx.getDatabaseManager().getConnection(); var stmt = conn.createStatement()) {
+            stmt.execute("""
+                    CREATE TRIGGER ignore_escalation BEFORE UPDATE OF escalated_at ON shift_handover_issues
+                    BEGIN SELECT RAISE(IGNORE); END
+                    """);
+        }
+        BusinessClock.useForTesting(java.time.Clock.fixed(
+                LocalDate.of(2026, 11, 28).atTime(22, 1).atZone(BusinessClock.ZONE).toInstant(),
+                BusinessClock.ZONE));
+
+        assertEquals(0, handovers.escalateStaleIssues());
+        assertFalse(ctx.getNotificationService().listForUser(lead.id(), 20).stream()
+                .anyMatch(n -> n.message().equals(summary)));
+    }
+
+    @Test
+    void aFailedEscalationNotificationLeavesTheIssueEligibleForRetry() throws Exception {
+        var lead = ctx.getUserDao().findByUsername("prodlead").orElseThrow();
+        String summary = "Check conveyor stop";
+        handovers.submit(sheet(ShiftCode.AFTERNOON,
+                List.of(new NewIssue(summary, manager.id(), BusinessClock.today().plusDays(1)))));
+        long issueId = handovers.openIssues().get(0).id();
+        try (var conn = ctx.getDatabaseManager().getConnection(); var stmt = conn.createStatement()) {
+            stmt.execute("""
+                    CREATE TRIGGER reject_notification BEFORE INSERT ON notifications
+                    BEGIN SELECT RAISE(ABORT, 'Notification failed'); END
+                    """);
+        }
+        BusinessClock.useForTesting(java.time.Clock.fixed(
+                LocalDate.of(2026, 11, 28).atTime(22, 1).atZone(BusinessClock.ZONE).toInstant(),
+                BusinessClock.ZONE));
+
+        assertThrows(DaoException.class, handovers::escalateStaleIssues);
+        assertFalse(ctx.getShiftHandoverDao().findIssue(issueId).orElseThrow().escalated());
+
+        try (var conn = ctx.getDatabaseManager().getConnection(); var stmt = conn.createStatement()) {
+            stmt.execute("DROP TRIGGER reject_notification");
+        }
+        assertEquals(1, handovers.escalateStaleIssues());
+        assertEquals(1, ctx.getNotificationService().listForUser(lead.id(), 20).stream()
+                .filter(n -> n.message().equals(summary)).count());
     }
 
     @Test

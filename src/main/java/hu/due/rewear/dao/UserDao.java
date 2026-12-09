@@ -36,17 +36,22 @@ public final class UserDao {
     }
 
     public List<User> findAll() {
+        try (Connection conn = db.getConnection()) {
+            return findAll(conn);
+        } catch (SQLException e) {
+            throw new DaoException("Failed to list users", e);
+        }
+    }
+
+    public List<User> findAll(Connection conn) throws SQLException {
         String sql = BASE_SELECT + " ORDER BY u.id";
-        try (Connection conn = db.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
+        try (PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
             List<User> list = new ArrayList<>();
             while (rs.next()) {
                 list.add(mapRow(rs));
             }
             return list;
-        } catch (SQLException e) {
-            throw new DaoException("Failed to list users", e);
         }
     }
 
