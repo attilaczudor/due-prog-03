@@ -71,18 +71,23 @@ public final class SettingsDao {
     }
 
     public void set(String key, String value) {
+        try (Connection conn = db.getConnection()) {
+            set(conn, key, value);
+        } catch (SQLException e) {
+            throw new DaoException("Failed to write setting: " + key, e);
+        }
+    }
+
+    public void set(Connection conn, String key, String value) throws SQLException {
         String sql = """
                 INSERT INTO app_settings (setting_key, setting_value)
                 VALUES (?, ?)
                 ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value
                 """;
-        try (Connection conn = db.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, key);
             ps.setString(2, value);
             ps.executeUpdate();
-        } catch (SQLException e) {
-            throw new DaoException("Failed to write setting: " + key, e);
         }
     }
 
@@ -234,10 +239,12 @@ public final class SettingsDao {
 
     /** Reads portable settings and the matching workstation passwords as one database snapshot. */
     public EmailSettings getEmailSettings() {
-        return db.executeInTransaction(conn -> {
-            var values = readMailSettings(conn);
-            return withLocalCredentials(values, emailSettings(values));
-        });
+        return db.executeInTransaction(this::getEmailSettings);
+    }
+
+    public EmailSettings getEmailSettings(Connection conn) throws SQLException {
+        var values = readMailSettings(conn);
+        return withLocalCredentials(values, emailSettings(values));
     }
 
     private EmailSettings withLocalCredentials(Map<String, String> values, EmailSettings settings) {

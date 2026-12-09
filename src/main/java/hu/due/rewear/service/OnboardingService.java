@@ -142,8 +142,7 @@ public final class OnboardingService {
             boolean addCatalogs = setup.standardCatalogs() && StarterData.catalogsAreEmpty(dictionaryDao);
             boolean addLocations = setup.starterLocations() && locationDao.findAll(false).isEmpty();
 
-            settingsDao.set(SettingsDao.KEY_COMPANY_NAME, checked.company());
-            db.runInTransaction(conn -> {
+            db.executeInImmediateTransaction(conn -> {
                 try (PreparedStatement count = conn.prepareStatement("SELECT COUNT(*) FROM users");
                      var rs = count.executeQuery()) {
                     if (rs.next() && rs.getLong(1) > 0) {
@@ -154,11 +153,7 @@ public final class OnboardingService {
                 long userId = userDao.insert(conn, checked.username(), hash, checked.fullName(), roleId, true,
                         BusinessClock.now());
                 if (!checked.email().isEmpty()) {
-                    try (PreparedStatement ps = conn.prepareStatement("UPDATE users SET email = ? WHERE id = ?")) {
-                        ps.setString(1, checked.email());
-                        ps.setLong(2, userId);
-                        ps.executeUpdate();
-                    }
+                    userDao.updateEmail(conn, userId, checked.email());
                 }
                 if (addCatalogs) {
                     StarterData.insertCatalogs(conn, dictionaryDao);
@@ -166,8 +161,10 @@ public final class OnboardingService {
                 if (addLocations) {
                     StarterData.insertLocations(conn, locationDao);
                 }
+                settingsDao.set(conn, SettingsDao.KEY_COMPANY_NAME, checked.company());
+                settingsDao.set(conn, KEY_MODE, Mode.COMPANY.name());
+                return null;
             });
-            settingsDao.set(KEY_MODE, Mode.COMPANY.name());
             LOG.info("Company workspace created for '{}' (catalogues: {}, locations: {})",
                     checked.company(), addCatalogs, addLocations);
             return userDao.findByUsername(checked.username()).orElseThrow();

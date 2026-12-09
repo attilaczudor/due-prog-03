@@ -3,6 +3,8 @@ package hu.due.rewear.service;
 import hu.due.rewear.config.AppContext;
 import hu.due.rewear.config.AppPreferences;
 import hu.due.rewear.config.DatabaseManager;
+import hu.due.rewear.dao.DaoException;
+import hu.due.rewear.dao.SettingsDao;
 import hu.due.rewear.i18n.I18nManager;
 import hu.due.rewear.model.ChatRoom;
 import hu.due.rewear.model.EmailMessage;
@@ -172,6 +174,55 @@ class V22CommsAndForkliftWorkflowTest {
         int opUnreadBefore = ctx.getEmailService().countUnreadInbox(operator.id());
         ctx.getEmailService().sendEmail(forklift, operator.email(), "", "Station pickup", "On my way to ST-OP-01", null);
         assertEquals(opUnreadBefore + 1, ctx.getEmailService().countUnreadInbox(operator.id()));
+    }
+
+    @Test
+    void aFailedAddressUpdateRollsBackTheMailDomainBatch() throws Exception {
+        AppContext ctx = newContext();
+        ctx.getSession().login(ctx.getUserDao().findByUsername("superadmin").orElseThrow());
+        ctx.getSettingsDao().set(SettingsDao.KEY_MAIL_DOMAIN, "warehouse.example");
+        var users = ctx.getUserDao().findAll();
+        var before = users.stream().map(User::email).toList();
+        try (var conn = ctx.getDatabaseManager().getConnection(); var stmt = conn.createStatement()) {
+            stmt.execute("""
+                    CREATE TRIGGER reject_address_update BEFORE UPDATE OF email ON users
+                    WHEN OLD.id = %d
+                    BEGIN SELECT RAISE(ABORT, 'Address update failed'); END
+                    """.formatted(users.get(1).id()));
+        }
+
+        assertThrows(DaoException.class, ctx.getEmailService()::syncAllUserEmailsToDomain);
+        assertEquals(before, ctx.getUserDao().findAll().stream().map(User::email).toList());
+
+        try (var conn = ctx.getDatabaseManager().getConnection(); var stmt = conn.createStatement()) {
+            stmt.execute("DROP TRIGGER reject_address_update");
+        }
+        assertEquals(users.size(), ctx.getEmailService().syncAllUserEmailsToDomain());
+        assertEquals(0, ctx.getEmailService().syncAllUserEmailsToDomain());
+        assertTrue(ctx.getSession().requireCurrentUser().email().endsWith("@warehouse.example"));
+    }
+
+    @Test
+    void aFailedSenderReadMarkerRollsBackTheChatMessage() throws Exception {
+        AppContext ctx = newContext();
+        long manager = ctx.getUserDao().findByUsername("manager").orElseThrow().id();
+        var chat = ctx.getChatService();
+        long room = chat.createRoom("message-rollback", "Test chat", manager, List.of());
+        try (var conn = ctx.getDatabaseManager().getConnection(); var stmt = conn.createStatement()) {
+            stmt.execute("""
+                    CREATE TRIGGER reject_read_marker BEFORE UPDATE OF last_read_at ON chat_room_members
+                    BEGIN SELECT RAISE(ABORT, 'Read marker update failed'); END
+                    """);
+        }
+
+        assertThrows(DaoException.class, () -> chat.sendMessage(room, manager, "Warehouse note"));
+        assertTrue(chat.listMessages(room).isEmpty());
+
+        try (var conn = ctx.getDatabaseManager().getConnection(); var stmt = conn.createStatement()) {
+            stmt.execute("DROP TRIGGER reject_read_marker");
+        }
+        chat.sendMessage(room, manager, "Warehouse note");
+        assertEquals(1, chat.listMessages(room).size());
     }
 
     @Test

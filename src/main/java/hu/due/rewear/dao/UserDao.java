@@ -153,13 +153,18 @@ public final class UserDao {
     }
 
     public void updateEmail(long userId, String email) {
-        try (Connection conn = db.getConnection();
-             PreparedStatement ps = conn.prepareStatement("UPDATE users SET email = ? WHERE id = ?")) {
+        try (Connection conn = db.getConnection()) {
+            updateEmail(conn, userId, email);
+        } catch (SQLException e) {
+            throw new DaoException("Failed to update user email: " + userId, e);
+        }
+    }
+
+    public void updateEmail(Connection conn, long userId, String email) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("UPDATE users SET email = ? WHERE id = ?")) {
             ps.setString(1, email != null ? email.trim() : null);
             ps.setLong(2, userId);
             ps.executeUpdate();
-        } catch (SQLException e) {
-            throw new DaoException("Failed to update user email: " + userId, e);
         }
     }
 

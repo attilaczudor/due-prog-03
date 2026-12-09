@@ -6,6 +6,8 @@ import hu.due.rewear.config.AppPreferences;
 import hu.due.rewear.config.DatabaseManager;
 import hu.due.rewear.config.DemoDataSeeder;
 import hu.due.rewear.config.SchemaInitializer;
+import hu.due.rewear.dao.DaoException;
+import hu.due.rewear.dao.SettingsDao;
 import hu.due.rewear.i18n.I18nManager;
 import hu.due.rewear.model.RoleCode;
 import hu.due.rewear.model.User;
@@ -110,6 +112,36 @@ class OnboardingServiceTest {
         List<String> footprint = demoFootprint(ctx);
         assertEquals(List.of("users=1", "customers=0", "orders=0", "invoices=0", "mail=0", "chatRooms=0", "bankAccounts=0"),
                 footprint, "A company starts with its owner and nothing else");
+    }
+
+    @Test
+    void failingToSaveTheModeRollsBackCompanySetupAndAllowsRetry() throws Exception {
+        AppContext ctx = open(InitialData.AWAIT_SETUP);
+        ctx.getSettingsDao().set(SettingsDao.KEY_COMPANY_NAME, "Before setup");
+        try (var conn = db().getConnection(); var stmt = conn.createStatement()) {
+            stmt.execute("""
+                    CREATE TRIGGER reject_company_mode BEFORE INSERT ON app_settings
+                    WHEN NEW.setting_key = 'workspace.mode'
+                    BEGIN SELECT RAISE(ABORT, 'Mode write failed'); END
+                    """);
+        }
+
+        assertThrows(DaoException.class, () -> ctx.getOnboardingService().createCompanyWorkspace(
+                setup("New company", "owner", "correct-horse-9", true, true)));
+        assertEquals(NOTHING, demoFootprint(ctx));
+        assertTrue(ctx.getOnboardingService().mode().isEmpty());
+        assertEquals("Before setup", ctx.getSettingsDao().getCompanyProfile().name());
+        assertTrue(ctx.getDictionaryDao().findTargetGroups(false).isEmpty());
+        assertTrue(ctx.getLocationDao().findAll(false).isEmpty());
+
+        try (var conn = db().getConnection(); var stmt = conn.createStatement()) {
+            stmt.execute("DROP TRIGGER reject_company_mode");
+        }
+        ctx.getOnboardingService().createCompanyWorkspace(
+                setup("New company", "owner", "correct-horse-9", true, true));
+        assertEquals("New company", ctx.getSettingsDao().getCompanyProfile().name());
+        assertEquals(Mode.COMPANY, ctx.getOnboardingService().mode().orElseThrow());
+        assertEquals(1, ctx.getUserDao().count());
     }
 
     @Test

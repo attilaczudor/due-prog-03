@@ -103,18 +103,20 @@ public final class EmailService {
         if (!session.isSuperAdmin()) {
             throw new IllegalStateException("Only Super Admin can synchronize user email addresses.");
         }
-        EmailSettings cfg = settingsDao.getEmailSettings();
-        List<User> users = userDao.findAll();
-        int updated = 0;
-        for (User u : users) {
-            String target = cfg.generateUserEmail(u.safeFirstName(), u.safeLastName(), u.username());
-            if (!target.equalsIgnoreCase(u.email() != null ? u.email().trim() : "")) {
-                userDao.updateEmail(u.id(), target);
-                updated++;
+        int updated = db.executeInImmediateTransaction(conn -> {
+            EmailSettings cfg = settingsDao.getEmailSettings(conn);
+            int changed = 0;
+            for (User u : userDao.findAll(conn)) {
+                String target = cfg.generateUserEmail(u.safeFirstName(), u.safeLastName(), u.username());
+                if (!target.equalsIgnoreCase(u.email() != null ? u.email().trim() : "")) {
+                    userDao.updateEmail(conn, u.id(), target);
+                    changed++;
+                }
             }
-        }
+            return changed;
+        });
         session.getCurrentUser().flatMap(u -> userDao.findById(u.id())).ifPresent(session::updateCurrentUser);
-        LOG.info("Synced {} user email address(es) to domain @{}", updated, cfg.companyDomain());
+        LOG.info("Synced {} user email address(es) to the company domain", updated);
         return updated;
     }
 

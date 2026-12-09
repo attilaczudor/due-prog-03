@@ -213,15 +213,20 @@ public final class ChatDao {
     }
 
     public void markRoomRead(long roomId, long userId, LocalDateTime timestamp) {
+        try (Connection conn = db.getConnection()) {
+            markRoomRead(conn, roomId, userId, timestamp);
+        } catch (SQLException e) {
+            throw new DaoException("Failed to mark chat room read", e);
+        }
+    }
+
+    public void markRoomRead(Connection conn, long roomId, long userId, LocalDateTime timestamp) throws SQLException {
         String sql = "UPDATE chat_room_members SET last_read_at = ? WHERE room_id = ? AND user_id = ?";
-        try (Connection conn = db.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, DaoDateUtil.format(timestamp != null ? timestamp : BusinessClock.now()));
             ps.setLong(2, roomId);
             ps.setLong(3, userId);
             ps.executeUpdate();
-        } catch (SQLException e) {
-            throw new DaoException("Failed to mark chat room read", e);
         }
     }
 

@@ -124,9 +124,11 @@ public final class ChatService {
             throw new IllegalArgumentException("Message text cannot be empty.");
         }
         LocalDateTime now = BusinessClock.now();
-        long msgId = db.executeInTransaction(conn -> chatDao.insertMessage(conn, roomId, senderId, body.trim(), now));
-        chatDao.markRoomRead(roomId, senderId, now);
-        return msgId;
+        return db.executeInTransaction(conn -> {
+            long msgId = chatDao.insertMessage(conn, roomId, senderId, body.trim(), now);
+            chatDao.markRoomRead(conn, roomId, senderId, now);
+            return msgId;
+        });
     }
 
     public void markRoomRead(long roomId, long userId) {
