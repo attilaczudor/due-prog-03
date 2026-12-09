@@ -130,7 +130,7 @@ public final class DatabaseManager {
         }
     }
 
-    private static void beginTransaction(Connection conn, boolean immediate) throws SQLException {
+    static void beginTransaction(Connection conn, boolean immediate) throws SQLException {
         if (!immediate) {
             conn.setAutoCommit(false);
             return;

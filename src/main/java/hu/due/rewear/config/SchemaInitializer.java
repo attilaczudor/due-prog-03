@@ -38,9 +38,9 @@ public final class SchemaInitializer {
 
     public TimestampUpgradeReport initialize() {
         String sql = loadSchemaSql();
-        boolean[] existed = new boolean[1];
+        boolean[] alreadyConstrained = new boolean[1];
         dbManager.runInTransaction(conn -> {
-            existed[0] = anyTableExists(conn);
+            alreadyConstrained[0] = anyTableExists(conn) && AssignmentConstraintsMigration.validateLegacy(conn, sql);
             addLegacySyncConflictSource(conn);
             try (Statement stmt = conn.createStatement()) {
                 for (String statement : SqlScript.statements(sql)) {
@@ -89,6 +89,7 @@ public final class SchemaInitializer {
             new QuarantineMigration(dbManager).upgrade(sql);
             new ExactDecimalMigration(dbManager).upgrade(sql);
             new NavReportForeignKeyMigration(dbManager).upgrade(sql);
+            new AssignmentConstraintsMigration(dbManager).upgrade(sql);
             // Last of the migrations, because the ones above write timestamps of their own as they go.
             return new TimestampMigration(dbManager).upgrade();
         });
@@ -97,7 +98,7 @@ public final class SchemaInitializer {
         new DowntimeReasonStarterList(dbManager).ensure();
         dbManager.runInTransaction(conn -> {
             installPackageQrGuards(conn);
-            SchemaVersion.record(conn, existed[0]);
+            SchemaVersion.record(conn, alreadyConstrained[0]);
             // This installation registers itself before the triggers go on, so that the first change
             // anybody makes already says which machine it was made on.
             DeviceRegistry.registerThisInstallation(conn);
@@ -236,7 +237,8 @@ public final class SchemaInitializer {
         }
 
         // 3. Add partner_type & country_code to customers, tax_type_code & attachment_path to invoices if missing
-        boolean addedPartnerType = addColumnIfMissing(conn, "customers", "partner_type", "TEXT NOT NULL DEFAULT 'CUSTOMER'");
+        boolean addedPartnerType = addColumnIfMissing(conn, "customers", "partner_type",
+                "TEXT NOT NULL DEFAULT 'CUSTOMER' CHECK (partner_type IN ('CUSTOMER', 'SUPPLIER', 'BOTH'))");
         boolean addedPartnerCountry = addColumnIfMissing(conn, "customers", "country_code", "TEXT NOT NULL DEFAULT 'HU'");
         addColumnIfMissing(conn, "invoices", "tax_type_code", "TEXT");
         addColumnIfMissing(conn, "invoices", "attachment_path", "TEXT");
@@ -342,9 +344,12 @@ public final class SchemaInitializer {
     private void ensureV22OperationsAndCommsSchema(Connection conn) throws SQLException {
         // 1. Add location_type, assigned_station_id, and order assignment/arrival/handover columns if upgrading
         addColumnIfMissing(conn, "warehouse_locations", "location_type", "TEXT NOT NULL DEFAULT 'STORAGE'");
-        boolean addedStationAssignment = addColumnIfMissing(conn, "users", "assigned_station_id", "INTEGER");
-        boolean addedForkliftAssignment = addColumnIfMissing(conn, "orders", "assigned_forklift_id", "INTEGER");
-        addColumnIfMissing(conn, "orders", "dispatch_location_id", "INTEGER");
+        boolean addedStationAssignment = addColumnIfMissing(conn, "users", "assigned_station_id",
+                "INTEGER REFERENCES warehouse_locations(id) ON DELETE SET NULL");
+        boolean addedForkliftAssignment = addColumnIfMissing(conn, "orders", "assigned_forklift_id",
+                "INTEGER REFERENCES users(id) ON DELETE SET NULL");
+        addColumnIfMissing(conn, "orders", "dispatch_location_id",
+                "INTEGER REFERENCES warehouse_locations(id) ON DELETE SET NULL");
         addColumnIfMissing(conn, "orders", "customer_arrived_at", "TEXT");
         addColumnIfMissing(conn, "order_items", "handover_scanned", "INTEGER NOT NULL DEFAULT 0");
 
@@ -606,7 +611,7 @@ public final class SchemaInitializer {
         }
     }
 
-    private String loadSchemaSql() {
+    static String loadSchemaSql() {
         try (InputStream is = SchemaInitializer.class.getResourceAsStream(SCHEMA_RESOURCE)) {
             if (is == null) {
                 throw new DaoException("Missing schema resource: " + SCHEMA_RESOURCE);

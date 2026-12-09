@@ -83,24 +83,13 @@ final class SortingRosterMigration {
         if (conn.getAutoCommit()) {
             throw new SQLException("Rebuilding " + table + " requires a transaction.");
         }
-        String prefix = "CREATE TABLE IF NOT EXISTS " + table + " (";
-        String canonical = SqlScript.statements(schema).stream()
-                .map(statement -> statement.indexOf(prefix) < 0 ? "" : statement.substring(statement.indexOf(prefix)))
-                .filter(statement -> !statement.isEmpty()).findFirst()
-                .orElseThrow(() -> new IllegalStateException("Missing definition of " + table));
         String replacement = table + "_new";
         var existing = columns(conn, table);
+        long sequence = readSequence(conn, table);
         try (var statement = conn.createStatement()) {
-            statement.execute("CREATE TABLE " + replacement + " (" + canonical.substring(prefix.length()));
+            statement.execute("CREATE TABLE " + replacement + " (" + tableDefinition(schema, table));
             var next = columns(conn, replacement);
-            var omitted = existing.entrySet().stream()
-                    .filter(column -> !next.containsKey(column.getKey()) || column.getValue() && !next.get(column.getKey()))
-                    .map(Map.Entry::getKey)
-                    .filter(column -> !retiredColumns.contains(column))
-                    .toList();
-            if (!omitted.isEmpty()) {
-                throw new SQLException("Rebuilding " + table + " would discard columns: " + String.join(", ", omitted));
-            }
+            requireRetainedColumns(table, existing, next, retiredColumns);
             var shared = next.entrySet().stream().filter(Map.Entry::getValue).map(Map.Entry::getKey)
                     .filter(existing::containsKey)
                     .map(column -> '"' + column.replace("\"", "\"\"") + '"')
@@ -109,6 +98,56 @@ final class SortingRosterMigration {
             statement.executeUpdate("INSERT INTO " + replacement + " (" + columns + ") SELECT " + columns + " FROM " + table);
             statement.execute("DROP TABLE " + table);
             statement.execute("ALTER TABLE " + replacement + " RENAME TO " + table);
+        }
+        restoreSequence(conn, table, sequence);
+    }
+
+    static String tableDefinition(String schema, String table) {
+        String prefix = "CREATE TABLE IF NOT EXISTS " + table + " (";
+        return SqlScript.statements(schema).stream()
+                .filter(statement -> statement.contains(prefix))
+                .map(statement -> statement.substring(statement.indexOf(prefix) + prefix.length()))
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("Missing definition of " + table));
+    }
+
+    static void requireRetainedColumns(String table, Map<String, Boolean> existing, Map<String, Boolean> next,
+                                       Set<String> retiredColumns) throws SQLException {
+        var omitted = existing.entrySet().stream()
+                .filter(column -> !next.containsKey(column.getKey()) || column.getValue() && !next.get(column.getKey()))
+                .map(Map.Entry::getKey)
+                .filter(column -> !retiredColumns.contains(column))
+                .toList();
+        if (!omitted.isEmpty()) {
+            throw new SQLException("Rebuilding " + table + " would discard columns: " + String.join(", ", omitted));
+        }
+    }
+
+    private static long readSequence(Connection conn, String table) throws SQLException {
+        try (var stmt = conn.createStatement();
+             var row = stmt.executeQuery("SELECT 1 FROM sqlite_schema WHERE name='sqlite_sequence'")) {
+            if (!row.next()) return 0;
+        }
+        try (var select = conn.prepareStatement("SELECT seq FROM sqlite_sequence WHERE name=?")) {
+            select.setString(1, table);
+            try (var row = select.executeQuery()) {
+                return row.next() ? row.getLong(1) : 0;
+            }
+        }
+    }
+
+    /** A rebuild sees only surviving rows. Keep the high-water mark to prevent reuse of deleted ids. */
+    private static void restoreSequence(Connection conn, String table, long sequence) throws SQLException {
+        if (sequence == 0) return;
+        try (var update = conn.prepareStatement("UPDATE sqlite_sequence SET seq=MAX(seq,?) WHERE name=?")) {
+            update.setLong(1, sequence);
+            update.setString(2, table);
+            if (update.executeUpdate() > 0) return;
+        }
+        try (var insert = conn.prepareStatement("INSERT INTO sqlite_sequence(name,seq) VALUES (?,?)")) {
+            insert.setString(1, table);
+            insert.setLong(2, sequence);
+            insert.executeUpdate();
         }
     }
 
@@ -126,7 +165,7 @@ final class SortingRosterMigration {
     }
 
     /** Includes generated columns in the loss check while restricting the copy to writable columns. */
-    private static Map<String, Boolean> columns(Connection conn, String table) throws SQLException {
+    static Map<String, Boolean> columns(Connection conn, String table) throws SQLException {
         try (var statement = conn.prepareStatement("SELECT name, hidden FROM pragma_table_xinfo(?)")) {
             statement.setString(1, table);
             try (var rows = statement.executeQuery()) {

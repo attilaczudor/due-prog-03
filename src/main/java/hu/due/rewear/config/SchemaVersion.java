@@ -38,11 +38,11 @@ public final class SchemaVersion {
      * <p>Bump this whenever a change to {@code schema.sql} or to the upgrade steps changes what another
      * program would have to understand, and say what changed in {@link #NOTE}.
      */
-    public static final int CURRENT = 1;
+    public static final int CURRENT = 2;
 
     /** What this version is, in one line, for somebody reading the table rather than the code. */
     public static final String NOTE =
-            "56 tables; moments stored as UTC instants, business dates as local dates";
+            "Assignment and partner-type constraints verified. Moments stored as UTC instants and business dates as local dates.";
 
     /** One row of the table: a version this database reached, and when it did. */
     public record Reached(int version, String note, LocalDateTime appliedAt, LocalDateTime recordedAt) {
@@ -61,23 +61,24 @@ public final class SchemaVersion {
      *
      * <p>The table itself is declared in {@code schema.sql} with every other table, because it is one.
      *
-     * @param schemaExisted whether tables were already present before this run, which is the difference
-     *                      between a version this run applied and one that was simply already true
+     * @param alreadyConstrained whether the existing database had the current constraints before startup did any work
      */
-    public static void record(Connection conn, boolean schemaExisted) throws SQLException {
-        if (current(conn).orElse(0) >= CURRENT) {
+    public static void record(Connection conn, boolean alreadyConstrained) throws SQLException {
+        int previous = current(conn).orElse(0);
+        if (previous >= CURRENT) {
             return;
         }
+        boolean predatesRecord = previous == 0 && alreadyConstrained;
         // A plain insert, not one that ignores a clash: whether this database has already reached this
         // version is asked above, and two answers to that question disagreeing is worth hearing about.
         try (var ps = conn.prepareStatement(
                 "INSERT INTO schema_versions(version, note, applied_at, recorded_at) VALUES (?,?,?,?)")) {
             ps.setInt(1, CURRENT);
-            ps.setString(2, schemaExisted
+            ps.setString(2, predatesRecord
                     ? NOTE + " (recorded when versioning was introduced; the schema was already current)"
                     : NOTE);
             // A database that predates the record was brought up to date at a moment nobody wrote down.
-            ps.setString(3, schemaExisted ? null : DaoDateUtil.now());
+            ps.setString(3, predatesRecord ? null : DaoDateUtil.now());
             ps.setString(4, DaoDateUtil.now());
             ps.executeUpdate();
         }

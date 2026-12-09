@@ -25,10 +25,8 @@ final class NavReportForeignKeyMigration {
             stmt.execute("PRAGMA foreign_keys = OFF");
             conn.setAutoCommit(false);
             try {
-                long previousSequence = reportSequence(stmt);
                 SortingRosterMigration.rebuild(conn, schema, REPORTS);
                 SortingRosterMigration.recreateIndexes(conn, schema, REPORTS);
-                restoreSequence(conn, previousSequence);
                 verifyReportReferences(stmt);
                 conn.commit();
             } catch (SQLException | RuntimeException ex) {
@@ -46,27 +44,6 @@ final class NavReportForeignKeyMigration {
                 WHERE "table" = 'invoices' AND "from" = 'invoice_id' AND "to" = 'id'
                 """)) {
             return row.next() && "RESTRICT".equals(row.getString(1));
-        }
-    }
-
-    private static long reportSequence(Statement statement) throws SQLException {
-        try (var row = statement.executeQuery("SELECT seq FROM sqlite_sequence WHERE name='nav_invoice_reports'")) {
-            return row.next() ? row.getLong(1) : 0;
-        }
-    }
-
-    /** A rebuilt table sees only its surviving rows, so SQLite may otherwise reuse a previously allocated id. */
-    private static void restoreSequence(Connection conn, long sequence) throws SQLException {
-        if (sequence == 0) return;
-        try (var update = conn.prepareStatement("UPDATE sqlite_sequence SET seq=MAX(seq,?) WHERE name=?")) {
-            update.setLong(1, sequence);
-            update.setString(2, REPORTS);
-            if (update.executeUpdate() > 0) return;
-        }
-        try (var insert = conn.prepareStatement("INSERT INTO sqlite_sequence(name,seq) VALUES (?,?)")) {
-            insert.setString(1, REPORTS);
-            insert.setLong(2, sequence);
-            insert.executeUpdate();
         }
     }
 

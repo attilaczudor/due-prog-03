@@ -1,5 +1,6 @@
 package hu.due.rewear.service;
 
+import hu.due.rewear.config.AssignmentConstraintsMigration;
 import hu.due.rewear.config.DatabaseManager;
 import hu.due.rewear.dao.SettingsDao;
 import hu.due.rewear.util.BusinessClock;
@@ -369,6 +370,7 @@ public final class BackupService {
                     throw new IOException("Backup file is damaged (SQLite integrity check failed).");
                 }
             }
+            AssignmentConstraintsMigration.validateBackup(conn);
         } catch (SQLException e) {
             throw new IOException("Could not verify backup: " + e.getMessage(), e);
         }
