@@ -1,0 +1,1194 @@
+key,en,hu
+app.title,ReWear WMS — Second-Hand Clothing Warehouse,ReWear WMS — Használt Ruha Raktárkezelő
+app.logout,Sign Out,Kijelentkezés
+startup.progress,Startup progress,Indítás folyamatjelzője
+startup.storage,Preparing document folders,Tárhelymappák előkészítése
+startup.database,Opening the warehouse database,Raktári adatbázis megnyitása
+startup.initial_data,Checking initial warehouse data,Kezdeti raktáradatok ellenőrzése
+startup.timestamp_review,"ReWear kept {0} timestamp value(s) that require review.\nAsk the workspace maintainer to check the database.\nVerify the affected records before using them. The first {1} locations are shown below.","A ReWear megőrzött {0} ellenőrzésre váró időbélyeget.\nAz érintett adatok használata előtt kérje meg a munkaterület karbantartóját az adatbázis ellenőrzésére.\nAz első {1} hely alább látható."
+startup.timestamp_location,{0}.{1} (row {2}),{0}.{1} ({2}. sor)
+startup.services,Loading settings and services,Beállítások és szolgáltatások betöltése
+startup.failed,Could not start ReWear WMS. {0},A ReWear WMS indítása sikertelen. {0}
+common.save,Save,Mentés
+common.cancel,Cancel,Mégse
+common.add,Add,Hozzáadás
+common.edit,Edit,Szerkesztés
+common.delete,Delete,Törlés
+common.deactivate,Deactivate,Inaktiválás
+common.activate,Activate,Aktiválás
+common.search,Search,Keresés
+common.clear,Clear Filters,Szűrők törlése
+common.close,Close,Bezárás
+common.export.csv,Export CSV,CSV exportálás
+common.yes,Yes,Igen
+common.no,No,Nem
+common.all,All,Összes
+common.code,Code,Kód
+common.name.en,Name (EN),Név (EN)
+common.name.hu,Name (HU),Név (HU)
+common.status,Status,Állapot
+common.notes,Notes,Megjegyzés
+common.created_at,Created At,Létrehozva
+common.actions,Actions,Műveletek
+common.kg,kg,kg
+common.error,Error,Hiba
+common.success,Success,Sikeres művelet
+common.warning,Warning,Figyelmeztetés
+common.confirm,Confirm,Megerősítés
+login.title,Sign In to ReWear WMS,Bejelentkezés — ReWear WMS
+login.username,Username,Felhasználónév
+login.password,Password,Jelszó
+login.button,Sign In,Bejelentkezés
+login.failed,Invalid username or password.,Hibás felhasználónév vagy jelszó.
+login.inactive,This user account is deactivated.,Ez a felhasználói fiók inaktív.
+login.demo_hint,"Demo accounts: admin / admin123, manager / manager123, operator / operator123","Teszt fiókok: admin / admin123, manager / manager123, operator / operator123"
+login.login_as,Login as:,Bejelentkezés mint:
+nav.dashboard,Dashboard,Áttekintés
+nav.intake,Package Intake & QR,Csomagfelvétel és QR
+nav.scanner,QR Scanner Station,QR Szkenner Állomás
+nav.inventory,Inventory,Készlet
+nav.locations,Warehouse Locations,Raktárhelyek
+nav.dictionaries,Code Dictionaries,Kódtörzsek
+nav.customers,Customers,Ügyfelek
+nav.orders,Orders,Rendelések
+nav.invoices,Payments,Pénzügyek
+nav.admin,Admin & Maintenance,Admin és Karbantartás
+role.SUPER_ADMIN,Super Administrator,Szuperadmin
+role.ADMIN,Administrator,Adminisztrátor
+role.MANAGER,Warehouse Manager,Raktárvezető
+role.OPERATOR,Station Manager,Állomásvezető
+status.package.IN_STOCK,In Stock,Készleten
+status.package.RESERVED,Reserved,Foglalt
+status.package.SHIPPED,Shipped,Kiszállítva
+status.package.DISCARDED,Discarded,Selejtezve
+status.order.DRAFT,Draft,Piszkozat
+status.order.PACKING,Packing,Összekészítés
+status.order.SHIPPED,Shipped,Kiszállítva
+status.order.CANCELLED,Cancelled,Törölve
+movement.INTAKE,Intake,Bevételezés
+movement.RELOCATE,Relocated,Áthelyezés
+movement.SCAN_VERIFY,Scan Verified,Szkennelve ellenőrizve
+movement.RESERVE,Reserved for Order,Rendeléshez foglalva
+movement.RELEASE,Released to Stock,Készletre visszaadva
+movement.SHIP,Shipped,Kiadva
+movement.DISCARD,Discarded,Selejtezve
+dashboard.title,Warehouse Overview,Raktári Áttekintés
+dashboard.kpi.bales,Packages in Stock,Készleten lévő csomagok
+dashboard.kpi.weight,Total Stock Weight,Összes készletsúly
+dashboard.kpi.today_intake,Today's Intake,Mai bevételezés
+dashboard.kpi.open_orders,Open Orders,Nyitott rendelések
+dashboard.chart.by_quality,Stock Weight (kg) by Quality Grade,Készletsúly (kg) minőség szerint
+dashboard.chart.by_type,Stock Weight (kg) by Garment Type,Készletsúly (kg) terméktípus szerint
+dashboard.recent_movements,Recent Stock Movements,Legutóbbi készletmozgások
+intake.title,New Package Intake & QR Generator,Új csomag felvétele és QR generátor
+intake.target_group,Target Group (What For),Célcsoport (Kinek)
+intake.garment_type,Product / Garment Type,Termék / Ruhatípus
+intake.quality_grade,Quality Grade,Minőségi osztály
+intake.package_type,Package Type,Csomagolás típusa
+intake.weight_kg,Net Weight (kg),Nettó súly (kg)
+intake.location,Warehouse Location,Raktárhely
+intake.quantity,Batch Quantity,Darabszám (köteg)
+intake.generated_code,Generated Product Code,Generált termékkód
+intake.regenerate_hex,New Hex Suffix,Új hex végződés
+intake.save_and_print,Save & Print Preview,Mentés és nyomtatási előnézet
+intake.save_only,Save Package,Csomag mentése
+intake.quick_add.tooltip,Create a new item directly in the app,Új elem létrehozása az alkalmazásban
+intake.quick_add.title,Add New {0},Új elem hozzáadása: {0}
+intake.live_preview,Live QR & Product Code Preview,Élő QR-kód és termékkód előnézet
+intake.capacity_status,Used: {0} / {1} kg (Remaining: {2} kg),Foglalt: {0} / {1} kg (Szabad: {2} kg)
+intake.saved_success,Saved {0} package(s) successfully.,{0} csomag sikeresen elmentve.
+intake.validation.weight,Please enter a valid positive weight (kg).,Kérjük adjon meg érvényes pozitív súlyt (kg).
+intake.validation.select_all,Please select all code segments and a warehouse location.,Kérjük válassza ki az összes kódelemet és a raktárhelyet.
+intake.validation.capacity,Warning: Location capacity ({0} kg) will be exceeded.,Figyelem: A raktárhely kapacitása ({0} kg) túllépésre kerül.
+print.title,Ticket / Label Print Preview,Címke nyomtatási előnézet
+print.preset,Paper / Label Format,Papír / Címke formátum
+print.preset.thermal_100x150,Thermal Label 100 × 150 mm,Hőcímke 100 × 150 mm
+print.preset.thermal_100x100,Thermal Label 100 × 100 mm,Hőcímke 100 × 100 mm
+print.preset.thermal_80x100,Thermal Label 80 × 100 mm,Hőcímke 80 × 100 mm
+print.preset.a6,A6 Logistics Card,A6 Logisztikai kártya
+print.preset.a4_4up,A4 Sheet (4 labels per page),A4 Lap (4 címke / oldal)
+ticket.label.target,Target,Célcsoport
+ticket.label.type,Type,Terméktípus
+ticket.label.quality,Quality,Minőség
+ticket.label.pack,Package,Csomagolás
+print.zoom,Zoom,Nagyítás
+print.copies,Copies,Példányszám
+print.printer,Printer,Nyomtató
+print.no_printers,(System Default / No Printers Detected),(Alapértelmezett / Nem található nyomtató)
+print.page_of,Page {0} / {1},Oldal {0} / {1}
+print.button.print,Print to Printer,Nyomtatás nyomtatóra
+print.button.pdf,Save Label PDF,Címke mentése PDF-be
+print.button.png,Save QR PNG,QR mentése PNG-be
+print.success,Print job submitted successfully.,A nyomtatási feladat elküldve.
+print.exported,Exported to: {0},Sikeresen exportálva: {0}
+scanner.title,QR Code Scanner Station,QR Kód Szkenner Állomás
+scanner.input_label,Scan QR Code (USB/Bluetooth Scanner or Paste + Enter):,QR kód beolvasása (USB/Bluetooth szkenner vagy beillesztés + Enter):
+scanner.scan_button,Lookup Code,Kód keresése
+scanner.from_image,Scan from Image (PNG/JPG),Beolvasás képből (PNG/JPG)
+scanner.demo_pick,Demo Quick-Scan,Demó gyors-szkennelés
+scanner.status.waiting,Waiting for QR scan...,Várakozás QR beolvasásra...
+scanner.status.found,Package found in warehouse database.,Csomag megtalálva a raktári adatbázisban.
+scanner.status.valid_not_found,Valid product code format — not registered in local database.,Érvényes kódszerkezet — nem szerepel a helyi adatbázisban.
+scanner.status.invalid,Invalid QR code format.,Érvénytelen QR kód formátum.
+scanner.status.ambiguous,More than one package has this QR code. Ask a supervisor to check the labels.,Több csomaghoz tartozik ez a QR-kód. Kérd meg a műszakvezetőt a címkék ellenőrzésére.
+status.package.AMBIGUOUS_QR,Duplicate QR code,Ismétlődő QR-kód
+scanner.status.no_qr_in_image,No QR code detected in the selected image.,Nem található QR kód a kiválasztott képen.
+scanner.drop_hint,Tip: You can also drag & drop a QR PNG/JPG image directly onto this screen.,Tipp: QR PNG/JPG képfájlt közvetlenül erre a felületre is behúzhat.
+scanner.history,Package Movement History,Csomag mozgástörténete
+scanner.field.timestamp,Entry Date & Time,Bevételezés ideje
+scanner.field.hex,Hex Suffix,Hex végződés
+scanner.field.operator,Recorded By,Rögzítette
+scanner.relocate.prompt,Select destination warehouse location:,Válassza ki a cél raktárhelyet:
+scanner.verify.done,Stocktake verification recorded.,Leltári ellenőrzés rögzítve.
+scanner.order.select,Select open order to attach this package:,Válasszon nyitott rendelést a csomag hozzáadásához:
+scanner.order.added,Package attached to order {0}.,A csomag hozzáadva a(z) {0} rendeléshez.
+scanner.order.none_open,No open (Draft/Packing) orders available.,Nincs nyitott (Piszkozat/Összekészítés) rendelés.
+scanner.action.relocate,Relocate Shelf,Áthelyezés másik helyre
+scanner.action.verify,Verify Stocktake,Leltári ellenőrzés
+scanner.action.reprint,Reprint Ticket,Címke újranyomtatása
+scanner.action.add_to_order,Add to Open Order,Hozzáadás nyitott rendeléshez
+inventory.title,Warehouse Inventory,Raktári Készlet
+inventory.batch_print,Batch Print Preview (A4 4-up),Csoportos nyomtatási előnézet (A4 4-es)
+inventory.view_details,Details & History,Részletek és előzmények
+inventory.edit_title,Edit Package Details,Csomag adatainak szerkesztése
+inventory.edit.status_workflow,"Use Inventory for discard, Stocktake for quarantine decisions, or Orders for reservation and shipment.","Selejtezéshez a Készletet, karanténdöntéshez a Leltárt, foglaláshoz és kiszállításhoz a Rendeléseket használja."
+inventory.edit.code_changed,QR code updated to match new details — reprint label recommended.,A QR-kód frissült az új adatok alapján — címke újranyomtatása javasolt.
+inventory.discard,Discard Package,Selejtezés
+inventory.discard.confirm,Mark package {0} as DISCARDED?,Biztosan selejtezi a(z) {0} csomagot?
+inventory.select_one,Please select a package from the table first.,Kérjük előbb válasszon ki egy csomagot a táblázatból.
+inventory.summary,{0} package(s) match — Total: {1} kg,{0} csomag felel meg — Összesen: {1} kg
+inventory.showing_first,showing the newest {0},a legújabb {0} látható
+locations.title,Warehouse Locations,Raktárhelyek
+locations.zone,Zone,Zóna
+locations.aisle,Aisle,Sor
+locations.shelf,Shelf,Polc
+locations.capacity,Capacity (kg),Kapacitás (kg)
+locations.used,Used (kg),Foglalt (kg)
+locations.occupancy,Occupancy,Telítettség
+locations.packages_here,Packages Stored at Selected Location,A kiválasztott raktárhelyen tárolt csomagok
+locations.add_title,Add Warehouse Location,Új raktárhely hozzáadása
+locations.edit_title,Edit Warehouse Location,Raktárhely szerkesztése
+dictionaries.title,Product & Package Code Dictionaries,Termék- és Csomagkód Törzsadatok
+dictionaries.tab.targets,Target Groups,Célcsoportok
+dictionaries.tab.garments,Product / Garment Types,Termék / Ruhatípusok
+dictionaries.tab.qualities,Quality Grades,Minőségi osztályok
+dictionaries.tab.packages,Package Types,Csomagolás típusok
+dictionaries.tare_weight,Tare Weight (kg),Tára súly (kg)
+dictionaries.max_weight,Max Weight (kg),Max súly (kg)
+dictionaries.code_hint,"Uppercase letters/digits only (1-8 chars, no hyphens)","Csak nagybetű és szám (1-8 karakter, kötőjel nélkül)"
+dictionaries.in_use,Cannot delete '{0}' because existing packages reference it. Deactivate it instead.,"A(z) '{0}' elem nem törölhető, mert meglévő csomagok hivatkoznak rá. Használja az Inaktiválás funkciót."
+dictionaries.delete_confirm,Delete code '{0}' permanently?,Véglegesen törli a(z) '{0}' kódot?
+customers.title,B2B Customers,B2B Ügyfelek
+customers.company,Company Name,Cégnév
+customers.contact,Contact Person,Kapcsolattartó
+customers.email,Email,E-mail
+customers.phone,Phone,Telefon
+customers.address,Address,Cím
+customers.tax_number,Tax Number,Adószám
+customers.add_title,Add B2B Customer,Új B2B ügyfél hozzáadása
+customers.edit_title,Edit B2B Customer,B2B ügyfél szerkesztése
+orders.title,Orders & Dispatch,Rendelések és Kiszállítás
+orders.new_order,New Order,Új rendelés
+orders.order_number,Order #,Rendelésszám
+orders.customer,Customer,Ügyfél
+orders.total_weight,Total Weight (kg),Összsúly (kg)
+orders.total_price,Total Price,Végösszeg
+orders.items_title,Order Line Items (Allocated Packages),Rendelési tételek (Kiosztott csomagok)
+orders.add_by_scan,Scan QR to Add Bale,QR szkennelése rendeléshez
+orders.scan_placeholder,Scan or enter QR code + Enter...,Olvasson be QR kódot + Enter...
+orders.add_from_stock,Pick from Stock,Kiválasztás készletből
+orders.remove_item,Remove Selected Item,Tétel eltávolítása
+orders.cancel_order,Cancel Order,Rendelés törlése
+orders.active_invoice,Credit the linked invoice before changing the order.,A rendelés módosítása előtt sztornózza a kapcsolódó számlát.
+orders.empty_stock,No available IN_STOCK packages to pick.,Nincs szabad (Készleten lévő) választható csomag.
+orders.select_order,Please select an order first.,Kérjük előbb válasszon ki egy rendelést.
+orders.delivery_note.title,DELIVERY NOTE / PACKING LIST,SZÁLLÍTÓLEVÉL / CSOMAGJEGYZÉK
+orders.delivery_note.signature_sender,Warehouse Dispatch Signature,Raktári kiadó aláírása
+orders.delivery_note.signature_receiver,Customer / Carrier Signature,Átvevő / Fuvarozó aláírása
+admin.title,Administration & Maintenance,Adminisztráció és Karbantartás
+admin.tab.users,Users,Felhasználók
+admin.tab.audit,Log,Log
+admin.tab.database,Database,Adatbázis
+admin.tab.translations,Translations,Fordítások
+admin.user.full_name,Full Name,Teljes név
+admin.user.role,Role,Jogosultság
+admin.user.reset_pw,Reset Password (Optional),Jelszó visszaállítása (opcionális)
+admin.user.edit_hint,Double-click a user or press Enter to edit.,Szerkesztés dupla kattintással vagy az Enter billentyűvel.
+admin.user.edit_denied,You do not have permission to edit this account.,Ehhez a fiókhoz nincs szerkesztési jogosultsága.
+admin.user.cannot_disable_self,You cannot deactivate your own active admin account.,Saját aktív admin fiókját nem inaktiválhatja.
+admin.db.backup,Full Backup (.zip),Teljes mentés (.zip)
+admin.db.restore,Restore Backup (.zip / .db),Mentés visszaállítása (.zip / .db)
+admin.db.backup_running,Creating backup…,Mentés készítése…
+admin.db.restore_running,Restoring backup…,Mentés visszaállítása…
+admin.db.restore_confirm,"Replace the current data with this backup? A .zip restores the database and all invoice, receipt and mail files; a .db restores the database only. The current data is kept aside first.","Lecseréli a jelenlegi adatot erre a mentésre? A .zip az adatbázist és minden számla-, nyugta- és levélfájlt visszaállítja; a .db csak az adatbázist. A jelenlegi adat előbb félre kerül."
+admin.db.restored,Database restored successfully. You will now be signed out so the restored data can load.,"Adatbázis sikeresen visszaállítva. Most kijelentkeztetjük, hogy a visszaállított adatok betöltődjenek."
+admin.i18n.export,Export translations.csv,translations.csv exportálása
+admin.i18n.reload,Load External translations.csv,Külső translations.csv betöltése
+admin.i18n.reset,Reset to Bundled Translations,Alapértelmezett fordítások visszaállítása
+admin.i18n.loaded,Loaded languages: {0},Betöltött nyelvek: {0}
+admin.i18n.alert.title,Translations need attention,A fordítások ellenőrzése szükséges
+admin.i18n.alert.changed,Reload the external translations CSV to apply its changes.,A módosítások alkalmazásához töltse be újra a külső fordítási CSV-fájlt.
+admin.i18n.alert.unavailable,The external translations CSV is unavailable. Select it again or restore the built-in translations.,A külső fordítási CSV-fájl nem érhető el. Válassza ki újra vagy állítsa vissza a beépített fordításokat.
+profile.title,Profile & Account Settings,Profil és fiókbeállítások
+profile.settings.tooltip,Profile & Account Settings,Profil és fiókbeállítások
+profile.avatar.upload,Upload Photo,Kép feltöltése
+profile.avatar.remove,Remove Photo,Kép törlése
+profile.handle,Handle (@username),Handle (@felhasználónév)
+profile.last_name,Last Name,Vezetéknév
+profile.first_name,First Name,Keresztnév
+profile.email,Email Address,E-mail cím
+profile.email.managed,Only a Super Admin can change this address in Users.,Az e-mail címet csak Szuperadmin módosíthatja a Felhasználók menüben.
+profile.phone,Phone / Contact,Telefon / Elérhetőség
+profile.password.section,Change Password (Optional),Jelszó módosítása (opcionális)
+profile.password.current,Current Password,Jelenlegi jelszó
+profile.password.new,New Password,Új jelszó
+profile.password.confirm,Confirm New Password,Új jelszó megerősítése
+profile.saved,Profile settings saved successfully.,A profilbeállítások sikeresen elmentve.
+profile.error.name_required,Both last name and first name are required.,A vezetéknév és a keresztnév megadása is kötelező.
+profile.error.handle_invalid,"Handle must be 3–32 characters (letters, digits, '.', '_', '-').","A handle 3–32 karakter legyen (betűk, számok, '.', '_', '-')."
+profile.error.handle_taken,This handle is already in use by another account.,Ez a handle már foglalt egy másik fiók által.
+profile.error.password_mismatch,New passwords do not match.,Az új jelszavak nem egyeznek.
+profile.error.password_short,New password must be at least 6 characters.,Az új jelszónak legalább 6 karakternek kell lennie.
+profile.error.password_wrong,Current password is incorrect.,A jelenlegi jelszó hibás.
+profile.error.image,Could not read the selected image file.,A kiválasztott képfájl nem olvasható.
+profile.appearance.section,Appearance & Language,Megjelenés és nyelv
+profile.language,Language,Nyelv
+profile.theme,Theme,Téma
+profile.theme.light,Light Mode,Világos mód
+profile.theme.dark,Dark Mode,Sötét mód
+profile.role.section,Role & Permissions,Szerepkör és jogosultságok
+profile.role.label,Account Role,Fiók szerepköre
+profile.role.permissions,Capabilities for selected role:,A kiválasztott szerepkör jogosultságai:
+profile.role.admin_only,Only Administrators can change account roles.,A szerepkör módosításához Adminisztrátor jogosultság szükséges.
+profile.role.super_admin_locked,Super Administrator role is permanent and cannot be changed.,A Szuperadmin szerepkör állandó és nem módosítható.
+profile.perm.core,"Dashboard, Package Intake & QR Printing, QR Scanner, Inventory","Áttekintés, Csomagfelvétel és QR nyomtatás, QR Szkenner, Készlet"
+profile.perm.catalog,Warehouse Locations & Code Dictionaries Management,Raktárhelyek és kódtörzsek kezelése
+profile.perm.orders,"Customers, Orders, Live QR Packing & PDF Delivery Notes","Ügyfelek, rendelések, élő QR összekészítés és PDF szállítólevél"
+profile.perm.admin,"Users & Roles, Audit Log, DB Backup/Restore & CSV Translations","Felhasználók, napló, adatbázis mentés/visszaállítás és CSV fordítások"
+profile.perm.super_admin,Permanent Super Administrator authority (cannot be demoted or deactivated),Állandó Szuperadmin jogosultság (nem fokozható le és nem inaktiválható)
+sidebar.collapse,Collapse sidebar,Oldalsáv összecsukása
+sidebar.expand,Expand sidebar,Oldalsáv kinyitása
+orders.status.label,Order Status,Rendelés állapota
+orders.status.apply,Update Status,Állapot alkalmazása
+orders.status.revert_confirm,Revert this shipped order back to editable status? Allocated packages will return from SHIPPED to RESERVED.,Visszavonja a rendelés kiszállítását? A csomagok KISZÁLLÍTVA állapotból visszakerülnek FOGLALT állapotba.
+orders.documents.preview,Documents (Delivery Note & Invoice),Dokumentumok (Szállítólevél és Számla)
+docpreview.title,Document Preview — Print / Save / Email,Dokumentum előnézet — Nyomtatás / Mentés / E-mail
+docpreview.select_docs,Include documents:,Kiválasztott dokumentumok:
+docpreview.viewing,Previewing:,Előnézet:
+docpreview.send_email,Send by Email,Küldés e-mailben
+docpreview.save_pdf,Save Selected PDF,Kiválasztott PDF mentése
+docpreview.print,Print Selected,Kiválasztottak nyomtatása
+docpreview.none_selected,"Please select at least one document to print, save, or email.",Kérjük jelöljön ki legalább egy dokumentumot a művelethez.
+docpreview.email.title,Send Documents by Email,Dokumentumok küldése e-mailben
+invoice.title,Invoices & Financial Overview,Számlák és Pénzügyi Áttekintés
+invoice.kpi.income,Total Income (Outgoing),Összes bevétel (Kimenő)
+invoice.kpi.expenses,Total Expenses (Incoming),Összes kiadás (Bejövő)
+invoice.kpi.balance,Net Balance (Income − Expenses),Nettó egyenleg (Bevétel − Kiadás)
+invoice.kpi.unpaid,Open / Unpaid Invoices,Fizetésre váró számlák
+invoice.direction,Type,Irányszám / Típus
+invoice.direction.OUTGOING,Outgoing (Income),Kimenő (Bevétel)
+invoice.direction.INCOMING,Incoming (Expense),Bejövő (Kiadás)
+invoice.direction.short.OUTGOING,OUTGOING +,KIMENŐ +
+invoice.direction.short.INCOMING,INCOMING −,BEJÖVŐ −
+invoice.number,Invoice No.,Számlaszám
+invoice.partner,Partner / Vendor,Partner / Szállító
+invoice.category,Category,Kategória
+invoice.category.WHOLESALE_SALES,Wholesale Sales,Nagykereskedelmi értékesítés
+invoice.category.OTHER_INCOME,Other Income,Egyéb bevétel
+invoice.category.RAW_STOCK_PURCHASE,Unsorted Stock Purchase,Ruha / bála beszerzés
+invoice.category.TRANSPORT_LOGISTICS,Transport & Logistics,Szállítás és logisztika
+invoice.category.WAREHOUSE_RENT,Warehouse Rent,Raktárbérlet
+invoice.category.UTILITIES,Utilities & Energy,Rezsi és közmű
+invoice.category.PACKAGING_SUPPLIES,Packaging & Labels,Csomagolóanyag és címke
+invoice.category.OTHER_EXPENSE,Other Expense,Egyéb kiadás
+status.invoice.DRAFT,Draft,Piszkozat
+status.invoice.ISSUED,Issued,Kiállítva
+status.invoice.PAID,Paid,Fizetve
+status.invoice.OVERDUE,Overdue,Lejárt
+status.invoice.CANCELLED,Cancelled,Sztornózva
+invoice.issue_date,Issue Date,Kiállítás dátuma
+invoice.due_date,Due Date,Fizetési határidő
+invoice.net_amount,Net Amount,Nettó összeg
+invoice.vat,VAT,ÁFA
+invoice.gross_amount,Gross Total,Bruttó végösszeg
+invoice.new_outgoing,New Outgoing Invoice,Új kimenő számla
+invoice.new_incoming,New Incoming Expense,Új bejövő számla (Kiadás)
+invoice.manual_entry,(Manual Entry),(Kézi rögzítés)
+invoice.preview_btn,Preview / Print / Email,Előnézet / Nyomtatás / E-mail
+invoice.status_update,Update Status,Állapot mentése
+invoice.item.description,Description,Megnevezés
+invoice.item.qty,Qty,Menny.
+invoice.item.unit,Unit,Egység
+invoice.item.unit_price,Unit Price,Egységár
+invoice.item.line_net,Line Net,Nettó érték
+invoice.pdf.title,Invoice,Számla
+invoice.pdf.seller,Seller / Issuer,Eladó / Kiállító
+invoice.pdf.buyer,Buyer / Bill To,Vevő
+invoice.pdf.issued_by,Issued By,Kiállította
+invoice.pdf.received_by,Received By,Átvette
+invoice.number_optional,Invoice No. (auto if blank),Számlaszám (üresen automatikus)
+invoice.tax_number,Tax Number,Adószám
+invoice.address,Address,Cím
+invoice.email,Email,E-mail
+currency.label,Currency,Deviza
+currency.price_eur_kg,Price (EUR/kg),Ár (EUR/kg)
+currency.price_huf_kg,Price (HUF/kg),Ár (HUF/kg)
+currency.convert_btn,Convert ⇄,Átszámítás ⇄
+customers.preferred_currency,Default Currency,Alapértelmezett deviza
+orders.currency_change_confirm,Switch order {0} to {1} and recalculate all line item prices in {1}?,Átváltja a(z) {0} rendelést {1} devizára és újraszámolja a tételek árait {1} devizában?
+partners.type,Partner Type,Partner típusa
+partners.type.CUSTOMER,Customer (Buyer),Vevő (Ügyfél)
+partners.type.SUPPLIER,Provider (Supplier),Szállító / Szolgáltató
+partners.type.BOTH,Buyer & Provider,Vevő és Szállító
+partners.country,Country,Ország
+partners.filter.all,All Partners,Minden partner
+partners.filter.buyers,Buyers Only,Csak vevők
+partners.filter.suppliers,Providers Only,Csak szállítók
+partners.history,Partner Orders & Invoices,Partner rendelései és számlái
+invoice.tab.list,Invoices,Számlák
+invoice.tab.settings,Invoice Settings,Számlabeállítások
+invoice.tax_type,VAT / Tax Type,ÁFA típus
+invoice.settings.taxes,VAT / Tax Types,ÁFA / Adótípusok
+invoice.settings.currencies,Currencies,Devizák
+invoice.settings.tax_rate,Rate (%),Kulcs (%)
+invoice.settings.country_scope,Country Scope,Ország / Hatály
+invoice.settings.scope.HU,Hungary (HU),Magyarország (HU)
+invoice.settings.scope.EU,EU International (0%),EU nemzetközi (0%)
+invoice.settings.scope.NON_EU,Outside EU (Export),EU-n kívüli (Export)
+invoice.settings.scope.ANY,Any / Manual,Bármely / Kézi
+invoice.settings.symbol,Symbol,Szimbólum
+invoice.settings.decimals,Decimals,Tizedesjegyek
+invoice.settings.in_use,"Existing records reference {0}. Clear Active and save to deactivate it.","A(z) {0} kódra meglévő tételek hivatkoznak. Az inaktiváláshoz törölje az Aktív jelölést és mentse a módosítást."
+invoice.settings.active,Active,Aktív
+invoice.settings.street,Street address,Utca és házszám
+invoice.settings.city,City,Város
+invoice.settings.postal_code,Postal code,Irányítószám
+invoice.export_menu,Reports and exports,Riportok és exportálás
+validation.company_required,Company name is required.,A cégnév megadása kötelező.
+validation.names_bilingual_required,English and Hungarian names are required.,Az angol és a magyar név megadása is kötelező.
+validation.prices_non_negative,Prices must be 0 or greater.,Az árak nem lehetnek negatívak.
+validation.invalid_package_weights,Tare weight must be >= 0 and max weight must be > 0.,"A tára súly >= 0, a max. súly pedig > 0 kell legyen."
+validation.location_fields_required,All fields are required and capacity must be > 0.,"Minden mező kitöltése kötelező, és a kapacitás > 0 kell legyen."
+orders.no_active_buyers,No active buyers available.,Nincs aktív vevő (ügyfél) a rendszerben.
+invoice.settings.company,Seller Company Profile,Eladói cégadatok
+invoice.settings.company_saved,Company profile and bank accounts saved.,A cégadatok és bankszámlaszámok elmentve.
+invoice.settings.iban,IBAN / Account No.,IBAN / Bankszámlaszám
+invoice.reminder.btn,Send Reminder,Fizetési emlékeztető
+invoice.reminder.subject,Payment Reminder — Invoice {0} ({1}),Fizetési emlékeztető — {0} számla ({1})
+invoice.reminder.body,"Dear {0}, please settle invoice {1} ({2}, due {3}) in {4} to IBAN {5}. Best regards, {6}","Tisztelt {0}! Tisztelettel emlékeztetjük a(z) {1} számú, {2} összegű számla kiegyenlítésére (határidő: {3}, deviza: {4}, IBAN: {5}). Üdvözlettel: {6}"
+invoice.reminder.body_no_iban,"Dear {0}, please settle invoice {1} ({2}, due {3}). Best regards, {6}","Tisztelt {0}! Tisztelettel emlékeztetjük a(z) {1} számú, {2} összegű számla kiegyenlítésére (határidő: {3}). Üdvözlettel: {6}"
+invoice.reminder.no_email,No email address is recorded on this invoice.,Ehhez a számlához nincs e-mail cím rögzítve.
+invoice.reminder.opened,Payment reminder draft opened in your email client.,A fizetési emlékeztető piszkozat megnyílt az e-mail kliensben.
+orders.edit_price,Edit Item Price,Tételár módosítása
+orders.edit_price.prompt,Negotiated unit price ({0}/kg) for {1} ({2} kg):,Egyedi egységár ({0}/kg) a(z) {1} csomaghoz ({2} kg):
+invoice.category.CREDIT_NOTE,Credit Note (Reversal),Sztornó számla (Helyesbítés)
+invoice.credit_note.btn,Credit Note,Sztornó számla
+invoice.credit_note.pdf_title,CREDIT NOTE // REVERSAL,SZTORNÓ SZÁMLA // HELYESBÍTÉS
+invoice.credit_note.confirm,Issue an auditable Credit Note reversing invoice {0}?,Kiállít egy sztornó számlát a(z) {0} számla helyesbítésére?
+invoice.credit_note.created,Credit Note {0} issued for {1}.,A(z) {0} sztornó számla kiállítva a(z) {1} számlához.
+invoice.lines.add,+ Add Line,+ Tétel hozzáadása
+invoice.lines.remove,Remove Line,Tétel törlése
+invoice.report.btn,P&L PDF Report,Pénzügyi PDF riport
+invoice.report.pdf_title,Financial P&L & Stock Valuation Report,Pénzügyi eredménykimutatás és készletérték riport
+invoice.report.pnl_section,Per-Currency Profit & Loss Summary (Native Ledgers),Devizánkénti eredményösszesítő (Külön főkönyvek)
+dashboard.valuation.title,Live Warehouse Stock Valuation,Élő raktári készletérték
+dashboard.overdue_alert,! {0} overdue invoice(s),! {0} lejárt számla
+dashboard.kpi.lost_minutes,Minutes lost (yesterday),Kiesett percek (tegnap)
+dashboard.kpi.lost_sub,{0}% available · {1} min waiting,{0}% rendelkezésre · {1} perc várakozás
+dashboard.kpi.no_availability,No sorter hours were rostered,Nem volt beosztott válogatói óra
+dashboard.kpi.sorted_week,"Sorted, 7 days","Válogatva, 7 nap"
+dashboard.kpi.no_sorting,Nothing sorted in the period,Az időszakban nem volt válogatás
+dashboard.kpi.open_issues,Open handover issues,Nyitott átadási tételek
+dashboard.kpi.issues_sub,{0} escalated · {1} overdue,{0} eszkalálva · {1} lejárt
+dashboard.kpi.issues_none,Nothing outstanding,Nincs nyitott tétel
+inventory.bulk_relocate.done,Relocated {0} package(s) to {1}.,{0} csomag áthelyezve ide: {1}.
+invoice.receipt.attach,Attach Receipt,Bizonylat csatolása
+invoice.receipt.view,Receipt Attached,Bizonylat megnyitása
+invoice.receipt.open,Open Receipt,Megnyitás
+invoice.receipt.replace,Replace File,Fájl cseréje
+invoice.receipt.remove,Remove Receipt,Törlés
+invoice.receipt.attached,Receipt attached: {0},Bizonylat csatolva: {0}
+invoice.receipt.removed,Receipt attachment removed.,Bizonylat csatolmány eltávolítva.
+partners.statement.btn,Statement / Aging PDF,Egyenlegközlő / Korosítás PDF
+partners.statement.pdf_title,Partner Account Statement & Aging,Partner egyenlegközlő és korosítás
+partners.statement.aging_section,Multi-Currency Open Balance Aging,Devizánkénti nyitott egyenleg korosítás
+partners.statement.current,Current,Nem lejárt
+partners.statement.total_open,Total Open,Összes nyitott
+admin.tab.system,System,Rendszer
+admin.system.runtime,Runtime Environment & Portable Storage,Futtatókörnyezet és hordozható tárhely
+admin.system.invoice_archive,Invoice archive,Számlaarchívum
+admin.system.receipt_vault,Receipt vault,Bizonylattár
+admin.system.file_count,{0} files,{0} fájl
+admin.system.packages,Bundled Libraries & Dependencies,Csomagolt könyvtárak és függőségek
+admin.system.component,Component,Komponens
+admin.system.version,Version,Verzió
+admin.system.purpose,Purpose,Szerepkör
+common.date,Date,Dátum
+common.info,Information,Információ
+role.SUPPLY_DRIVER,Supply Driver,Alapanyag-targoncás
+nav.transport,Forklift & Transport,Targonca és szállítás
+nav.putaway,Putaway,Betárolás
+nav.staging,Order Staging,Összekészítés
+nav.email,Email,E-mail
+nav.messages,Messages,Üzenetek
+locations.type,Location Type,Hely típusa
+location.type.OPERATOR_STATION,Labelling Station,Címkézőállomás
+location.type.STORAGE,Storage Shelf,Raktárpolc
+location.type.DISPATCH_ZONE,Dispatch / Connection Zone,Kiadó / Összekészítő zóna
+print.presave.title,Pre-Save Product & Label Preview,Mentés előtti termék és címke előnézet
+print.presave.banner,"PRE-SAVE PREVIEW — {0} package(s) for {1} (not yet saved to database)","MENTÉS ELŐTTI ELŐNÉZET — {0} csomag ({1}) — még nincs mentve az adatbázisba"
+print.presave.save_only,Save Only,Csak mentés
+print.presave.save_pdf,Save & Export PDF,Mentés és PDF export
+print.presave.save_print,Save & Print,Mentés és nyomtatás
+transport.tab.putaway,Putaway (Station → Shelf),Betárolás (Állomás → Polc)
+transport.tab.staging,Order Staging (Shelf → Dock),Összekészítés (Polc → Kiadó zóna)
+transport.target_shelf,Target Storage Shelf,Cél raktárpolc
+transport.target_dock,Target Dispatch Zone,Cél kiadó / összekészítő zóna
+transport.btn.move_storage,Move selected packages,Kijelöltek betárolása
+transport.btn.move_dock,Move to Dispatch Zone,Átszállítás kiadó zónába
+transport.select_packages,Select one or more packages first.,Válassz ki legalább egy csomagot!
+transport.already_staged,Selected packages are already in the dispatch zone.,A kijelölt csomagok már a kiadó zónában vannak.
+transport.moved_success,Moved {0} package(s) to {1}.,{0} csomag sikeresen átszállítva ide: {1}.
+transport.putaway.package_scan,Package QR,Csomag QR-kód
+transport.putaway.shelf_scan,Shelf code,Polckód
+transport.putaway.scan_required,Scan the package QR and the shelf code.,Olvasd be a csomag QR-kódját és a polckódot!
+transport.putaway.scan_invalid,Check that the package is awaiting putaway and the shelf is active.,Ellenőrizd a csomag betárolási állapotát és a polc érvényességét!
+transport.putaway.scan_failed,The move could not be saved.,A betárolást nem sikerült menteni.
+transport.putaway.move_scan,Put away scan,Beolvasott csomag betárolása
+transport.putaway.station_setup,Station setup,Állomás beállítása
+transport.putaway.site_prompt,Use the suggested ID for a new site or paste the existing site ID.,Új telephelyhez használd a javasolt azonosítót vagy illeszd be a meglévő telephelyazonosítót!
+transport.putaway.site_invalid,Enter a valid site UUID.,Adj meg érvényes telephely-UUID-t!
+transport.putaway.setup_failed,The station identity could not be saved or read.,Az állomásazonosítót nem sikerült menteni vagy beolvasni.
+transport.putaway.station_identity,Site {0} | Station {1},Telephely {0} | Állomás {1}
+transport.putaway.summary,Waiting at operator stations: {0} package(s),Operátori állomásokon várakozó csomagok: {0} db
+transport.staging.summary,Pending pickup: {0} / Total allocated: {1} package(s),Felvételre vár: {0} / Összes rendelt csomag: {1} db
+transport.status.pickup,PICKUP NEEDED,ELSZÁLLÍTANDÓ
+transport.status.staged,AT DISPATCH,KIADÓ ZÓNÁBAN
+admin.tab.mail,Email Settings,E-mail beállítások
+admin.tab.modules,Roles,Szerepkörök
+admin.modules.info,Toggle which menu modules are enabled for each user role. Super Admin always has full access.,Kapcsold be vagy ki az egyes menümodulokat szerepkörönként. A Szuper Admin mindenhez hozzáfér.
+admin.modules.reset,Reset to Defaults,Alapértelmezések visszaállítása
+admin.modules.reset_confirm,Reset all role module permissions back to default rules?,Visszaállítod az összes szerepkör moduljogosultságait az alapértelmezett szabályokra?
+admin.modules.col.module,Module,Modul
+admin.modules.col.category,Category,Kategória
+admin.modules.always_on,ALWAYS ON,MINDIG AKTÍV
+module.cat.core,Core,Alap
+module.cat.operations,Operations,Operáció
+module.cat.management,Management,Menedzsment
+module.cat.communications,Communications,Kommunikáció
+module.cat.administration,Administration,Adminisztráció
+admin.mail.domain_section,Company Email Domain & Mode,Céges e-mail domain és működési mód
+admin.mail.sim_mode,Offline Demo Mode (local mailbox simulation),Offline demó mód (helyi postafiók szimuláció)
+admin.mail.sync_users,Sync All User Emails,Összes felhasználói e-mail szinkronizálása
+admin.mail.smtp_section,Outgoing Mail Server (SMTP),Kimenő levelezőszerver (SMTP)
+admin.mail.imap_section,Incoming Mail Server (IMAP),Bejövő levelezőszerver (IMAP)
+admin.mail.test_btn,Test Connection,Kapcsolat tesztelése
+admin.mail.credentials_local,"Mail passwords stay on this workstation. After restoring a backup, enter them here if the fields are empty.","A levelezési jelszavak ezen a munkaállomáson maradnak. Visszaállítás után adja meg őket újra, ha a mezők üresek."
+admin.mail.saved,Email gateway settings saved for @{0}.,E-mail beállítások elmentve (@{0}).
+admin.mail.synced,Updated {0} user email(s) to @{1}.,{0} felhasználói e-mail cím frissítve erre a domainre: @{1}.
+email.title,Company Email Client,Vállalati levelező
+email.folder.inbox,Inbox,Beérkező
+email.folder.sent,Sent,Elküldött
+email.folder.drafts,Drafts,Piszkozatok
+email.folder.trash,Trash,Kuka
+email.compose,Compose,Új e-mail
+email.reply,Reply,Válasz
+email.forward,Forward,Továbbítás
+email.toggle_read,Read / Unread,Olvasott / Olvasatlan
+email.sim_btn,Simulate Incoming,Bejövő szimulálása
+email.from,From,Feladó
+email.to,To,Címzett
+email.from_to,From / To,Feladó / Címzett
+email.subject,Subject,Tárgy
+email.attachment,Attachment,Csatolmány
+email.attachment_missing,This attachment is no longer available.,Ez a csatolmány már nem érhető el.
+email.attach,Attach File,Fájl csatolása
+email.recipient_search_placeholder,Type to search or pick recipients...,Keresés név vagy e-mail alapján...
+email.send,Send,Küldés
+email.save_draft,Save Draft,Piszkozat mentése
+email.sent_ok,Email sent successfully.,E-mail sikeresen elküldve.
+email.sent_simulated,External delivery was simulated. Internal recipients received the message.,A külső kézbesítés szimuláció volt. A belső címzettek megkapták az üzenetet.
+email.sim_received,Simulated external partner email received in Inbox.,Szimulált külső partner e-mail megérkezett a Beérkező mappába.
+chat.title,Team Messages,Belső üzenetek
+chat.rooms,Rooms,Szobák
+chat.room_short,Room,Szoba
+chat.direct_messages,Direct Messages,Közvetlen üzenetek
+chat.new_room,Create New Room,Új szoba létrehozása
+chat.new_dm,Start Direct Message,Új közvetlen üzenet
+chat.room_name,Room Name,Szoba neve
+chat.room_topic,Topic,Téma
+chat.members,Members,Résztvevők
+chat.add_member,Add Member,Résztvevő hozzáadása
+chat.all_members_in,All active users are already members of this room.,Minden aktív felhasználó már résztvevője ennek a szobának.
+chat.members_count,{0} member(s),{0} résztvevő
+nav.todo,To-Do,Teendők
+nav.notifications,Notifications,Értesítések
+notifications.title,Operational Notifications,Raktári értesítések
+admin.user.assigned_station,Assigned Labelling Station,Hozzárendelt címkézőállomás
+intake.station_locked_hint,Locked to your assigned labelling station.,A hozzád rendelt címkézőállomáshoz rögzítve.
+todo.title,To-Do Lists,Teendők
+todo.kpi.system,System To-Do Tasks,Rendszer teendők
+todo.kpi.personal,Personal To-Dos (Open / Total),Saját teendők (Nyitott / Összes)
+todo.kpi.notifications,Unread Notifications,Olvasatlan értesítések
+todo.tab.notifications,Notifications,Értesítések
+todo.system.header,System-Populated Tasks (Auto-Ordered by Priority),Rendszer által generált feladatok (prioritás szerint)
+todo.personal.header,Personal To-Do List (Private),Saját teendőlista (Privát)
+todo.personal.add,Add Personal To-Do,Új saját teendő
+todo.personal.toggle,Toggle Done,Kész / Nyitott
+todo.btn.open_target,Open Workspace →,Megnyitás →
+todo.notif.mark_read,Mark Read,Olvasottnak jelölés
+todo.notif.mark_all,Mark All Read,Összes olvasott
+todo.col.priority,Priority,Prioritás
+todo.col.task,Task,Feladat
+todo.col.details,Details,Részletek
+todo.cat.order_staging,Order Staging,Rendelés összekészítés
+todo.cat.putaway,Putaway,Betárolás
+todo.cat.station,My Station,Saját állomás
+todo.cat.intake,Daily Intake,Napi csomagfelvétel
+todo.cat.overdue,Overdue Invoice,Lejárt számla
+todo.cat.ready_ship,Ready to Ship,Kiszállításra kész
+todo.cat.open_order,Open Order,Nyitott rendelés
+todo.cat.capacity,Capacity Alert,Kapacitás figyelmeztetés
+todo.sys.stage_order,Stage {1} package(s) for {0} → Dispatch Zone,{0}: {1} csomag összekészítése a kiadó zónába
+todo.sys.stage_order_detail,Starting shelf: {0},Kiinduló polc: {0}
+todo.sys.putaway_station,Pick up {1} package(s) ({2} kg) from {0} → Shelf,{0}: {1} csomag ({2} kg) felvétele és betárolása polcra
+todo.sys.putaway_detail,Move from Operator Station to Storage Shelf,Átszállítás operátori állomásról raktárpolcra
+todo.sys.my_station,Station {0}: {1} package(s) awaiting forklift ({2}% full),{0} állomás: {1} csomag vár targoncára ({2}% telítettség)
+todo.sys.my_station_detail,Current load: {0} / {1} kg,Jelenlegi terhelés: {0} / {1} kg
+todo.sys.today_intake,Today's sorting intake: {0} package(s) recorded,Mai válogatás: {0} csomag rögzítve
+todo.sys.today_intake_detail,Open Package Intake to create and preview new QR labels,Nyisd meg a Csomagfelvételt új QR címkék létrehozásához
+todo.sys.overdue_inv,Overdue invoice {0} — {1},Lejárt számla: {0} — {1}
+todo.sys.order_ready_ship,Order {0} ({1}) is staged at Dispatch Zone,Rendelés ({0} — {1}) kiadó zónában kiszállításra kész
+todo.sys.order_ready_detail,All {0} package(s) ready at Dispatch Zone,Mind a(z) {0} csomag a kiadó zónában várakozik
+todo.sys.open_order,Open order {0} — {1},Nyitott rendelés: {0} — {1}
+todo.sys.loc_near_full,Location {0} is {1}% full,{0} raktárhely telítettsége: {1}%
+todo.sys.putaway_backlog,{0} package(s) waiting at Operator Stations for forklift,{0} csomag vár betárolásra az operátori állomásokon
+todo.cat.customer_arrived,Customer Arrived,Ügyfél megérkezett
+todo.sys.customer_arrived,CUSTOMER HERE: Hand over {0} ({1}),ÜGYFÉL ITT VAN: {0} ({1}) átadása
+todo.sys.customer_arrived_detail,Open Orders and scan all items at {0} to hand over,Nyisd meg a Rendeléseket és szkenneld be az összes csomagot ({0})
+todo.cat.own_bench,My Bench,Saját pad
+todo.cat.supply,Material Supply,Alapanyag-kiszolgálás
+todo.cat.stoppage,Stoppage,Állásidő
+todo.cat.handover,Shift Handover,Műszakátadás
+todo.cat.yield,Grade Yield,Osztályhozam
+todo.cat.payroll,Payroll,Bérszámfejtés
+todo.sys.own_waiting,"Waiting for material: {0} call(s), the oldest for {1} minutes","Alapanyagra vár: {0} hívás, a legrégebbi {1} perce"
+todo.sys.own_waiting_detail,The supply driver has already been notified.,A targoncás értesítést kapott.
+todo.sys.own_bench_open,{0} run(s) on your bench are not closed,{0} futás nincs lezárva a padodon
+todo.sys.own_bench_open_detail,Enter the input weight you worked through — the day's figures start from it.,Add meg a feldolgozott bemenő súlyt — a napi számok ebből indulnak.
+todo.sys.own_unpacked,{0} bag(s) on your runs are waiting to be packed,{0} zsák vár csomagolásra a futásaidon
+todo.sys.own_unpacked_detail,A bag is not stock until it is packed and registered.,A zsák csak csomagolás és rögzítés után lesz készlet.
+todo.sys.own_target,Today: {0} of {1} kg ({2}%),Ma: {0} / {1} kg ({2}%)
+todo.sys.own_target_detail,Your own day against your team's target.,A saját napod a csapat célértékéhez mérve.
+todo.sys.own_helped,Today you worked {0} kg on other benches,Ma {0} kg-ot dolgoztál más padokon
+todo.sys.own_helped_detail,A helper has no target of their own: the weight counts on the sorter's bench.,A segédnek nincs saját célértéke: a súly a válogató padján számít.
+todo.sys.supply_call,{0} is waiting for material at {1} — {2} min,{0} alapanyagra vár a(z) {1} állomáson — {2} perc
+todo.sys.supply_call_detail,Asked for: {0} · {1},Kért: {0} · {1}
+todo.sys.supply_any_lot,any available collection,bármelyik elérhető tétel
+todo.sys.supply_no_amount,no weight specified,nincs megadva súly
+todo.sys.lot_unstored,Collection {0} ({1} kg) is not stored yet,A(z) {0} tétel ({1} kg) még nincs betárolva
+todo.sys.lot_unstored_detail,Material: {0}. No sorter can call for it until it has a location.,Anyag: {0}. Hely nélkül egy válogató sem tudja kérni.
+todo.sys.stoppage_open,A stoppage is still open: {0},Nyitott állásidő: {0}
+todo.sys.stoppage_open_detail,Started {0} · {1} person(s) · {2},Kezdés: {0} · {1} fő · {2}
+todo.sys.no_reason,no reason recorded yet,még nincs megadva ok
+todo.sys.handover_missing,No handover written for {0} {1},Nincs műszakátadás: {0} {1}
+todo.sys.handover_missing_detail,Write it before the next shift's meeting.,Írd meg a következő műszak eleje előtt.
+todo.sys.handover_unacknowledged,The {0} handover is awaiting sign-off,A(z) {0} műszak átadása aláírásra vár
+todo.sys.handover_unacknowledged_detail,{0} wrote it at {1}.,{0} írta {1}-kor.
+todo.sys.issue_mine,Your handover issue: {1},Rád bízott átadási tétel: {1}
+todo.sys.issue_open,Handover issue with {0}: {1},Átadási tétel ({0}): {1}
+todo.sys.issue_detail,Due {0} · open {1} h,Határidő: {0} · nyitva {1} óra
+todo.sys.issue_escalated,escalated,eszkalálva
+todo.sys.issue_overdue,overdue,lejárt
+todo.sys.calls_waiting,"{0} sorter(s) waiting for material, the oldest for {1} minutes","{0} válogató vár alapanyagra, a legrégebbi {1} perce"
+todo.sys.calls_waiting_detail,Oldest call: {0},Legrégebbi hívás: {0}
+todo.sys.lots_unstored,{0} collection(s) received and not stored,{0} beérkezett tétel nincs betárolva
+todo.sys.lots_unstored_detail,A collection without a location cannot be called for.,Hely nélküli tételt nem lehet kérni.
+todo.sys.bag_backlog,"{0} bag(s) not packed, {1} packed and not registered","{0} zsák nincs csomagolva, {1} csomagolva de nincs rögzítve"
+todo.sys.bag_backlog_detail,Neither counts as stock yet.,Egyik sem számít még készletnek.
+todo.sys.no_yield_baseline,No grade-yield baseline has been captured,Nincs rögzített osztályhozam-alapvonal
+todo.sys.no_yield_baseline_detail,Capture one from a period you would stand behind; until then a shift's grade mix has nothing to be compared against.,"Rögzíts egyet egy olyan időszakból, amelyet vállalni tudsz; addig nincs mihez mérni egy műszak összetételét."
+todo.sys.payroll_no_rate,{0} has no daily rate in {1} as {2},{0} napidíja nincs megadva: {1} / {2}
+todo.sys.payroll_no_rate_detail,The day of {0} cannot be computed without a rate effective by then.,A(z) {0} napi bére nem számolható ki az akkor érvényes díj nélkül.
+todo.sys.payroll_missing_day,{0} sorted on {1} and has no payroll day,"{0} dolgozott {1}-én, de nincs hozzá bérnap"
+todo.sys.payroll_missing_day_detail,{0} kg through the line that day.,Aznap {0} kg ment át a soron.
+todo.sys.payroll_missing_days,{0} people sorted on {1} and have no payroll day,"{0} fő dolgozott {1}-én, és nincs hozzájuk bérnap"
+todo.sys.payroll_missing_days_detail,{0} — add their shifts so the draft covers them,"{0} — vedd fel a műszakokat, hogy a tervezet teljes legyen"
+todo.sys.and_others,and {0} more,és további {0} fő
+transport.scan_collect_label,Scan QR to Collect,QR beolvasás összekészítéshez
+transport.scan_collect_btn,Scan & Collect,Beolvasás és kiadóba
+transport.scan_collected_ok,Scanned {0} for {1} -> placed at {2}.,Beolvasva ({0} — {1}) -> elhelyezve: {2}.
+orders.assign_forklift,Assign Forklift & Dock,Targoncás és zóna
+orders.customer_arrived.btn,Customer Arrived,Ügyfél megérkezett
+orders.customer_arrived.badge,Customer Here,Ügyfél itt van
+orders.customer_arrived.notified,Customer arrival alert sent for {0}.,Ügyfél érkezési értesítés elküldve: {0}.
+order.handover.btn,Customer Handover (QR),Ügyfél átadás (QR)
+order.handover.title,Verified Customer Handover (QR Scan),Ellenőrzött ügyfél átadás (QR szkennelés)
+order.handover.scan_label,Scan Package QR,Csomag QR beolvasása
+order.handover.scan_btn,Verify Scan,Ellenőrzés
+order.handover.scan_selected,Scan Selected,Kijelölt beolvasása
+order.handover.scan_ok,Verified package {0} for handover.,Ellenőrizve az átadáshoz: {0}.
+order.handover.complete_btn,Complete Handover & Ship,Átadás befejezése és kiadás
+order.handover.completed,Order {0} verified & handed over to customer!,A(z) {0} rendelés ellenőrizve és átadva az ügyfélnek!
+order.handover.progress,{0} / {1} scanned,{0} / {1} ellenőrizve
+order.handover.status.scanned,SCANNED,ELLENŐRIZVE
+order.handover.status.pending,PENDING,HÁTRAVAN
+invoice.new,New Invoice,Új számla
+invoice.choose_direction,Choose invoice direction,Válassza ki a számla irányát
+invoice.filter.direction,Direction,Irány
+invoice.filters.show,Show Filters,Szűrők megnyitása
+invoice.filters.hide,Hide Filters,Szűrők bezárása
+invoice.details,Invoice Details,Számla részletei
+smart.manage,Smart Folders,Intelligens mappák
+smart.new,New Smart Folder,Új intelligens mappa
+smart.edit,Edit Smart Folder,Intelligens mappa szerkesztése
+smart.delete,Delete Smart Folder,Intelligens mappa törlése
+smart.delete_confirm,Delete the saved view “{0}”?,Törli a(z) „{0}” mentett nézetet?
+smart.name,Folder Name,Mappa neve
+smart.icon,Folder Icon,Mappaikon
+smart.match_hint,All fields must match. Multiple checked values within a field are alternatives.,Minden mező feltétele számít. Egy mezőben bármely bejelölt érték megfelel.
+smart.invalid_name,Enter a folder name from 1 to 80 characters.,Adjon meg egy 1–80 karakter hosszú mappanevet.
+smart.duplicate,A smart folder with that name already exists.,Már van ilyen nevű intelligens mappa.
+smart.mailbox,Mailboxes,Postafiókmappák
+smart.sender,Sender contains,A feladó tartalmazza
+smart.recipient,Recipient or CC contains,A címzett vagy a másolat címzettje tartalmazza
+smart.subject,Subject contains,A tárgy tartalmazza
+smart.body,Message body contains,Az üzenet szövege tartalmazza
+smart.keywords,Subject or message contains,A tárgy vagy az üzenet tartalmazza
+smart.read,Read,Olvasott
+invoice.filters.active,Show active filters,Aktív szűrők megjelenítése
+invoice.entry.from_order,From Order,Rendelésből
+invoice.entry.order,Order,Rendelés
+invoice.entry.search_order,Search order number or customer…,Rendelésszám vagy ügyfél keresése…
+invoice.entry.search_partner,Search name or tax number…,Név vagy adószám keresése…
+invoice.entry.clear_selection,Clear selection,Kiválasztás törlése
+invoice.entry.customer,Saved Customer,Mentett vevő
+invoice.entry.supplier,Saved Supplier,Mentett szállító
+invoice.entry.attachment,Source Document,Bizonylat
+invoice.entry.choose_file,Choose File,Fájl kiválasztása
+invoice.entry.remove_file,Remove File,Fájl eltávolítása
+invoice.entry.itemized,Line Items,Tételek
+invoice.entry.net_only,Net Total Only,Csak nettó összeg
+invoice.entry.existing,Save opens existing invoice {0}.,A mentés megnyitja a meglévő számlát ({0}).
+invoice.entry.order_locked,To change invoice lines edit the order first.,A tételek módosításához először a rendelést szerkessze.
+invoice.entry.order_required,Select a non-cancelled order with at least one line.,Válasszon legalább egy tételes és nem törölt rendelést.
+invoice.entry.tax_required,Select a VAT type.,Válasszon ÁFA-típust.
+invoice.entry.vat_invalid,Choose a configured VAT type with a matching non-negative rate.,Válasszon a megadott nem negatív kulcshoz tartozó beállított áfatípust.
+invoice.entry.line_description,Enter a description for each invoice line.,Minden számlatételhez adjon meg megnevezést.
+invoice.entry.partner_required,Select a partner or enter the partner name.,Válasszon partnert vagy adja meg a partner nevét.
+invoice.entry.country_invalid,Enter a two-letter country code.,Kétbetűs országkódot adjon meg.
+invoice.entry.total_required,Enter a non-negative net total or add invoice lines.,Adjon meg nem negatív nettó összeget vagy számlatételeket.
+invoice.entry.order_changed,The order changed. Review the updated lines before saving.,A rendelés megváltozott. Mentés előtt ellenőrizze a frissített tételeket.
+invoice.action_denied,You do not have permission to change invoices.,Nincs jogosultsága a számlák módosításához.
+invoice.entry.tax_match,Use the existing partner {0} with this tax number?,A meglévő {0} partnert használja ehhez az adószámhoz?
+invoice.entry.tax_match_multiple,Select an active partner with this tax number or resolve it in Customers.,Válasszon aktív partnert ezzel az adószámmal vagy rendezze az adatot az Ügyfelek nézetben.
+invoice.entry.partner_both,Use {0} as both customer and supplier?,A(z) {0} partner vevő és szállító is legyen?
+admin.tab.nav,NAV Integration,NAV-integráció
+admin.tab.bank,Bank Integration,Banki integráció
+admin.system.schema_version,Schema,Séma
+admin.system.device,This device,Ez az eszköz
+admin.system.change_log,Change log,Változásnapló
+admin.system.changes_recorded,"{0} changes, last number {1}","{0} változás, utolsó sorszám: {1}"
+admin.system.before_the_record,before the record,a nyilvántartás előtt
+admin.system.conflicts,Disagreements,Nézeteltérések
+admin.system.conflicts_open,{0} waiting to be settled,{0} vár eldöntésre
+invoice.folder.all,All Invoices,Összes számla
+bank.accounts,Bank Accounts,Bankszámlák
+bank.add_account,Add Account,Számla hozzáadása
+bank.edit_account,Edit Bank Account,Bankszámla szerkesztése
+bank.add_transaction,Add Transaction,Tranzakció hozzáadása
+bank.institution,Bank,Bank
+bank.account,Account name,Számla neve
+bank.account_reference,IBAN / Account number,IBAN / Bankszámlaszám
+bank.bic,BIC / SWIFT,BIC / SWIFT
+bank.balance,Balance,Egyenleg
+bank.source,Source,Forrás
+bank.demo,Demo,Demó
+bank.manual,Manual,Kézi
+bank.transactions,Transactions,Tranzakciók
+bank.transactions_for,Transactions · {0} ({1}),Tranzakciók · {0} ({1})
+bank.counterparty,Counterparty,Partner
+bank.transaction_reference,Transaction reference,Közlemény
+bank.amount,Amount,Összeg
+bank.totals,{0} balances: {1},{0} egyenlegek: {1}
+bank.opening_date,Opening date (YYYY-MM-DD),Nyitó dátum (ÉÉÉÉ-HH-NN)
+bank.opening_balance,Opening balance,Nyitó egyenleg
+bank.booking_date,Booking date (YYYY-MM-DD),Könyvelés dátuma (ÉÉÉÉ-HH-NN)
+bank.signed_amount,Amount (+ credit / − debit),Összeg (+ jóváírás / − terhelés)
+bank.currency_required,Select an account currency.,Válassza ki a bankszámla devizáját.
+bank.date_invalid,Enter a date in YYYY-MM-DD format.,ÉÉÉÉ-HH-NN formátumban adja meg a dátumot.
+docpreview.email.location,Open file location,Fájl helyének megnyitása
+docpreview.email.bundle_filename,ReWear documents,ReWear dokumentumok
+smart.icons.search,Search icons,Ikonok keresése
+smart.icons.more,Load more,További ikonok
+smart.no_results,No results,Nincs találat
+invoice.filters.partners,Partners and suppliers,Partnerek és szállítók
+invoice.filters.save_folder,Create smart folder,Új intelligens mappa
+invoice.settings.invalid_email,Enter a valid billing email address.,Adjon meg egy érvényes számlázási e-mail-címet.
+role.SORTER,Sorter,Válogató
+role.SORTING_HELPER,Sorting Helper,Válogatósegéd
+nav.sorting,Sorting,Válogatás
+sorting.requests,Raw supply requests,Alapanyagigények
+sorting.bags,Graded bags,Válogatott csomagok
+sorting.teams,Sorting teams,Válogatócsapatok
+sorting.daily,Daily targets and bonuses,Napi célok és bónuszok
+sorting.request.deliver,Confirm delivery,Átadás rögzítése
+sorting.request.report,Report graded bag,Válogatott csomag rögzítése
+sorting.request.finish,Close raw batch,Tétel lezárása
+sorting.request.cancel_confirm,Cancel this raw stock request?,Visszavonja ezt az alapanyagigényt?
+sorting.finish.hint,Return the unprocessed stock to its raw lot.,A feldolgozatlan alapanyagot adja vissza az eredeti tételbe.
+sorting.bag.pack,Pack and send to station,Csomagolás és továbbítás
+sorting.bag.register,Register and print label,Készletre vétel és címkenyomtatás
+sorting.lot.receive,Receive raw stock,Alapanyag bevételezése
+sorting.team.new,New sorting team,Új válogatócsapat
+sorting.team.sorters,Sorting operators,Válogatók
+sorting.team,Team or category,Csapat vagy kategória
+sorting.batch,Batch ID,Tételazonosító
+sorting.bag,Bag ID,Csomagazonosító
+sorting.lot,Raw lot,Alapanyagtétel
+sorting.station,Labelling station,Címkézőállomás
+sorting.target_group,Target group,Célcsoport
+sorting.product,Product type,Terméktípus
+sorting.grade,Quality grade,Minőségi osztály
+sorting.packaging,Packaging,Csomagolás
+sorting.qr,QR code,QR-kód
+sorting.requested_kg,Requested input (kg),Igényelt alapanyag (kg)
+sorting.delivered_kg,Delivered input (kg),Átadott alapanyag (kg)
+sorting.processed_kg,Processed input (kg),Feldolgozott alapanyag (kg)
+sorting.received_kg,Received input (kg),Bevételezett alapanyag (kg)
+sorting.output_kg,Finished output (kg),Késztermék (kg)
+sorting.target_kg,Daily input target (kg),Napi alapanyagcél (kg)
+sorting.bonus_rate,Bonus rate (%),Bónusz mértéke (%)
+sorting.bonus.unset,Rate not set,Mérték nincs beállítva
+sorting.bonus.eligible,Target reached,Cél teljesült
+sorting.bonus.below,Below target,Cél alatt
+sorting.work_day,Work day (YYYY-MM-DD),Munkanap (ÉÉÉÉ-HH-NN)
+sorting.show_day,Show work day,Munkanap megjelenítése
+sorting.requested_at,Requested at,Igénylés ideje
+sorting.delivered_at,Delivered at,Átadás ideje
+sorting.finished_at,Finished at,Lezárás ideje
+sorting.cancelled_at,Cancelled at,Visszavonás ideje
+sorting.received_at,Received at,Bevételezés ideje
+sorting.reported_at,Graded at,Válogatás ideje
+sorting.packed_at,Packed at,Csomagolás ideje
+sorting.registered_at,Registered at,Készletre vétel ideje
+login.supply_driver,Supply Driver,Alapanyag-targoncás
+login.fulfilment_driver,Fulfilment Driver,Kiszállítási targoncás
+orders.delivery_date,Delivery date,Szállítási dátum
+orders.requested_products,Requested products,Megrendelt termékek
+orders.requested_products.short,Products and stock,Termékek és készlet
+orders.requested_products.add,Add product,Termék hozzáadása
+orders.requested_products.remove,Remove product,Termék eltávolítása
+orders.requested_products.allocate,Reserve and start collection,Foglalás és összekészítés
+orders.requested_products.requested,Requested,Megrendelt
+orders.requested_products.reserved,Reserved,Lefoglalt
+orders.requested_products.available,Available in storage,Elérhető a raktárban
+orders.requested_products.shortage,Shortage,Hiány
+orders.webshop.import,Import webshop order,Webshoprendelés importálása
+orders.webshop.format,UTF-8 order file (.properties),UTF-8 rendelésfájl (.properties)
+orders.delivery_date.format,Delivery date (YYYY-MM-DD),Szállítási dátum (ÉÉÉÉ-HH-NN)
+orders.load_order,Verify vehicle loading,Járműrakodás ellenőrzése
+orders.requested_products.allocate_hint,Assign a driver and dock. Resolve stock shortages before reserving.,Foglalás előtt jelöljön ki targoncást és rakodóhelyet. Pótolja a készlethiányt.
+sorting.alert.request,Raw stock request #{0},Alapanyagigény #{0}
+sorting.alert.delivery,Raw stock delivered #{0},Alapanyag átadva #{0}
+sorting.alert.pack,Bag ready for packing #{0},Csomagolásra vár #{0}
+sorting.alert.label,Bag ready for labelling #{0},Címkézésre vár #{0}
+sorting.alert.putaway,Bag ready for putaway #{0},Betárolásra vár #{0}
+sorting.status.requested,Awaiting delivery,Átadásra vár
+sorting.status.delivered,In sorting,Válogatás alatt
+sorting.status.finished,Closed,Lezárva
+sorting.status.cancelled,Cancelled,Visszavonva
+sorting.status.graded,Awaiting packing,Csomagolásra vár
+sorting.status.packed,Awaiting label,Címkézésre vár
+sorting.status.registered,Registered,Készletre véve
+sorting.returned_kg,Returned input (kg),Visszaadott alapanyag (kg)
+sorting.other_kg,Other processed input (kg),Egyéb feldolgozott alapanyag (kg)
+sorting.team.helpers,Sorting helpers,Válogatósegédek
+sorting.packed_by,Packed by,Csomagolta
+nav.payroll,Payroll,Bérszámfejtés
+payroll.workers,Workers,Dolgozók
+payroll.departments,Departments,Részlegek
+payroll.rates,Department rates,Részlegenkénti bérek
+payroll.shifts,Daily shifts,Napi műszakok
+payroll.performance,Daily performance,Napi teljesítmény
+payroll.show_day,Show day,Nap megjelenítése
+payroll.draft_hint,Draft gross amounts,Bruttó bértervezet
+payroll.edit_monthly,Set monthly gross pay,Havi bruttó bér beállítása
+payroll.add_department,Add department,Részleg hozzáadása
+payroll.add_rate,Set department rate,Részlegbér beállítása
+payroll.add_shift,Record shift,Műszak rögzítése
+payroll.shift_delete,Remove this recorded shift?,Eltávolítja ezt a rögzített műszakot?
+payroll.worker,Worker,Dolgozó
+payroll.department,Department,Részleg
+payroll.duty,Duty,Munkakör
+payroll.monthly_gross,Monthly gross (HUF),Havi bruttó (Ft)
+payroll.effective,Effective from (YYYY-MM-DD),Érvényes ettől (ÉÉÉÉ-HH-NN)
+payroll.daily_rate,Daily gross (HUF),Napi bruttó (Ft)
+payroll.bonus_rate,Bonus rate (%),Bónusz mértéke (%)
+payroll.bonus_approved,Approve performance bonus,Teljesítménybónusz jóváhagyása
+payroll.bonus_status,Bonus approved,Bónusz jóváhagyva
+payroll.shift_share,Share of day (%),Műszak aránya (%)
+payroll.shift_gross,Shift gross (HUF),Műszak bruttó (Ft)
+payroll.bonus_gross,Gross bonus (HUF),Bruttó bónusz (Ft)
+payroll.draft_gross,Draft gross (HUF),Bruttó tervezet (Ft)
+payroll.packed_bags,Packed bags,Csomagolt zsákok
+payroll.packed_kg,Packed output (kg),Csomagolt késztermék (kg)
+payroll.active,Active,Aktív
+setup.title,First-time setup,Első indítás beállítása
+setup.intro,"Welcome to ReWear WMS. Choose how this installation starts. The choice is made once; to change it later you would restore a backup.","Üdvözöljük a ReWear WMS-ben. Válassza ki, hogyan induljon ez a telepítés. A választás egyszeri; később csak mentés visszaállításával módosítható."
+setup.mode.company,Set up my company,Saját cég beállítása
+setup.mode.company.desc,"Starts empty, with your own administrator account. Nothing is added except what you tick below.","Üresen indul, a saját rendszergazdai fiókjával. Csak az kerül be, amit alább bejelöl."
+setup.mode.demo,Try the demo workspace,Demó munkaterület kipróbálása
+setup.mode.demo.desc,"Loads a sample warehouse with fictional partners, stock, invoices, mail and chat. It comes with published demo logins, so never use it for real data.","Kitalált partnerekkel, készlettel, számlákkal, levelezéssel és csevegéssel töltött mintaraktár. Nyilvánosan ismert demó belépőkkel jár, ezért valódi adatokhoz soha ne használja."
+setup.company_name,Company name,Cégnév
+setup.last_name,Last name,Vezetéknév
+setup.first_name,First name,Keresztnév
+setup.username,Administrator username,Rendszergazda felhasználóneve
+setup.email,E-mail (optional),E-mail (nem kötelező)
+setup.password,Password (8+ characters),Jelszó (legalább 8 karakter)
+setup.password_confirm,Repeat password,Jelszó újra
+setup.catalogs,"Add the standard clothing catalogues (target groups, garment types, quality grades, package types)","Szokásos ruházati törzsadatok hozzáadása (célcsoportok, ruhatípusok, minőségi osztályok, csomagtípusok)"
+setup.locations,"Add a starter shelf layout (stations, shelves, dispatch dock)","Kezdő polcrend hozzáadása (állomások, polcok, kiadó zóna)"
+setup.continue,Continue,Tovább
+setup.restore,Restore from a backup…,Visszaállítás mentésből…
+setup.restore.empty,"That backup contains no user accounts, so nobody could sign in. Choose another file.","Ez a mentés nem tartalmaz felhasználói fiókot, így senki nem tudna belépni. Válasszon másik fájlt."
+setup.quit,Quit,Kilépés
+setup.error.mismatch,The two passwords do not match.,A két jelszó nem egyezik.
+picklist.title,Pick list,Szedési lista
+picklist.btn,Pick list,Szedési lista
+picklist.collected,Collected {0} of {1} packages ({2}%),{0} / {1} csomag összeszedve ({2}%)
+picklist.remaining_weight,Still to collect: {0} kg,Még összeszedendő: {0} kg
+picklist.empty,Nothing to collect.,Nincs összeszedendő csomag.
+picklist.nothing,"There is nothing to pick. An order needs reserved packages, and a scheduled order also needs an assigned driver and dock.","Nincs mit összeszedni. A rendeléshez foglalt csomagok kellenek, az ütemezett rendeléshez pedig kijelölt sofőr és kiadó zóna is."
+invoice.history.title,History,Előzmények
+invoice.history.when,When,Mikor
+invoice.history.event,Event,Esemény
+invoice.history.by,By,Ki
+invoice.history.note,Note,Megjegyzés
+invoice.event.ISSUED,Issued,Kiállítva
+invoice.event.PAID,Marked paid,Kifizetettnek jelölve
+invoice.event.PAYMENT_WITHDRAWN,Payment withdrawn,Kifizetés visszavonva
+invoice.event.CREDIT_NOTE_ISSUED,Credit note issued,Sztornó számla kiállítva
+invoice.event.CREDIT_NOTE_FOR,Credit note for,Sztornó számla a következőhöz
+sorting.materials,Raw materials,Nyersanyag-tételek
+sorting.lot.material,Material,Anyag
+sorting.lot.area,Collection area,Gyűjtési terület
+sorting.lot.location,Storage location,Tárolóhely
+sorting.lot.awaiting_storage,Awaiting storage,Betárolásra vár
+sorting.lot.store,Store lot,Tétel betárolása
+sorting.lot.call,Call for this material,Alapanyag igénylése
+sorting.lot.call_confirm,"Call for this material? You will not know how much you get until the driver delivers it.","Igényli ezt az alapanyagot? Azt, hogy mennyit kap, csak a targoncás átadásakor tudja meg."
+sorting.lot.select_first,Select a raw material line first.,Előbb válasszon ki egy nyersanyag-tételt.
+sorting.available_amount,Available,Készleten
+sorting.received_amount,Received,Beérkezett
+sorting.alert.lot_received,Raw lot {0} is waiting to be stored,A(z) {0} nyersanyag-tétel betárolásra vár
+role.DELIVERY_DRIVER,Delivery Driver,Kiszállítási targoncás
+role.PRODUCTION_LEAD,Production Manager,Termelési vezető
+role.SHIFT_LEAD,Shift Leader,Műszakvezető
+role.HR_PAYROLL,HR and Payroll,Bérszámfejtés és HR
+nav.rota,Rota,Beosztás
+rota.scale.month,Month,Hónap
+rota.scale.week,Week,Hét
+rota.scale.day,Day,Nap
+rota.today,Today,Ma
+rota.plan,Plan shift,Műszak beosztása
+rota.worker,Worker,Dolgozó
+rota.shift,Shift,Műszak
+rota.shift.MORNING,Morning,Délelőtt
+rota.shift.AFTERNOON,Afternoon,Délután
+rota.shift.NIGHT,Night,Éjszaka
+rota.shift.OFF,Off,Szabadnap
+rota.summary.month,"{0} shifts planned this month","{0} beosztott műszak ebben a hónapban"
+rota.summary.week,"{0} shifts planned this week","{0} beosztott műszak ezen a héten"
+rota.summary.day,"{0} working, {1} off","{0} dolgozik, {1} szabadnapos"
+nav.stocktake,Stocktake,Leltár
+stocktake.scan,Scan QR to count,Leltározandó QR beolvasása
+stocktake.start,Start stocktake,Leltár indítása
+stocktake.count,Count,Rögzítés
+stocktake.close,Close and apply,Lezárás és könyvelés
+stocktake.counted,Counted,Megszámolt tételek
+stocktake.missing,Expected but not found,Hiányzó tételek
+stocktake.none_open,No stocktake is open.,Nincs nyitott leltár.
+stocktake.open_session,"Stocktake #{0} — {1}","#{0} leltár — {1}"
+stocktake.scope,What to count,Mit számolunk
+stocktake.scope.all,Whole warehouse,Teljes raktár
+stocktake.scope.zone,Zone,Zóna
+stocktake.scope.shelf,Shelf,Polc
+stocktake.damaged,Damaged,Sérült
+stocktake.counted_kg,Counted weight (kg),Mért súly (kg)
+stocktake.expected_kg,On record (kg),Nyilvántartás (kg)
+stocktake.expected_at,Recorded at,Nyilvántartás szerint
+stocktake.found_at,Found at,Megtalálva
+stocktake.difference,Difference,Eltérés
+stocktake.outcome.FOUND,Found,Megvan
+stocktake.outcome.MISPLACED,Wrong shelf,Rossz polcon
+stocktake.outcome.REWEIGHED,Weight differs,Súlyeltérés
+stocktake.outcome.DAMAGED,Damaged,Sérült
+stocktake.outcome.UNEXPECTED,Not in this count,Nem e leltár része
+stocktake.summary,"{0} counted, {1} still missing","{0} megszámolva, {1} hiányzik"
+stocktake.history,"No stocktake is open. Earlier sessions: {0}","Nincs nyitott leltár. Korábbi leltárak: {0}"
+stocktake.close_confirm,"Close this stocktake? Misplaced packages move to where they were found, weights are corrected and damaged packages are written off.","Lezárja a leltárt? A rossz polcon talált csomagok a tényleges helyükre kerülnek, a súlyok javítva lesznek, a sérült csomagok pedig leírásra kerülnek."
+stocktake.cancel_confirm,Abandon this stocktake? Nothing will be changed.,Elveti a leltárt? Semmi nem változik.
+stocktake.applied,"{0} moved, {1} reweighed, {2} written off, {3} missing","{0} áthelyezve, {1} újramérve, {2} leírva, {3} hiányzik"
+stocktake.quarantine,In quarantine,Karanténban
+stocktake.return,Return to stock,Visszavétel készletre
+stocktake.write_off,Write off,Leírás
+stocktake.return_confirm,"Return {0} to stock? Give a reason.","Visszaveszi a(z) {0} csomagot készletre? Adja meg az indokot."
+stocktake.write_off_confirm,"Write {0} off for good? Give a reason.","Véglegesen leírja a(z) {0} csomagot? Adja meg az indokot."
+stocktake.select_quarantined,Select a quarantined package first.,Előbb válasszon ki egy karanténban lévő csomagot.
+stocktake.in_quarantine,"{0} in quarantine","{0} csomag karanténban"
+status.package.QUARANTINED,Quarantined,Karanténban
+movement.QUARANTINE,Quarantined,Karanténba helyezve
+movement.QUARANTINE_RELEASE,Returned to stock,Visszavéve készletre
+nav.title,NAV Online Invoice 3.0 — real-time reporting,NAV Online Számla 3.0 — valós idejű adatszolgáltatás
+nav.note,"Outgoing invoices are reported to the tax authority as they are issued. Reporting starts switched off and pointed at the test environment; nothing is sent until a technical user is entered and it is turned on. The password and the two keys are kept outside the database, in {0}, readable only by this account, and they are not included in backups.","A kimenő számlák kiállításkor kerülnek a NAV felé. Az adatszolgáltatás alapértelmezetten kikapcsolt és a teszt környezetre mutat; addig semmi nem indul el, amíg nincs technikai felhasználó megadva és bekapcsolva. A jelszó és a két kulcs az adatbázison kívül, itt tárolódik: {0} — csak ez a felhasználói fiók olvashatja, és a mentésekbe nem kerül bele."
+nav.enabled,Reporting switched on,Adatszolgáltatás bekapcsolva
+nav.environment,NAV environment,NAV-környezet
+nav.endpoint,API base URL,API alap URL
+nav.tax_number,Taxpayer ID (8 digits),Adószám törzsszáma (8 számjegy)
+nav.vat_code,VAT code (1 digit),ÁFA-kód (1 számjegy)
+nav.county_code,County code (2 digits),Megyekód (2 számjegy)
+nav.login,Technical username,Technikai felhasználónév
+nav.password,Technical password,Technikai jelszó
+nav.signing_key,XML signing key,XML-aláírókulcs
+nav.exchange_key,XML exchange key (16 characters),XML-cserekulcs (16 karakter)
+nav.software_id,Software ID,Szoftverazonosító
+nav.software_name,Software name,Szoftver neve
+nav.software_version,Software version,Szoftver verziója
+nav.software_operation,Software operation type,Szoftver működési módja
+nav.developer,Software developer,Szoftver fejlesztője
+nav.developer_contact,Developer contact,Fejlesztő elérhetősége
+nav.developer_country,Developer country code,Fejlesztő országkódja
+nav.developer_tax,Developer tax number,Fejlesztő adószáma
+nav.queue,Reporting queue,Adatszolgáltatási sor
+nav.operation,Operation,Művelet
+nav.transaction,Transaction ID,Tranzakcióazonosító
+nav.message,NAV response,NAV válasza
+nav.save_credentials,Save Credentials,Hitelesítő adatok mentése
+nav.run_queue,Send and Check Now,Küldés és ellenőrzés most
+nav.action_denied,You do not have permission for NAV reporting actions.,Nincs jogosultsága a NAV-adatszolgáltatási műveletekhez.
+nav.retry,Queue Again,Újra sorba
+nav.annul,Request Annulment,Technikai érvénytelenítés kérése
+nav.history,History,Előzmények
+nav.select_row,Select a row first.,Előbb válasszon egy sort.
+nav.required,Complete this field: {0},Töltse ki ezt a mezőt: {0}
+nav.tax_format,Enter the first eight digits of the Hungarian tax number.,Adja meg a magyar adószám első nyolc számjegyét.
+nav.software_format,Use 18 uppercase letters or digits or hyphens in the software ID.,A szoftverazonosító 18 nagybetűből vagy számjegyből vagy kötőjelből álljon.
+nav.country_format,Use a two-letter country code or leave it empty.,Kétbetűs országkódot adjon meg vagy hagyja üresen.
+nav.vat_code_format,The VAT code is a single digit from 1 to 5.,Az ÁFA-kód egyetlen számjegy 1 és 5 között.
+nav.county_format,The county code is two digits.,A megyekód két számjegy.
+nav.credentials_required,Enter the password and both keys.,Adja meg a jelszót és mindkét kulcsot.
+nav.exchange_key_length,The exchange key is exactly 16 characters.,A cserekulcs pontosan 16 karakter.
+nav.credentials_saved,Credentials saved to {0}.,A hitelesítő adatok mentve ide: {0}.
+nav.confirm_production,"This will report real invoices for a real taxpayer. A mistaken report can only be annulled with human approval at NAV. Continue?","Ez valódi számlákat jelent be egy valódi adózó nevében. A téves adatszolgáltatás csak a NAV-nál, emberi jóváhagyással vonható vissza. Folytatja?"
+nav.queue_run,"Sent: {0}. Confirmed: {1}. Failed: {2}. Waiting to retry: {3}. Need review: {4}.","Elküldve: {0}. Visszaigazolva: {1}. Sikertelen: {2}. Újrapróbálásra vár: {3}. Ellenőrizendő: {4}."
+nav.annul_reason,Why is the earlier report wrong?,Miért hibás a korábbi adatszolgáltatás?
+nav.annul_recorded,"Recorded. A technical annulment takes effect only once it is approved on NAVs own web interface.","Rögzítve. A technikai érvénytelenítés csak a NAV saját felületén történő jóváhagyás után lép életbe."
+nav.state.off,Reporting is switched off. Nothing is sent.,Az adatszolgáltatás ki van kapcsolva. Semmi nem kerül elküldésre.
+nav.state.incomplete,Switched on but not usable yet: the technical user or the keys are missing.,"Bekapcsolva, de még nem használható: hiányzik a technikai felhasználó vagy a kulcsok."
+nav.state.test,Reporting to the NAV test environment.,Adatszolgáltatás a NAV teszt környezetébe.
+nav.state.live,Reporting to the live NAV service.,Adatszolgáltatás az éles NAV szolgáltatásba.
+nav.state.unprotected,the credentials file is not restricted to this account,a hitelesítő fájl nincs csak ehhez a fiókhoz korlátozva
+nav.state.pending,Queued,Sorban
+nav.state.verify_submission,Verify with NAV,NAV-ellenőrzés
+nav.verify_message,Check request {0} in NAV before resending.,Újraküldés előtt ellenőrizze a(z) {0} kérést a NAV felületén.
+nav.state.submitted,Sent — awaiting NAV,Elküldve — NAV válaszára vár
+nav.state.done,Reported,Bejelentve
+nav.state.warn,Reported with warnings,Bejelentve figyelmeztetéssel
+nav.state.error,NOT reported,NINCS bejelentve
+nav.state.aborted,NOT reported — NAV aborted,NINCS bejelentve — a NAV megszakította
+nav.state.annul_requested,Annulment requested,Érvénytelenítés kérve
+purchase.lots,Purchase lots,Beszerzési tételek
+purchase.lot,Purchase lot,Beszerzési tétel
+purchase.new,New Purchase Lot,Új beszerzési tétel
+purchase.assess,Assess,Minősítés
+purchase.history,History,Előzmények
+purchase.supplier,Supplier,Beszállító
+purchase.country,Country of origin (2 letters),Származási ország (2 betű)
+purchase.channel,How it arrived,Beérkezés módja
+purchase.gross_kg,Gross weight (kg),Bruttó tömeg (kg)
+purchase.net_kg,Net weight (kg),Nettó tömeg (kg)
+purchase.price_per_kg,Purchase price per kg,Beszerzési ár kg-onként
+purchase.currency,Currency,Pénznem
+purchase.cost,Lot cost,Tétel bekerülési értéke
+purchase.customs_code,Customs code,Vámtarifaszám
+purchase.customs_text,Customs description,Vámtarifa megnevezése
+purchase.legal_status,Legal status,Jogi besorolás
+purchase.assess_place,Where the assessment was made,A minősítés helye
+purchase.assess_basis,What it was based on,A minősítés alapja
+purchase.assessed_by,Assessed by,Minősítette
+purchase.status.unassessed,Not yet assessed,Még nincs minősítve
+purchase.status.waste,Waste,Hulladék
+purchase.status.fit_for_reuse,Fit for re-use,Újrahasználatra alkalmas
+purchase.none_open,"There is no assessed purchase lot with material left. Record one, and assess it, first.","Nincs olyan minősített beszerzési tétel, amelyből még maradt anyag. Előbb rögzítsen egyet és minősítse."
+yield.title,Grade yield,Minőségi kihozatal
+yield.show,Show Period,Időszak mutatása
+yield.by_lot,Yield and Margin of Selected Lot,A kijelölt tétel kihozatala és fedezete
+yield.capture_baseline,Capture Baseline,Viszonyítási alap rögzítése
+yield.from,From,Ettől
+yield.to,To,Eddig
+yield.output_kg,Sorted out (kg),Kiválogatva (kg)
+yield.share,Share of input,Bemenet arányában
+yield.baseline_share,Baseline,Viszonyítási alap
+yield.variance,Variance (points),Eltérés (százalékpont)
+yield.value_eur,Value (EUR),Érték (EUR)
+yield.value_huf,Value (HUF),Érték (HUF)
+yield.residue,"Residue — went in, no graded bag came out","Maradék — bement, de nem lett belőle minősített zsák"
+yield.processed,Processed,Feldolgozva
+yield.recovery,Graded out of input,Minősített kihozatal
+yield.per_kg,Value per processed kg,Feldolgozott kilónkénti érték
+yield.baseline,Baseline,Viszonyítási alap
+yield.no_baseline,no baseline captured yet,még nincs rögzített viszonyítási alap
+yield.nothing_sorted,Nothing was sorted in this period.,Ebben az időszakban nem volt válogatás.
+yield.select_lot,Select a purchase lot first.,Előbb válasszon egy beszerzési tételt.
+yield.margin_of,Yield and margin of,Kihozatal és fedezet:
+yield.cost,Cost,Bekerülési költség
+yield.revenue,Value of output,A kihozatal értéke
+yield.margin,Margin,Fedezet
+yield.baseline_name,Baseline name,A viszonyítási alap neve
+yield.baseline_notes,Notes,Megjegyzés
+yield.baseline_activate,Measure variance against this one,Ehhez mérjük az eltérést
+downtime.title,Stoppages,Leállások
+downtime.from,Stoppages from (YYYY-MM-DD),Leállások ettől (ÉÉÉÉ-HH-NN)
+downtime.to,Stoppages to (YYYY-MM-DD),Leállások eddig (ÉÉÉÉ-HH-NN)
+downtime.show,Show Period,Időszak mutatása
+downtime.record,Record Stoppage,Leállás rögzítése
+downtime.close,It Started Again,Újraindult
+downtime.breakdown,Breakdown,Megoszlás
+downtime.scope,Whose time,Kinek az ideje
+downtime.group,Kind of loss,Veszteség típusa
+downtime.reason,Reason,Ok
+downtime.reason.new,New Reason,Új ok
+downtime.reason.edit,Reword or Retire,Átfogalmazás vagy kivezetés
+downtime.reason.code,Code,Kód
+downtime.reason.en,English wording,Angol megfogalmazás
+downtime.reason.hu,Hungarian wording,Magyar megfogalmazás
+downtime.reason.retire,Take out of use (keeps what was logged under it),Kivezetés (a már rögzített leállások megmaradnak)
+downtime.reason_unknown,Not known yet,Még nem tudni
+downtime.reason_required,A stoppage that has ended needs a reason.,A lezárt leálláshoz okot kell megadni.
+downtime.retired,retired,kivezetve
+downtime.team,Team,Csapat
+downtime.sorter,Sorter,Válogató
+downtime.whole_line,The whole line,Az egész üzem
+downtime.everybody,Everybody in scope,Mindenki az érintettek közül
+downtime.any_station,No particular station,Nem egy adott állomás
+downtime.started,Stopped at (YYYY-MM-DD HH:MM),Leállt ekkor (ÉÉÉÉ-HH-NN ÓÓ:PP)
+downtime.ended,Started again at (leave empty if still stopped),Újraindult ekkor (hagyd üresen ha még áll)
+downtime.minutes,Minutes,Perc
+downtime.people,People,Fő
+downtime.person_minutes,Person-minutes,Főperc
+downtime.attributable,Crew's own time,A csapat saját ideje
+downtime.attributable.yes,Theirs,Övék
+downtime.attributable.no,Not theirs,Nem övék
+downtime.attributable_hint,The crew could have done something about this,A csapat tehetett volna ellene
+downtime.not_theirs,Not theirs,Nem övék
+downtime.opened_by,Recorded by,Rögzítette
+downtime.running,Still stopped,Még áll
+downtime.select_running,Select a stoppage that is still running.,Válassz egy még tartó leállást.
+downtime.nothing_logged,Nothing stopped in this period.,Ebben az időszakban nem volt leállás.
+downtime.stopped,Stopped,Állt
+downtime.availability,Availability,Rendelkezésre állás
+downtime.no_roster,no rostered hours,nincs beosztott óra
+downtime.waiting,Waiting for material (worked out),Anyagra várás (számított)
+downtime.future_time,A stoppage cannot be recorded before it has happened.,A leállást csak annak megtörténte után lehet rögzíteni.
+downtime.overlapping_period,Another stoppage already covers some of these people in this period.,Ebben az időszakban már van leállás az érintettek egy részénél.
+downtime.clock_change_time,Choose a local time outside the skipped or repeated clock-change hour.,Adjon meg az óraátállításkor kimaradó vagy megismétlődő órán kívüli időpontot.
+downtime.min,min,perc
+downtime.group.supply,Material supply,Anyagellátás
+downtime.group.equipment,Equipment,Eszköz
+downtime.group.quality,Quality and rework,Minőség és újramunka
+downtime.group.changeover,Changeover,Átállás
+downtime.group.facility,Building,Épület
+downtime.group.staffing,People,Létszám
+downtime.group.admin,Meetings and admin,Értekezlet és adminisztráció
+downtime.group.external,Outside the floor,Külső ok
+nav.handover,Shift Handover,Műszakátadás
+handover.before_close,Submit the handover after the shift ends.,A műszakátadást a műszak vége után rögzítse.
+handover.sheet,The shift being handed over,Az átadott műszak
+handover.history,Recent handovers,Legutóbbi átadások
+handover.show,Show This Shift,Ez a műszak
+handover.last_shift,Last Shift,Előző műszak
+handover.write,Write Handover,Átadás írása
+handover.pick_up,Sign Handover,Átadás aláírása
+handover.sign_other_supervisor,A different supervisor must sign this handover.,Ezt a műszakátadást egy másik műszakvezetőnek kell aláírnia.
+handover.sign_access,Your role cannot sign handovers.,A szerepkörével nem írhat alá műszakátadást.
+handover.sign_already_signed,This handover has already been signed.,Ezt a műszakátadást már aláírták.
+handover.sign_notification_title,Sign the {0} {1} handover,Aláírásra vár a(z) {0} {1} műszakátadás
+handover.sign_notification_message,{0} submitted this handover. Review it and sign it in ReWear. For the next shift: {1},{0} beküldte a műszakátadást. Ellenőrizze és írja alá a ReWear alkalmazásban. A következő műszaknak: {1}
+handover.add_issue,Add Issue,Nyitott ügy hozzáadása
+handover.resolve,Close Issue,Ügy lezárása
+handover.resolution,What was done about it,Mi történt vele
+handover.issue,Open issue,Nyitott ügy
+handover.issues,Open issues,Nyitott ügyek
+handover.no_issues,Nothing left open.,Semmi nem maradt nyitva.
+handover.open_issues,Open,Nyitott
+handover.owner,Owner,Felelős
+handover.owner_required,Give the issue an owner by name.,Nevezd meg az ügy felelősét.
+handover.due,Wanted by (YYYY-MM-DD),Határidő (ÉÉÉÉ-HH-NN)
+handover.hours_open,Hours open,Nyitva (óra)
+handover.outgoing,Handed over by,Átadta
+handover.picked_up_by,Signed by,Aláírta
+handover.not_picked_up,Awaiting sign-off,Aláírásra vár
+handover.none,No shift has been handed over yet.,Még nem volt műszakátadás.
+handover.none_for_shift,Nothing was handed over for this shift.,Ehhez a műszakhoz nem készült átadás.
+handover.select_issue,Select an open issue first.,Előbb válassz egy nyitott ügyet.
+handover.must_know,Must know before the line starts,Indulás előtt tudni kell
+handover.measured,The shift's own figures,A műszak saját számai
+handover.equipment,Equipment,Eszközök állapota
+handover.staffing,Staffing,Létszám
+handover.safety,Safety,Munkavédelem
+handover.processed,Processed,Feldolgozva
+handover.graded,Graded out,Minősítve
+handover.downtime,Stopped,Állás
+handover.primary_cause,Main cause,Fő ok
+handover.open,Open,Nyitott
+handover.overdue,Past due,Határidőn túl
+handover.escalated,Escalated,Felsőbb szintre került
+handover.resolved,Closed,Lezárva
+transport.transfer.title,Station transfer,Állomások közötti átvitel
+transport.transfer.enrol_first,Enrol this station in Station setup first.,Előbb regisztráld az állomást az Állomás beállítása menüben.
+transport.transfer.my_code,My station code,Saját állomáskód
+transport.transfer.trust,Trust a station,Megbízható állomás felvétele
+transport.transfer.import,Import moves,Mozgások importálása
+transport.transfer.export,Export moves,Mozgások exportálása
+transport.transfer.conflicts,Held moves,Ellenőrizendő mozgások
+transport.transfer.destination,Recipient station,Fogadó állomás
+transport.transfer.after,After recipient position,A fogadó pozíciója után
+transport.transfer.position,Last position received from this station {0},Utoljára fogadott pozíció erről az állomásról {0}
+transport.transfer.no_peer,Exchange station codes before transferring moves.,Mozgások átvitele előtt cseréljetek állomáskódot.
+transport.transfer.trust_prompt,Enter the station code received directly from the other supervisor.,Add meg a másik vezetőtől közvetlenül kapott állomáskódot.
+transport.transfer.trusted,Station is trusted.,Az állomás megbízhatóként rögzítve.
+transport.transfer.trust_failed,The station code was invalid or conflicts with a saved key.,Érvénytelen az állomáskód vagy eltér a mentett kulcstól.
+transport.transfer.position_invalid,Enter a nonnegative recipient position.,Adj meg nemnegatív fogadási pozíciót.
+transport.transfer.empty,There are no moves after that position.,A megadott pozíció után nincs mozgás.
+transport.transfer.exported,Saved {0} moves through position {1}.,{0} mozgás mentve a(z) {1}. pozícióig.
+transport.transfer.export_failed,Could not save the transfer. Choose an unused file name and check the station key.,A fájl nem menthető. Válassz új fájlnevet és ellenőrizd az állomáskulcsot.
+transport.transfer.imported,{0} applied and {1} held. Received through position {2}.,{0} alkalmazva és {1} ellenőrizendő. Fogadva a(z) {2}. pozícióig.
+transport.transfer.import_failed,Could not import the transfer. Check the trusted sender and recipient and import earlier batches first.,Az átvitel sikertelen. Ellenőrizd a feladót és a címzettet és előbb importáld a korábbi kötegeket.
+transport.transfer.source,From station {0},Feladó állomás {0}
+transport.transfer.move,{0}   {1} → {2}   {3},{0}   {1} → {2}   {3}
+transport.transfer.no_conflicts,No held moves have been recorded.,Nincs ellenőrzésre rögzített mozgás.
+transport.transfer.review_failed,Could not open the station transfer records.,Az állomás átviteleinek megnyitása sikertelen.
+transport.transfer.key_failed,Could not open the station signing key.,Az állomás aláírókulcsa nem nyitható meg.
+transport.transfer.file,Putaway transfer (.rwp),Betárolási átvitel (.rwp)
+transport.review.select,Move to review,Ellenőrizendő mozgás
+transport.review.option,{0} · {1} → {2},{0} · {1} → {2}
+transport.review.open,Pending,Függőben
+transport.review.closed,Resolved,Lezárva
+transport.review.reason,Reason for the decision,A döntés indoka
+transport.review.keep,Keep local state,Helyi állapot megtartása
+transport.review.use,Use incoming shelf,Beérkezett polchely alkalmazása
+transport.review.incoming,Incoming {0}   {1} → {2}   {3} · {4},Beérkezett {0}   {1} → {2}   {3} · {4}
+transport.review.observed,Local at import {0} · {1},Helyi állapot importáláskor {0} · {1}
+transport.review.current,Current local state {0} · {1},Jelenlegi helyi állapot {0} · {1}
+transport.review.missing,This package is missing from local stock.,A csomag hiányzik a helyi készletből.
+transport.review.last_move,Latest local relocation {0} → {1}   {2} · {3},Utolsó helyi áthelyezés {0} → {1}   {2} · {3}
+transport.review.decision,Decision {0} · {1} · {2},Döntés {0} · {1} · {2}
+transport.review.result,State at review {0} · {1} → {2},Állapot a felülvizsgálatkor {0} · {1} → {2}
+transport.review.recorded_reason,Reason · {0},Indok · {0}
+transport.review.reason_required,Enter a reason of up to {0} characters.,Adj meg legfeljebb {0} karakteres indoklást.
+transport.review.confirm,Confirm this decision? {0},Megerősíted ezt a döntést? {0}
+transport.review.saved,Decision recorded.,A döntés rögzítve.
+transport.review.changed,The record or local stock changed. Review the current details again.,A rekord vagy a helyi készlet megváltozott. Ellenőrizd újra az aktuális adatokat.
+transport.review.unavailable,The package or shelf is currently ineligible for a putaway correction.,A csomag vagy a polchely jelenleg nem alkalmas a betárolás helyesbítésére.
+transport.review.save_failed,Could not record the decision.,A döntés rögzítése sikertelen.
