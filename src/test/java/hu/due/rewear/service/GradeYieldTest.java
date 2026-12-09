@@ -158,6 +158,15 @@ class GradeYieldTest {
     }
 
     @Test
+    void recoveryBelowOneHundredPercentNeverRoundsUpToIt() {
+        sortRun("YL-NEARLY", "1000", "CR", "999.960");
+
+        var report = yields.report(Scope.all());
+        assertEquals(40, report.processedGrams() - report.outputGrams());
+        assertEquals(new BigDecimal("99.99"), report.recoveryPercent());
+    }
+
+    @Test
     void outputIsValuedAtTheSamePricesTheRestOfTheApplicationUses() {
         sortRun("YL-VAL", "1000", "CR", "100");
 

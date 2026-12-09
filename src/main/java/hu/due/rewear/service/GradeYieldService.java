@@ -111,13 +111,13 @@ public final class GradeYieldService {
             return BigDecimal.valueOf(processedGrams, 3);
         }
 
-        /** What came out as a graded bag, against what went in. */
+        /** The share of input that came out as graded bags, floored to one basis point. */
         public BigDecimal recoveryPercent() {
             if (processedGrams == 0) {
                 return BigDecimal.ZERO;
             }
             return BigDecimal.valueOf(outputGrams).multiply(new BigDecimal("100"))
-                    .divide(BigDecimal.valueOf(processedGrams), 2, RoundingMode.HALF_UP);
+                    .divide(BigDecimal.valueOf(processedGrams), 2, RoundingMode.FLOOR);
         }
 
         /** The value of a kilogram that went into the line, which is the figure a purchase price is judged against. */
