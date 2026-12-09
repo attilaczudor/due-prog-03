@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Supplier;
 
 /**
  * Coordinates B2B customer order lifecycle and atomic, reversible stock reservation/dispatch transitions.
@@ -396,7 +397,7 @@ public final class OrderService {
         if (rawQrCode == null || rawQrCode.isBlank()) {
             throw new IllegalArgumentException("Scan or enter a package QR code.");
         }
-        String code = rawQrCode.trim().toUpperCase(Locale.ROOT);
+        String code = rawQrCode.trim();
         return db.executeInTransaction(conn -> {
             Order order = orderDao.findById(conn, orderId)
                     .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
@@ -409,12 +410,13 @@ public final class OrderService {
                 requireDemandComplete(conn, order);
             }
             verifyHandoverActor(conn, order, managerUserId);
+            Supplier<IllegalArgumentException> outsideOrder = () -> new IllegalArgumentException(
+                    "Package " + code + " does not belong to order " + order.orderNumber() + ".");
+            InventoryPackage pkg = packageDao.findByQrCode(conn, code).orElseThrow(outsideOrder);
             OrderItem match = orderItemDao.findByOrderId(conn, orderId).stream()
-                    .filter(item -> item.packageQrCode().equalsIgnoreCase(code))
+                    .filter(item -> item.packageId() == pkg.id())
                     .findFirst()
-                    .orElseThrow(() -> new IllegalArgumentException(
-                            "Package " + code + " does not belong to order " + order.orderNumber() + "."));
-            InventoryPackage pkg = packageDao.findById(conn, match.packageId()).orElseThrow();
+                    .orElseThrow(outsideOrder);
             validatePickupPackage(order, pkg);
             if (match.handoverScanned()) {
                 return match;

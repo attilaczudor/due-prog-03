@@ -24,7 +24,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -85,7 +84,7 @@ public final class LocalPutawayExchange {
     public record CurrentStock(long packageId, long locationId, String location, PackageStatus status,
                                long movementCount, StockMovement lastRelocation) { }
 
-    public record ReviewPreview(Review review, CurrentStock current, boolean canUseIncoming) { }
+    public record ReviewPreview(Review review, CurrentStock current, boolean canUseIncoming, boolean ambiguousQr) { }
 
     public static final class ReviewChangedException extends IllegalStateException {
         private ReviewChangedException() {
@@ -182,7 +181,7 @@ public final class LocalPutawayExchange {
         if (rawQr == null || rawQr.isBlank()) {
             throw new IllegalArgumentException("Scan or enter a package QR code.");
         }
-        return packages.findByQrCode(conn, rawQr.strip().toUpperCase(Locale.ROOT))
+        return packages.findByQrCode(conn, rawQr.strip())
                 .orElseThrow(() -> new IllegalArgumentException("Unknown package."));
     }
 
@@ -268,7 +267,8 @@ public final class LocalPutawayExchange {
         if (recordedCursor) {
             throw new IllegalArgumentException("The sending station reused a processed position.");
         }
-        var pkg = packages.findByQrCode(conn, move.packageQr()).orElse(null);
+        var match = packages.matchQrCode(conn, move.packageQr());
+        var pkg = match.item();
         var shelf = storageShelf(conn, move.toLocation());
         boolean canApply = pkg != null && shelf.isPresent() && pkg.status() == PackageStatus.IN_STOCK
                 && pkg.locationCode().equals(move.fromLocation())
@@ -279,8 +279,10 @@ public final class LocalPutawayExchange {
         if (canApply) {
             transport.putawayToStorage(conn, List.of(pkg.id()), shelf.orElseThrow().id(), receiver.id());
         }
+        String observedStatus = pkg == null ? null : pkg.status().name();
+        if (match.ambiguous()) observedStatus = "AMBIGUOUS_QR";
         var result = new Receipt(move, canApply ? Outcome.APPLIED : Outcome.HELD,
-                pkg == null ? null : pkg.locationCode(), pkg == null ? null : pkg.status().name());
+                pkg == null ? null : pkg.locationCode(), observedStatus);
         store(conn, result, receiver.id());
         return result;
     }
@@ -312,10 +314,11 @@ public final class LocalPutawayExchange {
         requireSupervisor();
         return db.executeInTransaction(conn -> {
             Review review = review(conn, receiptId);
-            CurrentStock stock = currentStock(conn, review.receipt().move().packageQr());
+            var match = packages.matchQrCode(conn, review.receipt().move().packageQr());
+            CurrentStock stock = currentStock(conn, match.item());
             boolean available = review.resolution() == null
                     && eligibleForCorrection(conn, stock) && storageShelf(conn, review.receipt().move().toLocation()).isPresent();
-            return new ReviewPreview(review, stock, available);
+            return new ReviewPreview(review, stock, available, match.ambiguous());
         });
     }
 
@@ -329,8 +332,10 @@ public final class LocalPutawayExchange {
         db.executeInImmediateTransaction(conn -> {
             Review latest = review(conn, preview.review().id());
             Move move = latest.receipt().move();
-            CurrentStock stock = currentStock(conn, move.packageQr());
-            if (latest.resolution() != null || !latest.equals(preview.review()) || !Objects.equals(stock, preview.current())) {
+            var match = packages.matchQrCode(conn, move.packageQr());
+            CurrentStock stock = currentStock(conn, match.item());
+            if (latest.resolution() != null || !latest.equals(preview.review()) || match.ambiguous() != preview.ambiguousQr()
+                    || !Objects.equals(stock, preview.current())) {
                 throw new ReviewChangedException();
             }
             String resultingLocation = stock == null ? null : stock.location();
@@ -367,8 +372,7 @@ public final class LocalPutawayExchange {
         return new Review(row.getLong("id"), readReceipt(row), resolution);
     }
 
-    private CurrentStock currentStock(Connection conn, String packageQr) throws SQLException {
-        var pkg = packages.findByQrCode(conn, packageQr).orElse(null);
+    private CurrentStock currentStock(Connection conn, InventoryPackage pkg) throws SQLException {
         return pkg == null ? null : new CurrentStock(pkg.id(), pkg.locationId(), pkg.locationCode(), pkg.status(),
                 movements.countForPackage(conn, pkg.id()), movements.findLastRelocation(conn, pkg.id()).orElse(null));
     }

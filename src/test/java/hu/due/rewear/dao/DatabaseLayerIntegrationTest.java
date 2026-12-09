@@ -3,6 +3,7 @@ package hu.due.rewear.dao;
 import hu.due.rewear.config.DatabaseManager;
 import hu.due.rewear.config.DemoDataSeeder;
 import hu.due.rewear.config.SchemaInitializer;
+import hu.due.rewear.fixtures.PackageQrFixture;
 import hu.due.rewear.model.CategoryWeightStat;
 import hu.due.rewear.model.InventoryPackage;
 import hu.due.rewear.model.MovementType;
@@ -24,6 +25,7 @@ import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -130,6 +132,46 @@ class DatabaseLayerIntegrationTest {
                         tgId, gtId, qgId, ptId, 99999L, BigDecimal.TEN, "AA",
                         PackageStatus.IN_STOCK, null, admin.id(), BusinessClock.now())
         ));
+    }
+
+    @Test
+    void insertingAnotherSpellingOfAPackageQrIsRejected() {
+        var original = packageDao.findByQrCode("2026-11-12-11-23-L-TSH-A-A-25-3F").orElseThrow();
+        assertThrows(DaoException.class,
+                () -> PackageQrFixture.copyPackage(db, original.id(), original.qrCode().toLowerCase(Locale.ROOT)));
+    }
+
+    @Test
+    void caseInsensitiveQrLookupsUseAnIndexAndRejectRenamesIntoACollision() throws Exception {
+        var original = packageDao.findByQrCode("2026-11-12-11-23-L-TSH-A-A-25-3F").orElseThrow();
+        String lower = original.qrCode().toLowerCase(Locale.ROOT);
+        long otherId = PackageQrFixture.copyPackage(db, original.id(), "ANOTHER-PACKAGE");
+        assertThrows(DaoException.class, () -> updateQr(otherId, lower));
+        assertEquals("ANOTHER-PACKAGE", packageDao.findById(otherId).orElseThrow().qrCode());
+
+        updateQr(original.id(), lower);
+        long resolvedId = db.executeInTransaction(conn -> packageDao.findByQrCode(conn, original.qrCode()).orElseThrow().id());
+        assertEquals(original.id(), resolvedId);
+        assertEquals(lower, packageDao.findByQrCode(" " + original.qrCode() + " ").orElseThrow().qrCode());
+        assertTrue(packageDao.existsByQrCode(original.qrCode()));
+
+        try (var conn = db.getConnection(); var stmt = conn.createStatement(); var row = stmt.executeQuery("""
+                EXPLAIN QUERY PLAN SELECT id FROM inventory_packages WHERE qr_code = 'FIXTURE' COLLATE NOCASE LIMIT 2
+                """)) {
+            assertTrue(row.next());
+            assertTrue(row.getString("detail").contains("SEARCH")
+                    && row.getString("detail").contains("idx_packages_qr_code_nocase"), row.getString("detail"));
+        }
+    }
+
+    private void updateQr(long id, String qr) {
+        db.runInTransaction(conn -> {
+            try (var update = conn.prepareStatement("UPDATE inventory_packages SET qr_code=? WHERE id=?")) {
+                update.setString(1, qr);
+                update.setLong(2, id);
+                update.executeUpdate();
+            }
+        });
     }
 
     @Test

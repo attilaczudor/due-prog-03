@@ -3,6 +3,8 @@ package hu.due.rewear.service;
 import hu.due.rewear.config.AppContext;
 import hu.due.rewear.config.AppPreferences;
 import hu.due.rewear.config.DatabaseManager;
+import hu.due.rewear.dao.InventoryPackageDao.AmbiguousQrCodeException;
+import hu.due.rewear.fixtures.PackageQrFixture;
 import hu.due.rewear.i18n.I18nManager;
 import hu.due.rewear.model.InventoryPackage;
 import hu.due.rewear.model.LocationType;
@@ -22,6 +24,7 @@ import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -458,6 +461,40 @@ class LocalPutawayExchangeTest {
         assertThrows(java.nio.file.FileAlreadyExistsException.class,
                 () -> left.getPutawayTransfer().exportTo(file, receiver.stationId(), 0));
         assertTrue(java.util.Arrays.equals(intact, Files.readAllBytes(file)));
+    }
+
+    @Test
+    void duplicateLegacyLabelsAreBlockedLocallyAndHeldOnSignedImport() throws Exception {
+        String variant = item.qrCode().toLowerCase(Locale.ROOT);
+        long duplicate = PackageQrFixture.addLegacyVariant(right.getDatabaseManager(), item.id(), variant);
+        var outgoing = left.getPutawayTransfer();
+        var incoming = right.getPutawayTransfer();
+        outgoing.trust(incoming.stationCode());
+        incoming.trust(outgoing.stationCode());
+        var exchange = right.getLocalPutawayExchange();
+        String shelf = shelves.get(0).code();
+        int before = movements(right);
+
+        assertThrows(AmbiguousQrCodeException.class, () -> exchange.scanPutaway(variant, shelf));
+        var scan = right.getScannerService().scanCode(variant);
+        assertEquals(ScannerService.ScanOutcome.AMBIGUOUS_QR, scan.outcome());
+        assertTrue(scan.inventoryPackage() == null && scan.history().isEmpty());
+
+        left.getLocalPutawayExchange().putaway(item.qrCode(), shelf);
+        Path file = tempDir.resolve("ambiguous.rwp");
+        var sent = outgoing.exportTo(file, receiver.stationId(), 0);
+        var batch = incoming.preview(file);
+        assertEquals(new PutawayTransfer.ImportResult(0, 1, sent.lastCursor()), incoming.receive(batch));
+        assertEquals(new PutawayTransfer.ImportResult(0, 1, sent.lastCursor()), incoming.receive(batch));
+        var review = exchange.reviews().get(0);
+        assertEquals("AMBIGUOUS_QR", review.receipt().observedStatus());
+        var preview = exchange.previewReview(review.id());
+        assertTrue(preview.ambiguousQr());
+        assertFalse(preview.canUseIncoming());
+        assertThrows(ReviewChangedException.class, () -> exchange.resolve(preview, Decision.USE_INCOMING, "Duplicate label"));
+        assertEquals(item.locationId(), current(right).locationId());
+        assertEquals(item.locationId(), right.getPackageDao().findById(duplicate).orElseThrow().locationId());
+        assertEquals(before, movements(right));
     }
 
     @Test

@@ -3,6 +3,8 @@ package hu.due.rewear.ui;
 import hu.due.rewear.config.AppContext;
 import hu.due.rewear.config.AppPreferences;
 import hu.due.rewear.config.DatabaseManager;
+import hu.due.rewear.dao.InventoryPackageDao.AmbiguousQrCodeException;
+import hu.due.rewear.fixtures.PackageQrFixture;
 import hu.due.rewear.i18n.I18nManager;
 import hu.due.rewear.model.AppNotification;
 import hu.due.rewear.model.InventoryPackage;
@@ -14,12 +16,18 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import javax.imageio.ImageIO;
+import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.GraphicsEnvironment;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -27,11 +35,13 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WarehouseRefreshTest {
@@ -174,6 +184,104 @@ class WarehouseRefreshTest {
             assertEquals(packages.get(1).qrCode(), outgoing.get(0).move().packageQr());
             assertEquals(forklift.username(), outgoing.get(0).move().actorUsername());
         });
+    }
+
+    @Test
+    void putawayShowsTheDuplicateLabelWarningWithoutMovingEitherPackage() throws Exception {
+        var station = location(LocationType.OPERATOR_STATION);
+        var shelf = location(LocationType.STORAGE);
+        var pkg = packagesAt(station).get(0);
+        String lower = pkg.qrCode().toLowerCase(Locale.ROOT);
+        long duplicate = PackageQrFixture.addLegacyVariant(ctx.getDatabaseManager(), pkg.id(), lower);
+        var i18n = ctx.getI18n();
+        try {
+            for (String language : List.of("en", "hu")) {
+                i18n.setLanguage(language);
+                SwingUtilities.invokeAndWait(() -> {
+                    var view = new TransportView(ctx, TransportView.Mode.PUTAWAY);
+                    view.refreshData();
+                    var qr = fieldLabelled(view, i18n.t("transport.putaway.package_scan"));
+                    var shelfField = fieldLabelled(view, i18n.t("transport.putaway.shelf_scan"));
+                    assertNotNull(qr);
+                    assertNotNull(shelfField);
+                    qr.setText(lower);
+                    shelfField.setText(shelf.code());
+                    shelfField.postActionEvent();
+                    assertTrue(hasLabel(view, i18n.t("scanner.status.ambiguous")));
+                    assertEquals(lower, qr.getText());
+                    paintDuplicateWarning(view, language);
+                });
+            }
+        } finally {
+            i18n.setLanguage("en");
+        }
+        assertEquals(station.id(), ctx.getPackageDao().findById(pkg.id()).orElseThrow().locationId());
+        assertEquals(station.id(), ctx.getPackageDao().findById(duplicate).orElseThrow().locationId());
+
+        var dict = ctx.getDictionaryDao();
+        var edited = ctx.getInventoryService().updatePackageDetails(duplicate, dict.findTargetGroups(true).get(0),
+                dict.findGarmentTypes(true).get(0), dict.findQualityGrades(true).get(0), dict.findPackageTypes(true).get(0),
+                station, pkg.weightKg(), pkg.status(), "Label awaiting verification", managerId);
+        assertEquals(lower, edited.qrCode());
+        assertEquals("Label awaiting verification", edited.notes());
+    }
+
+    @Test
+    void stocktakeAndOrderScansRejectACollisionOutsideTheSelectedOrder() {
+        var shelf = location(LocationType.STORAGE);
+        var dock = location(LocationType.DISPATCH_ZONE);
+        var pkg = packagesAt(shelf).get(0);
+        String lower = pkg.qrCode().toLowerCase(Locale.ROOT);
+        long duplicate = PackageQrFixture.addLegacyVariant(ctx.getDatabaseManager(), pkg.id(), lower);
+        var stocktake = ctx.getStocktakeService();
+        var session = stocktake.open(null, shelf.id(), "Duplicate labels");
+        assertThrows(AmbiguousQrCodeException.class, () -> stocktake.count(session.id(), lower, null, false, null));
+        assertTrue(stocktake.counts(session.id()).isEmpty());
+
+        var orders = ctx.getOrderService();
+        long customer = ctx.getCustomerDao().findAll(true).get(0).id();
+        var order = orders.createOrder(customer, "Duplicate labels", managerId);
+        orders.addPackageToOrder(order.id(), pkg.id(), BigDecimal.TEN, managerId);
+        orders.markCustomerArrived(order.id());
+        assertThrows(AmbiguousQrCodeException.class, () -> ctx.getTransportService()
+                .scanAndCollectForOrder(lower, dock.id(), managerId, false));
+        assertThrows(AmbiguousQrCodeException.class, () -> orders.scanOrderItemForHandover(order.id(), lower, managerId));
+        var line = ctx.getOrderItemDao().findByOrderId(order.id()).get(0);
+        assertFalse(line.handoverScanned());
+        assertEquals(shelf.id(), ctx.getPackageDao().findById(pkg.id()).orElseThrow().locationId());
+        assertEquals(shelf.id(), ctx.getPackageDao().findById(duplicate).orElseThrow().locationId());
+    }
+
+    private static boolean hasLabel(Container root, String text) {
+        for (Component child : root.getComponents()) {
+            if (child instanceof JLabel label && text.equals(label.getText())) return true;
+            if (child instanceof Container container && hasLabel(container, text)) return true;
+        }
+        return false;
+    }
+
+    private static void paintDuplicateWarning(TransportView view, String language) {
+        String shotDir = System.getProperty("shot.dir");
+        if (shotDir == null || GraphicsEnvironment.isHeadless()) return;
+        var frame = new JFrame();
+        try {
+            frame.setContentPane(view);
+            frame.setSize(1000, 420);
+            frame.addNotify();
+            frame.validate();
+            var image = new BufferedImage(view.getWidth(), view.getHeight(), BufferedImage.TYPE_INT_RGB);
+            var graphics = image.createGraphics();
+            try {
+                view.printAll(graphics);
+            } finally {
+                graphics.dispose();
+            }
+            ImageIO.write(image, "png", Path.of(shotDir, "putaway-duplicate-qr-" + language + ".png").toFile());
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        } finally {
+            frame.dispose();
+        }
     }
 
     private static JTextField fieldLabelled(Container root, String text) {

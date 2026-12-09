@@ -2,6 +2,7 @@ package hu.due.rewear.ui;
 
 import hu.due.rewear.config.AppContext;
 import hu.due.rewear.config.ThemeManager;
+import hu.due.rewear.dao.InventoryPackageDao.AmbiguousQrCodeException;
 import hu.due.rewear.model.InventoryPackage;
 import hu.due.rewear.model.LocationType;
 import hu.due.rewear.model.Stocktake.Count;
@@ -139,6 +140,9 @@ public final class StocktakeView extends JPanel implements NavigableView {
         try {
             action.run();
             refreshData();
+        } catch (AmbiguousQrCodeException ex) {
+            feedbackLabel.setText(t("scanner.status.ambiguous"));
+            scanField.selectAll();
         } catch (RuntimeException ex) {
             feedbackLabel.setText(t("common.warning") + " — " + ex.getMessage());
         }

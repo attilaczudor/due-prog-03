@@ -18,6 +18,7 @@ public final class ScannerService {
 
     public enum ScanOutcome {
         FOUND_IN_DB,
+        AMBIGUOUS_QR,
         VALID_FORMAT_NOT_IN_DB,
         INVALID_FORMAT,
         IMAGE_NO_QR_FOUND
@@ -57,7 +58,12 @@ public final class ScannerService {
         }
 
         Optional<ParsedProductCode> parsedOpt = codeService.parse(trimmed);
-        Optional<InventoryPackage> pkgOpt = packageDao.findByQrCode(trimmed);
+        Optional<InventoryPackage> pkgOpt;
+        try {
+            pkgOpt = packageDao.findByQrCode(trimmed);
+        } catch (InventoryPackageDao.AmbiguousQrCodeException ex) {
+            return new ScanResult(ScanOutcome.AMBIGUOUS_QR, trimmed, null, null, List.of());
+        }
 
         if (pkgOpt.isPresent()) {
             InventoryPackage pkg = pkgOpt.get();

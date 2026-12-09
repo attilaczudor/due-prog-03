@@ -422,7 +422,7 @@ CREATE TABLE IF NOT EXISTS user_todos (
 );
 
 -- Performance Indexes
-CREATE INDEX IF NOT EXISTS idx_packages_qr_code ON inventory_packages(qr_code);
+CREATE INDEX IF NOT EXISTS idx_packages_qr_code_nocase ON inventory_packages(qr_code COLLATE NOCASE);
 CREATE INDEX IF NOT EXISTS idx_packages_status ON inventory_packages(status);
 CREATE INDEX IF NOT EXISTS idx_packages_location ON inventory_packages(location_id);
 CREATE INDEX IF NOT EXISTS idx_packages_created_at ON inventory_packages(created_at);

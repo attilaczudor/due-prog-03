@@ -19,7 +19,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -199,14 +198,13 @@ public final class TransportService {
         if (rawQrCode == null || rawQrCode.isBlank()) {
             throw new IllegalArgumentException("Scan or enter a package QR code.");
         }
-        String qr = rawQrCode.trim().toUpperCase(Locale.ROOT);
+        String qr = rawQrCode.trim();
         Long driverFilter = enforceAssignedDriver ? driverUserId : null;
         Map<Long, StagingTask> readyOrders = new LinkedHashMap<>();
         StagingTask result = db.executeInTransaction(conn -> {
-            List<StagingTask> matches = queryStaging(conn, driverFilter, " AND ip.qr_code = ?", qr);
-            if (matches.isEmpty()) {
-                matches = queryStaging(conn, driverFilter, " AND ip.qr_code = ? COLLATE NOCASE", qr);
-            }
+            long packageId = packageDao.findByQrCode(conn, qr).orElseThrow(() -> new IllegalArgumentException(
+                    "Package " + qr + " must match one eligible open order.")).id();
+            List<StagingTask> matches = queryStaging(conn, driverFilter, " AND ip.id = ?", packageId);
             if (matches.size() != 1) {
                 throw new IllegalArgumentException("Package " + qr + " must match one eligible open order.");
             }

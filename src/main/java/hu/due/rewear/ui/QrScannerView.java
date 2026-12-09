@@ -403,6 +403,10 @@ public final class QrScannerView extends JPanel implements NavigableView {
                         new Color(0xFEE2E2), new Color(0x991B1B));
                 clearDetailCard();
             }
+            case AMBIGUOUS_QR -> {
+                setBanner(i18n.t("scanner.status.ambiguous"), new Color(0xFEE2E2), new Color(0x991B1B));
+                clearDetailCard();
+            }
         }
     }
 

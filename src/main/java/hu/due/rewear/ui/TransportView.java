@@ -1,6 +1,7 @@
 package hu.due.rewear.ui;
 
 import hu.due.rewear.config.AppContext;
+import hu.due.rewear.dao.InventoryPackageDao.AmbiguousQrCodeException;
 import hu.due.rewear.config.ThemeManager;
 import hu.due.rewear.i18n.I18nManager;
 import hu.due.rewear.model.InventoryPackage;
@@ -249,6 +250,9 @@ public final class TransportView extends JPanel implements NavigableView {
             refreshData();
             scanFeedbackLabel.setText(i18n.t("transport.scan_collected_ok", done.qrCode(),
                     done.orderNumber(), done.currentLocationCode()));
+        } catch (AmbiguousQrCodeException ex) {
+            scanFeedbackLabel.setText(i18n.t("scanner.status.ambiguous"));
+            scanCollectField.selectAll();
         } catch (Exception ex) {
             scanFeedbackLabel.setText(i18n.t("common.warning") + " — " + ex.getMessage());
             scanCollectField.selectAll();
@@ -269,6 +273,11 @@ public final class TransportView extends JPanel implements NavigableView {
             packageScanField.setText("");
             shelfScanField.setText("");
             putawayFeedbackLabel.setText(i18n.t("transport.moved_success", 1, shelf));
+        } catch (AmbiguousQrCodeException ex) {
+            putawayFeedbackLabel.setText(i18n.t("scanner.status.ambiguous"));
+            packageScanField.selectAll();
+            packageScanField.requestFocusInWindow();
+            return;
         } catch (IllegalArgumentException | IllegalStateException ex) {
             putawayFeedbackLabel.setText(i18n.t("transport.putaway.scan_invalid"));
             return;

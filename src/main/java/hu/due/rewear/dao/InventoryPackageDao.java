@@ -27,6 +27,14 @@ import java.util.Locale;
  */
 public final class InventoryPackageDao {
 
+    public static final class AmbiguousQrCodeException extends IllegalArgumentException {
+        private AmbiguousQrCodeException(String qrCode) {
+            super("More than one package has QR code " + qrCode + ".");
+        }
+    }
+
+    public record QrMatch(InventoryPackage item, boolean ambiguous) { }
+
     private static final String BASE_SELECT = """
             SELECT ip.id, ip.qr_code,
                    ip.target_group_id, tg.code AS tg_code, tg.name_en AS tg_en, tg.name_hu AS tg_hu,
@@ -99,7 +107,7 @@ public final class InventoryPackageDao {
 
     /** Transaction-aware overload that reuses the caller's active SQLite {@link Connection}. */
     public boolean existsByQrCode(Connection conn, String qrCode) throws SQLException {
-        String sql = "SELECT 1 FROM inventory_packages WHERE upper(qr_code) = upper(?) LIMIT 1";
+        String sql = "SELECT 1 FROM inventory_packages WHERE qr_code = ? COLLATE NOCASE LIMIT 1";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, qrCode.trim());
             try (ResultSet rs = ps.executeQuery()) {
@@ -147,26 +155,27 @@ public final class InventoryPackageDao {
 
     /** Transaction-aware lookup: the caller's connection sees its own uncommitted changes. */
     public Optional<InventoryPackage> findByQrCode(Connection conn, String qrCode) throws SQLException {
-        String sql = BASE_SELECT + " WHERE ip.qr_code = ?";
+        QrMatch match = matchQrCode(conn, qrCode);
+        if (match.ambiguous()) throw new AmbiguousQrCodeException(qrCode);
+        return Optional.ofNullable(match.item());
+    }
+
+    public QrMatch matchQrCode(Connection conn, String qrCode) throws SQLException {
+        String sql = "SELECT id FROM inventory_packages WHERE qr_code = ? COLLATE NOCASE LIMIT 2";
+        long id;
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, qrCode);
+            ps.setString(1, qrCode.trim());
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? Optional.of(mapRow(rs)) : Optional.empty();
+                if (!rs.next()) return new QrMatch(null, false);
+                id = rs.getLong(1);
+                if (rs.next()) return new QrMatch(null, true);
             }
         }
+        return new QrMatch(findById(conn, id).orElse(null), false);
     }
 
     public Optional<InventoryPackage> findByQrCode(String qrCode) {
-        String sql = BASE_SELECT + " WHERE upper(ip.qr_code) = upper(?)";
-        try (Connection conn = db.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, qrCode.trim());
-            try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? Optional.of(mapRow(rs)) : Optional.empty();
-            }
-        } catch (SQLException e) {
-            throw new DaoException("Failed to find package by QR code: " + qrCode, e);
-        }
+        return db.executeInTransaction(conn -> findByQrCode(conn, qrCode));
     }
 
     public List<InventoryPackage> findPutawayQueue() {
@@ -363,7 +372,7 @@ public final class InventoryPackageDao {
                 WHERE id = ?
                 """;
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, qrCode.trim().toUpperCase(Locale.ROOT));
+            ps.setString(1, qrCode);
             ps.setLong(2, targetGroupId);
             ps.setLong(3, garmentTypeId);
             ps.setLong(4, qualityGradeId);

@@ -490,7 +490,9 @@ public final class InventoryService {
             );
 
             String resolvedQr;
-            if (preferredQr.equalsIgnoreCase(existing.qrCode()) || !packageDao.existsByQrCode(conn, preferredQr)) {
+            if (preferredQr.equalsIgnoreCase(existing.qrCode())) {
+                resolvedQr = existing.qrCode();
+            } else if (!packageDao.existsByQrCode(conn, preferredQr)) {
                 resolvedQr = preferredQr;
             } else {
                 resolvedQr = codeService.generateUniqueCode(

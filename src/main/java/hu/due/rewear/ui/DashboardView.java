@@ -176,9 +176,6 @@ public final class DashboardView extends JPanel implements NavigableView {
 
     private void openMovementPackageDetails(StockMovement movement) {
         Optional<InventoryPackage> pkgOpt = ctx.getPackageDao().findById(movement.packageId());
-        if (pkgOpt.isEmpty() && movement.packageQrCode() != null) {
-            pkgOpt = ctx.getPackageDao().findByQrCode(movement.packageQrCode());
-        }
         if (pkgOpt.isPresent()) {
             Window owner = SwingUtilities.getWindowAncestor(this);
             if (EditPackageDialog.showDialog(owner, ctx, pkgOpt.get()) != null) {

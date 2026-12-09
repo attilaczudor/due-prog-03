@@ -1,6 +1,7 @@
 package hu.due.rewear.ui;
 
 import hu.due.rewear.config.AppContext;
+import hu.due.rewear.dao.InventoryPackageDao.AmbiguousQrCodeException;
 import hu.due.rewear.config.ThemeManager;
 import hu.due.rewear.i18n.I18nManager;
 import hu.due.rewear.model.CurrencyCode;
@@ -429,20 +430,24 @@ public final class OrdersView extends JPanel implements NavigableView {
         String raw = scanQrField.getText().trim();
         if (raw.isEmpty()) return;
 
-        Optional<InventoryPackage> pkgOpt = ctx.getPackageDao().findByQrCode(raw);
-        if (pkgOpt.isEmpty()) {
-            JOptionPane.showMessageDialog(this, i18n.t("scanner.status.valid_not_found") + " [" + raw + "]",
-                    i18n.t("common.warning"), JOptionPane.WARNING_MESSAGE);
-            scanQrField.selectAll();
-            return;
-        }
         try {
+            Optional<InventoryPackage> pkgOpt = ctx.getPackageDao().findByQrCode(raw);
+            if (pkgOpt.isEmpty()) {
+                JOptionPane.showMessageDialog(this, i18n.t("scanner.status.valid_not_found") + " [" + raw + "]",
+                        i18n.t("common.warning"), JOptionPane.WARNING_MESSAGE);
+                scanQrField.selectAll();
+                return;
+            }
             InventoryPackage pkg = pkgOpt.get();
             ctx.getOrderService().addPackageToOrder(order.id(), pkg.id(), null, ctx.getSession().requireCurrentUser().id());
             Toolkit.getDefaultToolkit().beep();
             scanQrField.setText("");
             refreshDataSelecting(order.id());
             scanQrField.requestFocusInWindow();
+        } catch (AmbiguousQrCodeException ex) {
+            JOptionPane.showMessageDialog(this, i18n.t("scanner.status.ambiguous"),
+                    i18n.t("common.warning"), JOptionPane.WARNING_MESSAGE);
+            scanQrField.selectAll();
         } catch (Exception ex) {
             showOrderChangeError(ex);
         }

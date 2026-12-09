@@ -201,7 +201,7 @@ public final class StocktakeService {
      */
     public Count count(long sessionId, String rawQrCode, BigDecimal countedKg, boolean damaged, String note) {
         User actor = requireCounter();
-        String qr = rawQrCode == null ? "" : rawQrCode.strip().toUpperCase(Locale.ROOT);
+        String qr = rawQrCode == null ? "" : rawQrCode.strip();
         if (qr.isEmpty()) {
             throw new IllegalArgumentException("Scan or enter a package QR code.");
         }

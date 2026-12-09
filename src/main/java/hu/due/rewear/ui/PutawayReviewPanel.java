@@ -129,8 +129,14 @@ final class PutawayReviewPanel extends JPanel {
                 move.toLocation(), move.actorUsername(), localTime(move.occurredAt())))
                 .append('\n').append(i18n.t("transport.transfer.source", move.origin().stationId()))
                 .append("\n\n").append(i18n.t("transport.review.observed", value(receipt.observedLocation()), status(receipt.observedStatus())))
-                .append('\n').append(stock == null ? i18n.t("transport.review.missing")
-                        : i18n.t("transport.review.current", stock.location(), status(stock.status().name())));
+                .append('\n');
+        if (selected.ambiguousQr()) {
+            text.append(i18n.t("scanner.status.ambiguous"));
+        } else if (stock == null) {
+            text.append(i18n.t("transport.review.missing"));
+        } else {
+            text.append(i18n.t("transport.review.current", stock.location(), status(stock.status().name())));
+        }
         if (stock != null && stock.lastRelocation() != null) {
             var movement = stock.lastRelocation();
             text.append('\n').append(i18n.t("transport.review.last_move", value(movement.fromLocationCode()),

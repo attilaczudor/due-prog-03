@@ -92,6 +92,7 @@ public final class SchemaInitializer {
         // it is filled here rather than with the first-run sample data — but only when it is empty.
         new DowntimeReasonStarterList(dbManager).ensure();
         dbManager.runInTransaction(conn -> {
+            installPackageQrGuards(conn);
             SchemaVersion.record(conn, existed[0]);
             // This installation registers itself before the triggers go on, so that the first change
             // anybody makes already says which machine it was made on.
@@ -103,6 +104,27 @@ public final class SchemaInitializer {
         LOG.info("SQLite schema initialized at {} (version {})",
                 dbManager.getDatabasePath(), SchemaVersion.CURRENT);
         return timestamps;
+    }
+
+    private static void installPackageQrGuards(Connection conn) throws SQLException {
+        // Existing collisions must remain available for warehouse review. Prevent introducing any new ones.
+        try (Statement stmt = conn.createStatement()) {
+            stmt.execute("DROP INDEX IF EXISTS idx_packages_qr_code");
+            stmt.execute("""
+                    CREATE TRIGGER IF NOT EXISTS guard_package_qr_insert
+                    BEFORE INSERT ON inventory_packages
+                    WHEN EXISTS (SELECT 1 FROM inventory_packages WHERE qr_code = NEW.qr_code COLLATE NOCASE)
+                    BEGIN SELECT RAISE(ABORT, 'The package QR code is already registered'); END
+                    """);
+            stmt.execute("""
+                    CREATE TRIGGER IF NOT EXISTS guard_package_qr_update
+                    BEFORE UPDATE OF qr_code ON inventory_packages
+                    WHEN OLD.qr_code IS NOT NEW.qr_code AND EXISTS (
+                        SELECT 1 FROM inventory_packages WHERE qr_code = NEW.qr_code COLLATE NOCASE AND id <> OLD.id
+                    )
+                    BEGIN SELECT RAISE(ABORT, 'The package QR code is already registered'); END
+                    """);
+        }
     }
 
     private void addLegacySyncConflictSource(Connection conn) throws SQLException {

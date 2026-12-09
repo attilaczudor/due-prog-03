@@ -2,6 +2,7 @@ package hu.due.rewear.ui;
 
 import hu.due.rewear.config.AppContext;
 import hu.due.rewear.config.ThemeManager;
+import hu.due.rewear.dao.InventoryPackageDao.AmbiguousQrCodeException;
 import hu.due.rewear.i18n.I18nManager;
 import hu.due.rewear.model.Order;
 import hu.due.rewear.model.OrderItem;
@@ -160,8 +161,9 @@ public final class OrderHandoverDialog extends JDialog {
             reloadItems();
             scanField.requestFocusInWindow();
         } catch (Exception ex) {
-            feedbackLabel.setText("! " + ex.getMessage());
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.warning"), JOptionPane.WARNING_MESSAGE);
+            String message = ex instanceof AmbiguousQrCodeException ? i18n.t("scanner.status.ambiguous") : ex.getMessage();
+            feedbackLabel.setText("! " + message);
+            JOptionPane.showMessageDialog(this, message, i18n.t("common.warning"), JOptionPane.WARNING_MESSAGE);
             scanField.selectAll();
             scanField.requestFocusInWindow();
         }

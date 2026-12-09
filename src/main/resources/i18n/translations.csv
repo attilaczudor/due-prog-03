@@ -130,6 +130,8 @@ scanner.status.waiting,Waiting for QR scan...,Várakozás QR beolvasásra...
 scanner.status.found,Package found in warehouse database.,Csomag megtalálva a raktári adatbázisban.
 scanner.status.valid_not_found,Valid product code format — not registered in local database.,Érvényes kódszerkezet — nem szerepel a helyi adatbázisban.
 scanner.status.invalid,Invalid QR code format.,Érvénytelen QR kód formátum.
+scanner.status.ambiguous,More than one package has this QR code. Ask a supervisor to check the labels.,Több csomaghoz tartozik ez a QR-kód. Kérd meg a műszakvezetőt a címkék ellenőrzésére.
+status.package.AMBIGUOUS_QR,Duplicate QR code,Ismétlődő QR-kód
 scanner.status.no_qr_in_image,No QR code detected in the selected image.,Nem található QR kód a kiválasztott képen.
 scanner.drop_hint,Tip: You can also drag & drop a QR PNG/JPG image directly onto this screen.,Tipp: QR PNG/JPG képfájlt közvetlenül erre a felületre is behúzhat.
 scanner.history,Package Movement History,Csomag mozgástörténete

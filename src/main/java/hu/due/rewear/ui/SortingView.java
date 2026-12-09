@@ -1,6 +1,7 @@
 package hu.due.rewear.ui;
 
 import hu.due.rewear.config.AppContext;
+import hu.due.rewear.dao.InventoryPackageDao.AmbiguousQrCodeException;
 import hu.due.rewear.model.LocationType;
 import hu.due.rewear.model.RoleCode;
 import hu.due.rewear.model.User;
@@ -406,6 +407,8 @@ final class SortingView extends JPanel implements NavigableView {
             try {
                 action.run();
                 refreshData();
+            } catch (AmbiguousQrCodeException ex) {
+                JOptionPane.showMessageDialog(this, t("scanner.status.ambiguous"), t("common.warning"), JOptionPane.WARNING_MESSAGE);
             } catch (RuntimeException ex) {
                 JOptionPane.showMessageDialog(this, ex.getMessage(), t("common.error"), JOptionPane.ERROR_MESSAGE);
             }
