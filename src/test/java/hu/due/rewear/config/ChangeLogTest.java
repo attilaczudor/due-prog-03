@@ -1,6 +1,8 @@
 package hu.due.rewear.config;
 
 import hu.due.rewear.dao.ChangeLogDao;
+import hu.due.rewear.dao.DaoException;
+import hu.due.rewear.fixtures.PackageQrFixture;
 import hu.due.rewear.i18n.I18nManager;
 import hu.due.rewear.model.LocationType;
 import hu.due.rewear.model.User;
@@ -20,6 +22,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -77,12 +80,16 @@ class ChangeLogTest {
                 new BigDecimal("14.5"), 1, null, null, operator.id()).get(0).id();
     }
 
-    private List<String> triggerNames() throws SQLException {
+    private List<String> auditTriggerNames() throws SQLException {
         List<String> names = new ArrayList<>();
         try (Connection conn = ctx.getDatabaseManager().getConnection();
              Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery(
-                     "SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name")) {
+             ResultSet rs = stmt.executeQuery("""
+                     SELECT name FROM sqlite_master
+                     WHERE type = 'trigger'
+                       AND (name GLOB 'log_*' OR instr(lower(sql), 'insert into change_log') > 0)
+                     ORDER BY name
+                     """)) {
             while (rs.next()) {
                 names.add(rs.getString(1));
             }
@@ -199,8 +206,8 @@ class ChangeLogTest {
     }
 
     @Test
-    void everyLoggedTableHasItsThreeTriggersAndNothingElseHasAny() throws SQLException {
-        List<String> actual = triggerNames();
+    void everyLoggedTableHasItsThreeAuditTriggersAndNoOtherTableIsLogged() throws SQLException {
+        List<String> actual = auditTriggerNames();
         List<String> expected = ChangeLog.triggerNames().stream().sorted().toList();
 
         assertEquals(expected, actual,
@@ -213,22 +220,30 @@ class ChangeLogTest {
     void theLogCanBeTurnedOffForWorkThatIsNotWorkAndComesBackOnAfterwards() throws SQLException {
         long before = log.count();
 
-        ChangeLog.withoutLogging(ctx.getDatabaseManager(), this::makeAPackage);
+        ChangeLog.withoutLogging(ctx.getDatabaseManager(), () -> {
+            long id = makeAPackage();
+            String qr = ctx.getPackageDao().findById(id).orElseThrow().qrCode();
+            String alternateQr = qr.toLowerCase(Locale.ROOT);
+            assertFalse(qr.equals(alternateQr), "The fixture must exercise the case-insensitive guard");
+            DaoException rejected = assertThrows(DaoException.class, () -> PackageQrFixture.copyPackage(
+                    ctx.getDatabaseManager(), id, alternateQr));
+            assertTrue(rejected.getCause().getMessage().contains("The package QR code is already registered"));
+        });
 
         assertEquals(before, log.count(), "Nothing was recorded while the log was off");
-        assertEquals(ChangeLog.triggerNames().size(), triggerNames().size(), "And it is back on");
-        makeAPackage();
-        assertTrue(log.count() > before, "Recording again");
+        long id = makeAPackage();
+        assertEquals(1, log.forRow("inventory_packages", id).size(), "Recording again");
     }
 
     @Test
-    void theLogComesBackOnEvenWhenTheWorkFails() throws SQLException {
+    void theLogComesBackOnEvenWhenTheWorkFails() {
         assertThrows(IllegalStateException.class, () -> ChangeLog.withoutLogging(
                 ctx.getDatabaseManager(), () -> {
                     throw new IllegalStateException("the seeding fell over");
                 }));
 
-        assertEquals(ChangeLog.triggerNames().size(), triggerNames().size(),
+        long id = makeAPackage();
+        assertEquals(1, log.forRow("inventory_packages", id).size(),
                 "An installation that quietly stops recording is worse than one that fails loudly");
     }
 
