@@ -118,11 +118,30 @@ class V23NotificationsTodoAndStationTest {
         assertEquals(PersonalTodo.PRIO_HIGH, fkList.get(0).priority());
         assertTrue(ctx.getTodoService().listPersonalTodos(operator.id()).isEmpty(), "Personal to-dos must be private per user");
 
+        ctx.getSession().login(forklift);
         ctx.getTodoService().togglePersonalTodo(id1, true);
         assertTrue(ctx.getTodoService().listPersonalTodos(forklift.id()).stream()
                 .filter(t -> t.id() == id1).findFirst().orElseThrow().completed());
 
         ctx.getTodoService().deletePersonalTodo(id2);
         assertEquals(1, ctx.getTodoService().listPersonalTodos(forklift.id()).size());
+    }
+
+    @Test
+    void personalTodoUpdatesOnlyApplyToTheSignedInOwner() {
+        AppContext ctx = newContext();
+        User forklift = ctx.getUserDao().findByUsername("forklift").orElseThrow();
+        User operator = ctx.getUserDao().findByUsername("operator").orElseThrow();
+        var todos = ctx.getTodoService();
+        long toComplete = todos.addPersonalTodo(forklift.id(), "Check forklift battery", PersonalTodo.PRIO_HIGH, null);
+        long toKeep = todos.addPersonalTodo(forklift.id(), "Review pallet count", PersonalTodo.PRIO_LOW, null);
+        var before = todos.listPersonalTodos(forklift.id());
+
+        ctx.getSession().login(operator);
+        todos.togglePersonalTodo(toComplete, true);
+        todos.deletePersonalTodo(toKeep);
+
+        ctx.getSession().login(forklift);
+        assertEquals(before, todos.listPersonalTodos(forklift.id()));
     }
 }

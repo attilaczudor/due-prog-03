@@ -331,7 +331,7 @@ public final class AppContext {
         session.setSignedInListener(userId -> ChangeLog.setActor(databaseManager, userId));
         // The work list is built last because it reads from most of the floor: the stoppage log, the
         // handover record and the yield baseline all have to exist before a role can be told about them.
-        this.todoService = new TodoService(todoDao, transportService, packageDao, locationDao, orderDao,
+        this.todoService = new TodoService(session, todoDao, transportService, packageDao, locationDao, orderDao,
                 invoiceDao, workListDao, downtimeDao, handoverDao, gradeYieldDao);
 
         runDateSensitiveStartupStep(invoiceService::syncOverdueStatuses);

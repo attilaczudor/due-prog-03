@@ -106,21 +106,23 @@ public final class TodoDao {
         });
     }
 
-    public void setCompleted(long todoId, boolean completed) {
+    public void setCompleted(long todoId, long ownerId, boolean completed) {
         try (Connection conn = db.getConnection();
-             PreparedStatement ps = conn.prepareStatement("UPDATE user_todos SET completed = ? WHERE id = ?")) {
+             PreparedStatement ps = conn.prepareStatement("UPDATE user_todos SET completed = ? WHERE id = ? AND user_id = ?")) {
             ps.setInt(1, completed ? 1 : 0);
             ps.setLong(2, todoId);
+            ps.setLong(3, ownerId);
             ps.executeUpdate();
         } catch (SQLException e) {
             throw new DaoException("Failed to toggle personal todo " + todoId, e);
         }
     }
 
-    public void delete(long todoId) {
+    public void delete(long todoId, long ownerId) {
         try (Connection conn = db.getConnection();
-             PreparedStatement ps = conn.prepareStatement("DELETE FROM user_todos WHERE id = ?")) {
+             PreparedStatement ps = conn.prepareStatement("DELETE FROM user_todos WHERE id = ? AND user_id = ?")) {
             ps.setLong(1, todoId);
+            ps.setLong(2, ownerId);
             ps.executeUpdate();
         } catch (SQLException e) {
             throw new DaoException("Failed to delete personal todo " + todoId, e);

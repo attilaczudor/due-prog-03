@@ -57,6 +57,7 @@ public final class TodoService {
 
     private static final DateTimeFormatter HHMM = DateTimeFormatter.ofPattern("HH:mm");
 
+    private final SessionContext session;
     private final TodoDao todoDao;
     private final TransportService transportService;
     private final InventoryPackageDao packageDao;
@@ -68,7 +69,7 @@ public final class TodoService {
     private final ShiftHandoverDao handoverDao;
     private final GradeYieldDao yieldDao;
 
-    public TodoService(TodoDao todoDao,
+    public TodoService(SessionContext session, TodoDao todoDao,
                        TransportService transportService,
                        InventoryPackageDao packageDao,
                        WarehouseLocationDao locationDao,
@@ -78,6 +79,7 @@ public final class TodoService {
                        DowntimeDao downtimeDao,
                        ShiftHandoverDao handoverDao,
                        GradeYieldDao yieldDao) {
+        this.session = session;
         this.todoDao = todoDao;
         this.transportService = transportService;
         this.packageDao = packageDao;
@@ -578,10 +580,10 @@ public final class TodoService {
     }
 
     public void togglePersonalTodo(long todoId, boolean completed) {
-        todoDao.setCompleted(todoId, completed);
+        todoDao.setCompleted(todoId, session.requireCurrentUser().id(), completed);
     }
 
     public void deletePersonalTodo(long todoId) {
-        todoDao.delete(todoId);
+        todoDao.delete(todoId, session.requireCurrentUser().id());
     }
 }

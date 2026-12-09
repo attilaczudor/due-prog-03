@@ -87,6 +87,7 @@ class BadgeQueryOptimizationTest {
     void openPersonalTodoCountMatchesLoadingAndFilteringThem() {
         AppContext ctx = newContext();
         User manager = ctx.getUserDao().findByUsername("manager").orElseThrow();
+        ctx.getSession().login(manager);
         TodoService todos = ctx.getTodoService();
 
         long first = todos.addPersonalTodo(manager.id(), "Check dock capacity", "HIGH", BusinessClock.today());
