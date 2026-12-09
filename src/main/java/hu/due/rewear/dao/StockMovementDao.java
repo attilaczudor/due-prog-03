@@ -72,6 +72,16 @@ public final class StockMovementDao {
         }
     }
 
+    public long countForPackage(Connection conn, long packageId) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("SELECT COUNT(*) FROM stock_movements WHERE package_id = ?")) {
+            ps.setLong(1, packageId);
+            try (ResultSet rs = ps.executeQuery()) {
+                rs.next();
+                return rs.getLong(1);
+            }
+        }
+    }
+
     public List<StockMovement> findByPackageId(long packageId) {
         String sql = BASE_SELECT + " WHERE sm.package_id = ? ORDER BY sm.created_at DESC, sm.id DESC";
         try (Connection conn = db.getConnection();

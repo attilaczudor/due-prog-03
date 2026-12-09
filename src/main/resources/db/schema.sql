@@ -924,3 +924,25 @@ CREATE TABLE IF NOT EXISTS sync_conflicts (
 CREATE INDEX IF NOT EXISTS idx_sync_conflicts_open ON sync_conflicts(state, table_name, row_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_sync_conflicts_source_sequence
     ON sync_conflicts(source_device_id, their_sequence);
+
+-- Local exchange receipts retain each source move and the observed state if it needs review.
+CREATE TABLE IF NOT EXISTS putaway_exchange (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    site_id TEXT NOT NULL,
+    station_id TEXT NOT NULL,
+    operation_id TEXT NOT NULL,
+    package_qr TEXT NOT NULL,
+    from_location TEXT NOT NULL,
+    to_location TEXT NOT NULL,
+    actor_username TEXT NOT NULL,
+    prior_movements INTEGER NOT NULL CHECK (prior_movements >= 0),
+    occurred_at TEXT NOT NULL,
+    outcome TEXT NOT NULL CHECK (outcome IN ('LOCAL', 'APPLIED', 'HELD')),
+    observed_location TEXT,
+    observed_status TEXT,
+    received_by INTEGER REFERENCES users(id),
+    received_at TEXT,
+    UNIQUE (site_id, station_id, operation_id),
+    CHECK ((outcome = 'LOCAL' AND received_by IS NULL AND received_at IS NULL)
+        OR (outcome IN ('APPLIED', 'HELD') AND received_by IS NOT NULL AND received_at IS NOT NULL))
+);

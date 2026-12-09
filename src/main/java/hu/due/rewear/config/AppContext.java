@@ -70,6 +70,7 @@ import hu.due.rewear.service.SortingService;
 import hu.due.rewear.service.TicketLabelPainter;
 import hu.due.rewear.service.SyncService;
 import hu.due.rewear.service.TodoService;
+import hu.due.rewear.service.LocalPutawayExchange;
 import hu.due.rewear.service.TransportService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -152,6 +153,7 @@ public final class AppContext {
     private final MailAttachmentVault mailAttachmentVault;
     private final ChatService chatService;
     private final TransportService transportService;
+    private final LocalPutawayExchange localPutawayExchange;
     private final NotificationService notificationService;
     private final TodoService todoService;
     private final SortingService sortingService;
@@ -280,6 +282,8 @@ public final class AppContext {
                 mailAttachmentVault);
         this.chatService = new ChatService(databaseManager, chatDao, userDao);
         this.transportService = new TransportService(databaseManager, packageDao, locationDao, inventoryService);
+        this.localPutawayExchange = new LocalPutawayExchange(
+                databaseManager, session, packageDao, locationDao, movementDao, transportService);
         this.notificationService = new NotificationService(databaseManager, notificationDao, userDao);
         this.sortingService = new SortingService(databaseManager, session, dictionaryDao, locationDao, inventoryService, packageDao, notificationService, i18n);
         this.payrollService = new PayrollService(databaseManager, session);
@@ -558,6 +562,10 @@ public final class AppContext {
 
     public ChatService getChatService() {
         return chatService;
+    }
+
+    public LocalPutawayExchange getLocalPutawayExchange() {
+        return localPutawayExchange;
     }
 
     public TransportService getTransportService() {

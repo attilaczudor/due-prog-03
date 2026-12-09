@@ -176,11 +176,14 @@ public final class TransportService {
 
     /** Moves one or more packages from an Operator Station onto a storage shelf. */
     public int putawayToStorage(List<Long> packageIds, long targetStorageLocationId, long driverUserId) {
-        return db.executeInTransaction(conn -> {
-            WarehouseLocation target = requireActiveLocation(conn, targetStorageLocationId, LocationType.STORAGE);
-            return inventoryService.relocatePackages(conn, packageIds, target.id(),
-                    "Forklift putaway -> " + target.code(), driverUserId);
-        });
+        return db.executeInTransaction(conn -> putawayToStorage(conn, packageIds, targetStorageLocationId, driverUserId));
+    }
+
+    int putawayToStorage(Connection conn, List<Long> packageIds, long targetStorageLocationId, long driverUserId)
+            throws SQLException {
+        WarehouseLocation target = requireActiveLocation(conn, targetStorageLocationId, LocationType.STORAGE);
+        return inventoryService.relocatePackages(conn, packageIds, target.id(),
+                "Forklift putaway -> " + target.code(), driverUserId);
     }
 
     /** Collects one package and advances its order in the same transaction. */

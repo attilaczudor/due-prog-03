@@ -91,6 +91,16 @@ public final class WarehouseLocationDao {
         }
     }
 
+    public Optional<WarehouseLocation> findByCode(Connection conn, String code) throws SQLException {
+        String sql = BASE_SELECT + " WHERE wl.code = ? COLLATE NOCASE GROUP BY wl.id";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, code);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(mapRow(rs)) : Optional.empty();
+            }
+        }
+    }
+
     public long insert(String code, String zone, String aisle, String shelf, BigDecimal maxCapacityKg) {
         return insert(code, zone, aisle, shelf, LocationType.STORAGE, maxCapacityKg);
     }
