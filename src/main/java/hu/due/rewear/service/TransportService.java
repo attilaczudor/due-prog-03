@@ -219,7 +219,7 @@ public final class TransportService {
         String qr = rawQrCode.trim();
         Long driverFilter = enforceAssignedDriver ? driverUserId : null;
         Map<Long, StagingTask> readyOrders = new LinkedHashMap<>();
-        StagingTask result = db.executeInTransaction(conn -> {
+        StagingTask result = db.executeInImmediateTransaction(conn -> {
             long packageId = packageDao.findByQrCode(conn, qr).orElseThrow(() -> new IllegalArgumentException(
                     "Package " + qr + " must match one eligible open order.")).id();
             List<StagingTask> matches = queryStaging(conn, driverFilter, " AND ip.id = ?", packageId);
@@ -249,7 +249,7 @@ public final class TransportService {
         }
         Long driverFilter = enforceAssignedDriver ? driverUserId : null;
         Map<Long, StagingTask> readyOrders = new LinkedHashMap<>();
-        int moved = db.executeInTransaction(conn -> {
+        int moved = db.executeInImmediateTransaction(conn -> {
             int count = 0;
             for (Long packageId : packageIds) {
                 if (packageId == null) {
