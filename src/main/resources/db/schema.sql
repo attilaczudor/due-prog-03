@@ -946,3 +946,12 @@ CREATE TABLE IF NOT EXISTS putaway_exchange (
     CHECK ((outcome = 'LOCAL' AND received_by IS NULL AND received_at IS NULL)
         OR (outcome IN ('APPLIED', 'HELD') AND received_by IS NOT NULL AND received_at IS NOT NULL))
 );
+
+-- A supervisor pins the peer key before a signed station transfer can affect stock.
+CREATE TABLE IF NOT EXISTS putaway_peer (
+    site_id TEXT NOT NULL,
+    station_id TEXT NOT NULL,
+    public_key TEXT NOT NULL,
+    received_cursor INTEGER NOT NULL DEFAULT 0 CHECK (received_cursor >= 0),
+    PRIMARY KEY (site_id, station_id)
+);

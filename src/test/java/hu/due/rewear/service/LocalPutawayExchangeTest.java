@@ -244,6 +244,164 @@ class LocalPutawayExchangeTest {
         assertFalse(stored.move().actorUsername().isBlank());
     }
 
+    @Test
+    void signedTransferChecksTrustAndIntegrityAndReplaysAcrossRestart() throws Exception {
+        var outgoing = left.getPutawayTransfer();
+        var incoming = right.getPutawayTransfer();
+        String sourceCode = outgoing.stationCode();
+        outgoing.trust(incoming.stationCode());
+        var move = left.getLocalPutawayExchange().putaway(item.qrCode(), shelves.get(0).code());
+        Path file = tempDir.resolve("putaway.rwp");
+        var first = outgoing.exportTo(file, receiver.stationId(), 0);
+        assertEquals(1, first.count());
+        assertThrows(IllegalArgumentException.class, () -> incoming.preview(file));
+        incoming.trust(sourceCode);
+        assertEquals(0, incoming.peers().get(0).receivedCursor());
+
+        byte[] intact = Files.readAllBytes(file);
+        byte[] corrupt = intact.clone();
+        corrupt[corrupt.length - 1] ^= 1;
+        Files.write(file, corrupt);
+        assertThrows(IllegalArgumentException.class, () -> incoming.preview(file));
+        Files.write(file, intact);
+        var preview = incoming.preview(file);
+        assertEquals(List.of(move), preview.moves());
+        assertEquals(item.locationId(), current(right).locationId(), "Preview must not change stock.");
+        Files.write(file, corrupt);
+
+        int before = movements(right);
+        assertEquals(new PutawayTransfer.ImportResult(1, 0, first.lastCursor()), incoming.receive(preview));
+        assertEquals(before + 1, movements(right));
+        assertEquals(shelves.get(0).id(), current(right).locationId());
+
+        Files.write(file, intact);
+        right = open("right", "prodlead");
+        assertEquals(first.lastCursor(), right.getPutawayTransfer().peers().get(0).receivedCursor());
+        assertEquals(right.getPutawayTransfer().receive(right.getPutawayTransfer().preview(file)),
+                new PutawayTransfer.ImportResult(1, 0, first.lastCursor()));
+        assertEquals(before + 1, movements(right));
+        left = open("left", "manager");
+        assertEquals(sourceCode, left.getPutawayTransfer().stationCode());
+        assertThrows(java.nio.file.FileAlreadyExistsException.class,
+                () -> left.getPutawayTransfer().exportTo(file, receiver.stationId(), 0));
+        assertTrue(java.util.Arrays.equals(intact, Files.readAllBytes(file)));
+    }
+
+    @Test
+    void signedTransferRejectsGapsAndRollsBackAWholeBatchBeforeAdvancing() throws Exception {
+        var outgoing = left.getPutawayTransfer();
+        var incoming = right.getPutawayTransfer();
+        outgoing.trust(incoming.stationCode());
+        incoming.trust(outgoing.stationCode());
+        var leftExchange = left.getLocalPutawayExchange();
+        leftExchange.putaway(item.qrCode(), shelves.get(0).code());
+        long first = leftExchange.outgoingAfter(0).get(0).cursor();
+        left.getInventoryService().relocatePackage(item.id(), item.locationId(), "Return to station",
+                left.getSession().requireCurrentUser().id());
+        leftExchange.putaway(item.qrCode(), shelves.get(1).code());
+        Path later = tempDir.resolve("later.rwp");
+        outgoing.exportTo(later, receiver.stationId(), first);
+        assertThrows(IllegalArgumentException.class, () -> incoming.preview(later));
+
+        Path full = tempDir.resolve("full.rwp");
+        long last = outgoing.exportTo(full, receiver.stationId(), 0).lastCursor();
+        var checked = incoming.preview(full);
+        right.getDatabaseManager().runInTransaction(conn -> {
+            try (var stmt = conn.createStatement()) {
+                stmt.executeUpdate("""
+                        CREATE TRIGGER fixture_fail_held BEFORE INSERT ON putaway_exchange
+                        WHEN NEW.outcome = 'HELD'
+                        BEGIN SELECT RAISE(ABORT, 'disposable hold failure'); END
+                        """);
+            }
+        });
+        int before = movements(right);
+        assertThrows(hu.due.rewear.dao.DaoException.class, () -> incoming.receive(checked));
+        assertEquals(0, incoming.peers().get(0).receivedCursor());
+        assertEquals(item.locationId(), current(right).locationId());
+        assertEquals(before, movements(right));
+        right.getDatabaseManager().runInTransaction(conn -> {
+            try (var stmt = conn.createStatement()) {
+                stmt.executeUpdate("DROP TRIGGER fixture_fail_held");
+            }
+        });
+        assertEquals(new PutawayTransfer.ImportResult(1, 1, last), incoming.receive(checked));
+        assertEquals(shelves.get(0).id(), current(right).locationId());
+        assertEquals(shelves.get(1).code(), right.getLocalPutawayExchange().heldForReview().get(0).move().toLocation());
+    }
+
+    @Test
+    void signedTransferRejectsDifferentRecipientAndPeerKeySubstitution() throws Exception {
+        var outgoing = left.getPutawayTransfer();
+        var incoming = right.getPutawayTransfer();
+        outgoing.trust(incoming.stationCode());
+        String sourceCode = outgoing.stationCode();
+        String foreign = sourceCode.replace(sender.siteId().toString(), UUID.randomUUID().toString());
+        assertThrows(IllegalArgumentException.class, () -> incoming.trust(foreign));
+        incoming.trust(sourceCode);
+        var alienKey = java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair().getPublic();
+        String impostor = sourceCode.substring(0, sourceCode.lastIndexOf(':') + 1)
+                + java.util.Base64.getEncoder().encodeToString(alienKey.getEncoded());
+        assertThrows(IllegalArgumentException.class, () -> incoming.trust(impostor));
+
+        AppContext third = open("third", "prodlead");
+        third.getLocalPutawayExchange().enrol(new Station(sender.siteId(), UUID.randomUUID()));
+        third.getPutawayTransfer().trust(sourceCode);
+        left.getLocalPutawayExchange().putaway(item.qrCode(), shelves.get(0).code());
+        Path file = tempDir.resolve("for-right.rwp");
+        outgoing.exportTo(file, receiver.stationId(), 0);
+        assertThrows(IllegalArgumentException.class, () -> third.getPutawayTransfer().preview(file));
+
+        var approved = incoming.preview(file);
+        right.getSession().login(right.getUserDao().findByUsername("forklift").orElseThrow());
+        assertThrows(SecurityException.class, () -> incoming.receive(approved));
+        assertEquals(item.locationId(), current(right).locationId());
+    }
+
+    @Test
+    void restoredSenderCannotReuseAnAlreadyReceivedPositionForANewMove() throws Exception {
+        var incoming = right.getPutawayTransfer();
+        var outgoing = left.getPutawayTransfer();
+        outgoing.trust(incoming.stationCode());
+        incoming.trust(outgoing.stationCode());
+        Path snapshot = tempDir.resolve("before-scan.zip");
+        left.getBackupService().backupBundle(snapshot);
+
+        left.getLocalPutawayExchange().putaway(item.qrCode(), shelves.get(0).code());
+        Path original = tempDir.resolve("original.rwp");
+        long position = outgoing.exportTo(original, receiver.stationId(), 0).lastCursor();
+        incoming.receive(incoming.preview(original));
+
+        left.getSession().login(left.getUserDao().findByUsername("superadmin").orElseThrow());
+        left.getBackupService().restoreBundle(snapshot);
+        left = open("left", "manager");
+        left.getLocalPutawayExchange().putaway(item.qrCode(), shelves.get(1).code());
+        Path replacement = tempDir.resolve("after-stale-restore.rwp");
+        assertEquals(position, left.getPutawayTransfer().exportTo(replacement, receiver.stationId(), 0).lastCursor());
+
+        int before = movements(right);
+        var preview = incoming.preview(replacement);
+        assertThrows(IllegalArgumentException.class, () -> incoming.receive(preview));
+        assertEquals(position, incoming.peers().get(0).receivedCursor());
+        assertEquals(before, movements(right));
+        assertTrue(right.getLocalPutawayExchange().heldForReview().isEmpty());
+    }
+
+    @Test
+    void stationSigningKeyIsExcludedFromWorkspaceBackup() throws Exception {
+        left.getPutawayTransfer().stationCode();
+        Path snapshot = tempDir.resolve("sender.zip");
+        left.getBackupService().backupBundle(snapshot);
+
+        AppContext recovered = open("recovered-key", "superadmin");
+        recovered.getBackupService().restoreBundle(snapshot);
+        var reopened = open("recovered-key", "prodlead");
+        assertEquals(sender, reopened.getLocalPutawayExchange().stationIdentity().orElseThrow());
+        assertThrows(hu.due.rewear.dao.DaoException.class, () -> reopened.getPutawayTransfer().stationCode());
+        assertFalse(Files.exists(reopened.getDatabaseManager().getDatabasePath()
+                .resolveSibling(".warehouse.db-station-keys").resolve(sender.stationId() + ".properties")));
+    }
+
     private static Move withDetails(Move source, Station station, String destination) {
         return new Move(station, source.operationId(), source.packageQr(), source.fromLocation(), destination,
                 source.actorUsername(), source.priorMovements(), source.occurredAt());

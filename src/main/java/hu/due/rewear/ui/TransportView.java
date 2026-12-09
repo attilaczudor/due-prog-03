@@ -63,6 +63,7 @@ public final class TransportView extends JPanel implements NavigableView {
     private final JTextField shelfScanField = new JTextField(12);
     private final JButton scanPutawayBtn = new JButton();
     private final JButton stationSetupBtn = new JButton();
+    private final JButton stationTransferBtn = new JButton();
     private final JLabel putawayFeedbackLabel = new JLabel(" ");
     private final JLabel putawayTargetLabel = new JLabel();
     private final JComboBox<LocChoice> storageCombo = new JComboBox<>();
@@ -124,6 +125,7 @@ public final class TransportView extends JPanel implements NavigableView {
             putawayBar.add(storageCombo);
             putawayBar.add(moveToStorageBtn);
             putawayBar.add(stationSetupBtn);
+            putawayBar.add(stationTransferBtn);
             JPanel scanBar = new JPanel(new WrapLayout(FlowLayout.LEFT, 8, 4));
             packageScanLabel.setLabelFor(packageScanField);
             shelfScanLabel.setLabelFor(shelfScanField);
@@ -180,6 +182,7 @@ public final class TransportView extends JPanel implements NavigableView {
         shelfScanField.addActionListener(e -> handleScanPutaway());
         scanPutawayBtn.addActionListener(e -> handleScanPutaway());
         stationSetupBtn.addActionListener(e -> showStationSetup());
+        stationTransferBtn.addActionListener(e -> showStationTransfer());
         moveToDispatchBtn.addActionListener(e -> handleMoveToDispatch());
         loadOrderBtn.setEnabled(false);
         loadOrderBtn.addActionListener(e -> verifyVehicleLoading());
@@ -309,6 +312,21 @@ public final class TransportView extends JPanel implements NavigableView {
         }
     }
 
+    private void showStationTransfer() {
+        I18nManager i18n = ctx.getI18n();
+        try {
+            if (ctx.getLocalPutawayExchange().stationIdentity().isEmpty()) {
+                putawayFeedbackLabel.setText(i18n.t("transport.transfer.enrol_first"));
+                return;
+            }
+            JOptionPane.showMessageDialog(this, new PutawayTransferPanel(ctx),
+                    i18n.t("transport.transfer.title"), JOptionPane.PLAIN_MESSAGE);
+            refreshData();
+        } catch (RuntimeException ex) {
+            putawayFeedbackLabel.setText(i18n.t("transport.transfer.review_failed"));
+        }
+    }
+
     private void handleMoveToStorage() {
         I18nManager i18n = ctx.getI18n();
         int[] selectedRows = putawayTable.getSelectedRows();
@@ -400,6 +418,7 @@ public final class TransportView extends JPanel implements NavigableView {
         if (mode == Mode.PUTAWAY) {
             stationSetupBtn.setVisible(ctx.getSession().getCurrentUser()
                     .filter(user -> user.roleCode().runsProduction()).isPresent());
+            stationTransferBtn.setVisible(stationSetupBtn.isVisible());
             refreshLocationChoices(storageCombo, LocationType.STORAGE);
 
             var selected = TableSorting.selectedKeys(putawayTable, putawayRows, InventoryPackage::id);
@@ -466,6 +485,7 @@ public final class TransportView extends JPanel implements NavigableView {
         shelfScanLabel.setText(i18n.t("transport.putaway.shelf_scan"));
         scanPutawayBtn.setText(i18n.t("transport.putaway.move_scan"));
         stationSetupBtn.setText(i18n.t("transport.putaway.station_setup"));
+        stationTransferBtn.setText(i18n.t("transport.transfer.title"));
         putawayTargetLabel.setText(i18n.t("transport.target_shelf") + ":");
         moveToStorageBtn.setText(i18n.t("transport.btn.move_storage"));
         putawayModel.setColumnIdentifiers(new Object[]{
@@ -497,7 +517,7 @@ public final class TransportView extends JPanel implements NavigableView {
     @Override
     public void applyTheme() {
         BrutalistStyle.stylePrimaryButton(scanPutawayBtn);
-        BrutalistStyle.styleSecondaryButtons(moveToStorageBtn, stationSetupBtn);
+        BrutalistStyle.styleSecondaryButtons(moveToStorageBtn, stationSetupBtn, stationTransferBtn);
         BrutalistStyle.stylePrimaryButton(scanCollectBtn);
         BrutalistStyle.styleSecondaryButtons(moveToDispatchBtn, loadOrderBtn, pickListBtn);
         BrutalistStyle.styleTable(putawayTable);

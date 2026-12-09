@@ -1143,3 +1143,30 @@ handover.open,Open,Nyitott
 handover.overdue,Past due,Határidőn túl
 handover.escalated,Escalated,Felsőbb szintre került
 handover.resolved,Closed,Lezárva
+transport.transfer.title,Station transfer,Állomások közötti átvitel
+transport.transfer.enrol_first,Enrol this station in Station setup first.,Előbb regisztráld az állomást az Állomás beállítása menüben.
+transport.transfer.my_code,My station code,Saját állomáskód
+transport.transfer.trust,Trust a station,Megbízható állomás felvétele
+transport.transfer.import,Import moves,Mozgások importálása
+transport.transfer.export,Export moves,Mozgások exportálása
+transport.transfer.conflicts,Held moves,Ellenőrizendő mozgások
+transport.transfer.destination,Recipient station,Fogadó állomás
+transport.transfer.after,After recipient position,A fogadó pozíciója után
+transport.transfer.position,Last position received from this station {0},Utoljára fogadott pozíció erről az állomásról {0}
+transport.transfer.no_peer,Exchange station codes before transferring moves.,Mozgások átvitele előtt cseréljetek állomáskódot.
+transport.transfer.trust_prompt,Enter the station code received directly from the other supervisor.,Add meg a másik vezetőtől közvetlenül kapott állomáskódot.
+transport.transfer.trusted,Station is trusted.,Az állomás megbízhatóként rögzítve.
+transport.transfer.trust_failed,The station code was invalid or conflicts with a saved key.,Érvénytelen az állomáskód vagy eltér a mentett kulcstól.
+transport.transfer.position_invalid,Enter a nonnegative recipient position.,Adj meg nemnegatív fogadási pozíciót.
+transport.transfer.empty,There are no moves after that position.,A megadott pozíció után nincs mozgás.
+transport.transfer.exported,Saved {0} moves through position {1}.,{0} mozgás mentve a(z) {1}. pozícióig.
+transport.transfer.export_failed,Could not save the transfer. Choose an unused file name and check the station key.,A fájl nem menthető. Válassz új fájlnevet és ellenőrizd az állomáskulcsot.
+transport.transfer.imported,{0} applied and {1} held. Received through position {2}.,{0} alkalmazva és {1} ellenőrizendő. Fogadva a(z) {2}. pozícióig.
+transport.transfer.import_failed,Could not import the transfer. Check the trusted sender and recipient and import earlier batches first.,Az átvitel sikertelen. Ellenőrizd a feladót és a címzettet és előbb importáld a korábbi kötegeket.
+transport.transfer.source,From station {0},Feladó állomás {0}
+transport.transfer.move,{0}   {1} → {2}   {3},{0}   {1} → {2}   {3}
+transport.transfer.observed,Local location at import {0},Helyi tárolóhely importáláskor {0}
+transport.transfer.no_conflicts,No moves are held for review.,Nincs ellenőrizendő mozgás.
+transport.transfer.review_failed,Could not open the station transfer records.,Az állomás átviteleinek megnyitása sikertelen.
+transport.transfer.key_failed,Could not open the station signing key.,Az állomás aláírókulcsa nem nyitható meg.
+transport.transfer.file,Putaway transfer (.rwp),Betárolási átvitel (.rwp)

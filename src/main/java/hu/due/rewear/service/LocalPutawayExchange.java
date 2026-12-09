@@ -36,7 +36,7 @@ public final class LocalPutawayExchange {
 
     private static final String SITE = "putaway.exchange.site";
     private static final String STATION = "putaway.exchange.station";
-    private static final int BATCH_SIZE = 100;
+    static final int BATCH_SIZE = 100;
 
     public record Station(UUID siteId, UUID stationId) {
         public Station {
@@ -196,60 +196,67 @@ public final class LocalPutawayExchange {
     /** Reads source operations in stable cursor order, including ones saved before a restart. */
     public List<LocalMove> outgoingAfter(long cursor) {
         requireSupervisor();
-        return db.executeInTransaction(conn -> {
-            Station local = enrolledStation(conn);
-            try (var ps = conn.prepareStatement("""
-                    SELECT * FROM putaway_exchange
-                    WHERE id > ? AND site_id = ? AND station_id = ? AND outcome = 'LOCAL'
-                    ORDER BY id LIMIT ?
-                    """)) {
-                ps.setLong(1, cursor);
-                ps.setString(2, local.siteId().toString());
-                ps.setString(3, local.stationId().toString());
-                ps.setInt(4, BATCH_SIZE);
-                try (var rows = ps.executeQuery()) {
-                    List<LocalMove> result = new ArrayList<>();
-                    while (rows.next()) {
-                        result.add(new LocalMove(rows.getLong("id"), readMove(rows)));
-                    }
-                    return List.copyOf(result);
+        return db.executeInTransaction(conn -> outgoingAfter(conn, enrolledStation(conn), cursor));
+    }
+
+    List<LocalMove> outgoingAfter(Connection conn, Station local, long cursor) throws SQLException {
+        try (var ps = conn.prepareStatement("""
+                SELECT * FROM putaway_exchange
+                WHERE id > ? AND site_id = ? AND station_id = ? AND outcome = 'LOCAL'
+                ORDER BY id LIMIT ?
+                """)) {
+            ps.setLong(1, cursor);
+            ps.setString(2, local.siteId().toString());
+            ps.setString(3, local.stationId().toString());
+            ps.setInt(4, BATCH_SIZE);
+            try (var rows = ps.executeQuery()) {
+                List<LocalMove> result = new ArrayList<>();
+                while (rows.next()) {
+                    result.add(new LocalMove(rows.getLong("id"), readMove(rows)));
                 }
+                return List.copyOf(result);
             }
-        });
+        }
     }
 
     /** Imports a move from the station selected by the receiving supervisor. */
     public Receipt receive(UUID selectedStation, Move move) {
         User receiver = requireSupervisor();
-        return db.executeInImmediateTransaction(conn -> {
-            Station local = enrolledStation(conn);
-            if (!move.origin().siteId().equals(local.siteId()) || !move.origin().stationId().equals(selectedStation)
-                    || selectedStation.equals(local.stationId())) {
-                throw new IllegalArgumentException("This putaway did not come from the selected station at this site.");
-            }
-            Optional<Receipt> existing = receipt(conn, move);
-            if (existing.isPresent()) {
-                if (!existing.get().move().equals(move)) {
-                    throw new IllegalArgumentException("An operation reference was reused with different putaway details.");
-                }
-                return existing.get();
-            }
-            var pkg = packages.findByQrCode(conn, move.packageQr()).orElse(null);
-            var shelf = storageShelf(conn, move.toLocation());
-            boolean canApply = pkg != null && shelf.isPresent() && pkg.status() == PackageStatus.IN_STOCK
-                    && pkg.locationCode().equals(move.fromLocation())
-                    && locations.findById(conn, pkg.locationId())
-                            .filter(location -> location.active() && location.locationType() == LocationType.OPERATOR_STATION).isPresent()
-                    && movements.countForPackage(conn, pkg.id()) == move.priorMovements();
+        return db.executeInImmediateTransaction(conn -> receive(conn, selectedStation, move, receiver, false));
+    }
 
-            if (canApply) {
-                transport.putawayToStorage(conn, List.of(pkg.id()), shelf.orElseThrow().id(), receiver.id());
+    Receipt receive(Connection conn, UUID selectedStation, Move move, User receiver, boolean recordedCursor)
+            throws SQLException {
+        Station local = enrolledStation(conn);
+        if (!move.origin().siteId().equals(local.siteId()) || !move.origin().stationId().equals(selectedStation)
+                || selectedStation.equals(local.stationId())) {
+            throw new IllegalArgumentException("This putaway did not come from the selected station at this site.");
+        }
+        Optional<Receipt> existing = receipt(conn, move);
+        if (existing.isPresent()) {
+            if (!existing.get().move().equals(move)) {
+                throw new IllegalArgumentException("An operation reference was reused with different putaway details.");
             }
-            var result = new Receipt(move, canApply ? Outcome.APPLIED : Outcome.HELD,
-                    pkg == null ? null : pkg.locationCode(), pkg == null ? null : pkg.status().name());
-            store(conn, result, receiver.id());
-            return result;
-        });
+            return existing.get();
+        }
+        if (recordedCursor) {
+            throw new IllegalArgumentException("The sending station reused a processed position.");
+        }
+        var pkg = packages.findByQrCode(conn, move.packageQr()).orElse(null);
+        var shelf = storageShelf(conn, move.toLocation());
+        boolean canApply = pkg != null && shelf.isPresent() && pkg.status() == PackageStatus.IN_STOCK
+                && pkg.locationCode().equals(move.fromLocation())
+                && locations.findById(conn, pkg.locationId())
+                        .filter(location -> location.active() && location.locationType() == LocationType.OPERATOR_STATION).isPresent()
+                && movements.countForPackage(conn, pkg.id()) == move.priorMovements();
+
+        if (canApply) {
+            transport.putawayToStorage(conn, List.of(pkg.id()), shelf.orElseThrow().id(), receiver.id());
+        }
+        var result = new Receipt(move, canApply ? Outcome.APPLIED : Outcome.HELD,
+                pkg == null ? null : pkg.locationCode(), pkg == null ? null : pkg.status().name());
+        store(conn, result, receiver.id());
+        return result;
     }
 
     /** Lists held putaway attempts for the selected site with the local values observed during import. */
@@ -281,7 +288,7 @@ public final class LocalPutawayExchange {
         return location.active() && location.locationType() == LocationType.STORAGE;
     }
 
-    private static Station enrolledStation(Connection conn) throws SQLException {
+    static Station enrolledStation(Connection conn) throws SQLException {
         return station(conn).orElseThrow(() -> new IllegalStateException("This workspace has not been enrolled."));
     }
 
@@ -359,7 +366,7 @@ public final class LocalPutawayExchange {
         }
     }
 
-    private User requireSupervisor() {
+    User requireSupervisor() {
         User actor = session.requireCurrentUser();
         if (!actor.roleCode().runsProduction()) {
             throw new SecurityException("Production leadership must approve the station exchange.");

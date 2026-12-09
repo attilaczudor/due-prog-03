@@ -385,6 +385,56 @@ class ScreenWalkthroughTest {
     }
 
     @Test
+    void stationTransferControlsAreDrawnInBothLanguages() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless(), "needs a display");
+        I18nManager i18n = I18nManager.getInstance();
+        i18n.loadBundledDefault();
+        ThemeManager.applyTheme(false);
+        var ctx = new AppContext(new DatabaseManager(tempDir.resolve("station.db")),
+                new AppPreferences(tempDir.resolve("station.properties")), i18n);
+        ctx.getSession().login(ctx.getUserDao().findByUsername("prodlead").orElseThrow());
+        var site = java.util.UUID.randomUUID();
+        var station = new hu.due.rewear.service.LocalPutawayExchange.Station(site, java.util.UUID.randomUUID());
+        ctx.getLocalPutawayExchange().enrol(station);
+        var peerKey = java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair().getPublic();
+        ctx.getPutawayTransfer().trust(site + ":" + java.util.UUID.randomUUID() + ":"
+                + java.util.Base64.getEncoder().encodeToString(peerKey.getEncoded()));
+
+        for (String language : List.of("en", "hu")) {
+            i18n.setLanguage(language);
+            SwingUtilities.invokeAndWait(() -> {
+                var panel = new PutawayTransferPanel(ctx);
+                var dialog = new javax.swing.JDialog();
+                dialog.setContentPane(panel);
+                dialog.pack();
+                dialog.addNotify();
+                dialog.validate();
+                try {
+                    var export = findSignButton(panel, i18n.t("transport.transfer.export"));
+                    assertTrue(export != null && export.isEnabled());
+                    var image = new BufferedImage(panel.getWidth(), panel.getHeight(), BufferedImage.TYPE_INT_RGB);
+                    var graphics = image.createGraphics();
+                    try {
+                        panel.paint(graphics);
+                    } finally {
+                        graphics.dispose();
+                    }
+                    assertTrue(inkFraction(image) > 0.02);
+                    if (System.getProperty("shot.dir") != null) {
+                        ImageIO.write(image, "png", Path.of(System.getProperty("shot.dir"),
+                                "station-transfer-" + language + ".png").toFile());
+                    }
+                } catch (IOException ex) {
+                    throw new java.io.UncheckedIOException(ex);
+                } finally {
+                    dialog.dispose();
+                }
+            });
+        }
+        i18n.setLanguage("en");
+    }
+
+    @Test
     void theFirstRunSetupScreenIsDrawnInBothLanguages() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless(), "needs a display");
         I18nManager i18n = I18nManager.getInstance();

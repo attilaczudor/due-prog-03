@@ -12,14 +12,6 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
-import java.nio.file.attribute.AclEntry;
-import java.nio.file.attribute.AclEntryPermission;
-import java.nio.file.attribute.AclEntryType;
-import java.nio.file.attribute.AclFileAttributeView;
-import java.nio.file.attribute.PosixFileAttributeView;
-import java.nio.file.attribute.PosixFilePermissions;
-import java.util.EnumSet;
-import java.util.List;
 import java.util.Properties;
 import java.util.UUID;
 
@@ -42,10 +34,10 @@ public final class EmailCredentialStore {
             if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
                 throw new IOException("The local mail credential folder must be a regular directory.");
             }
-            restrictToOwner(directory, "rwx------");
+            OwnerOnlyFiles.restrictToOwner(directory, "rwx------");
             Path staged = Files.createTempFile(directory, ".mail-", ".tmp");
             try {
-                restrictToOwner(staged, "rw-------");
+                OwnerOnlyFiles.restrictToOwner(staged, "rw-------");
                 try (var channel = FileChannel.open(staged, StandardOpenOption.WRITE);
                      var output = Channels.newOutputStream(channel)) {
                     properties.store(output, "ReWear WMS local mail credentials");
@@ -106,21 +98,6 @@ public final class EmailCredentialStore {
         } catch (IllegalArgumentException ex) {
             return false;
         }
-    }
-
-    private static void restrictToOwner(Path path, String posixMode) throws IOException {
-        var posix = Files.getFileAttributeView(path, PosixFileAttributeView.class);
-        if (posix != null) {
-            posix.setPermissions(PosixFilePermissions.fromString(posixMode));
-            return;
-        }
-        var acl = Files.getFileAttributeView(path, AclFileAttributeView.class);
-        if (acl == null) throw new IOException("Owner-only file permissions are unavailable.");
-        acl.setAcl(List.of(AclEntry.newBuilder()
-                .setType(AclEntryType.ALLOW)
-                .setPrincipal(acl.getOwner())
-                .setPermissions(EnumSet.allOf(AclEntryPermission.class))
-                .build()));
     }
 
     private record Gateway(String host, int port, String security, String username) {
