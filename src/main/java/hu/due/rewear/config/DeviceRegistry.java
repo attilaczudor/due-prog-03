@@ -53,7 +53,7 @@ public final class DeviceRegistry {
      */
     public static long registerThisInstallation(Connection conn) throws SQLException {
         Optional<Long> known = currentDeviceId(conn);
-        if (known.isPresent() && exists(conn, known.get())) {
+        if (known.isPresent() && isRegistered(conn, known.get())) {
             touch(conn, known.get());
             return known.get();
         }
@@ -129,7 +129,7 @@ public final class DeviceRegistry {
                 DaoDateUtil.parse(rs.getString("last_seen_at")));
     }
 
-    private static boolean exists(Connection conn, long id) throws SQLException {
+    public static boolean isRegistered(Connection conn, long id) throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement("SELECT 1 FROM devices WHERE id = ?")) {
             ps.setLong(1, id);
             try (ResultSet rs = ps.executeQuery()) {

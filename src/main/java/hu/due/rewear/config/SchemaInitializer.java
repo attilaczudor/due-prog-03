@@ -40,6 +40,7 @@ public final class SchemaInitializer {
         boolean[] existed = new boolean[1];
         dbManager.runInTransaction(conn -> {
             existed[0] = anyTableExists(conn);
+            addLegacySyncConflictSource(conn);
             try (Statement stmt = conn.createStatement()) {
                 for (String statement : SqlScript.statements(sql)) {
                     stmt.execute(statement);
@@ -101,6 +102,17 @@ public final class SchemaInitializer {
         LOG.info("SQLite schema initialized at {} (version {})",
                 dbManager.getDatabasePath(), SchemaVersion.CURRENT);
         return timestamps;
+    }
+
+    private void addLegacySyncConflictSource(Connection conn) throws SQLException {
+        boolean exists;
+        try (Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sync_conflicts'")) {
+            exists = rs.next();
+        }
+        if (exists) {
+            addColumnIfMissing(conn, "sync_conflicts", "source_device_id", "INTEGER REFERENCES devices(id)");
+        }
     }
 
     /**

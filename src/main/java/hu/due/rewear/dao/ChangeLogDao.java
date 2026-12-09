@@ -9,6 +9,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Reads the outbox.
@@ -111,6 +112,18 @@ public final class ChangeLogDao {
             }
         } catch (SQLException ex) {
             throw new DaoException("Could not read the changes to " + tableName + " " + rowId, ex);
+        }
+    }
+
+    /** Most recent local write to the row, read inside the classifier's transaction. */
+    public Optional<Change> latestForRow(Connection conn, String tableName, long rowId) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                SELECT + " WHERE c.table_name = ? AND c.row_id = ? ORDER BY c.id DESC LIMIT 1")) {
+            ps.setString(1, tableName);
+            ps.setLong(2, rowId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(map(rs)) : Optional.empty();
+            }
         }
     }
 

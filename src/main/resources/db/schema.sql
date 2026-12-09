@@ -911,6 +911,7 @@ CREATE TABLE IF NOT EXISTS sync_conflicts (
     their_device   TEXT,
     their_user     TEXT,
     their_sequence INTEGER NOT NULL,
+    source_device_id INTEGER REFERENCES devices(id),
     noticed_at     TEXT    NOT NULL,
     resolved_at    TEXT,
     resolved_by    INTEGER REFERENCES users(id),
@@ -921,3 +922,5 @@ CREATE TABLE IF NOT EXISTS sync_conflicts (
 );
 
 CREATE INDEX IF NOT EXISTS idx_sync_conflicts_open ON sync_conflicts(state, table_name, row_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_sync_conflicts_source_sequence
+    ON sync_conflicts(source_device_id, their_sequence);

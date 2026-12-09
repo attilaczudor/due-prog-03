@@ -52,10 +52,18 @@ public final class SyncConflictDao {
      * it — the honest answer, and the reason a first sync is a bootstrap rather than a replay.
      */
     public SyncState stateFor(long deviceId) {
-        try (Connection conn = db.getConnection();
-             PreparedStatement ps = conn.prepareStatement("""
-                     SELECT device_id, sent_through, received_through, last_synced_at
-                     FROM device_sync_state WHERE device_id = ?""")) {
+        try (Connection conn = db.getConnection()) {
+            return stateFor(conn, deviceId);
+        } catch (SQLException ex) {
+            throw new DaoException("Could not read the sync state for device " + deviceId, ex);
+        }
+    }
+
+    public SyncState stateFor(Connection conn, long deviceId) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("""
+                SELECT device_id, sent_through, received_through, last_synced_at
+                FROM device_sync_state WHERE device_id = ?
+                """)) {
             ps.setLong(1, deviceId);
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
@@ -64,8 +72,6 @@ public final class SyncConflictDao {
                 return new SyncState(rs.getLong("device_id"), rs.getLong("sent_through"),
                         rs.getLong("received_through"), DaoDateUtil.parse(rs.getString("last_synced_at")));
             }
-        } catch (SQLException ex) {
-            throw new DaoException("Could not read the sync state for device " + deviceId, ex);
         }
     }
 
@@ -90,14 +96,15 @@ public final class SyncConflictDao {
 
     // ---------------------------------------------------------------- the disagreements
 
-    /** Records a conflict, naming the person signed in on this side as well as the machine. */
-    public long open(String table, long rowId, long ourSequence, Long ourDeviceId, Long ourUserId,
-                     String theirDevice, String theirUser, long theirSequence) {
-        try (Connection conn = db.getConnection();
-             PreparedStatement ps = conn.prepareStatement("""
-                     INSERT INTO sync_conflicts(table_name, row_id, state, our_sequence, our_device_id,
-                         our_user_id, their_device, their_user, their_sequence, noticed_at)
-                     VALUES (?,?,'OPEN',?,?,?,?,?,?,?) RETURNING id""")) {
+    /** Records a conflict using the registered source and its immutable exchange sequence. */
+    public long open(Connection conn, long sourceDeviceId, String table, long rowId, long ourSequence,
+                     Long ourDeviceId, Long ourUserId, String theirDevice, String theirUser,
+                     long theirSequence) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("""
+                INSERT INTO sync_conflicts(table_name, row_id, state, our_sequence, our_device_id,
+                    our_user_id, their_device, their_user, their_sequence, noticed_at, source_device_id)
+                VALUES (?,?,'OPEN',?,?,?,?,?,?,?,?) RETURNING id
+                """)) {
             ps.setString(1, table);
             ps.setLong(2, rowId);
             ps.setLong(3, ourSequence);
@@ -107,12 +114,21 @@ public final class SyncConflictDao {
             ps.setString(7, theirUser);
             ps.setLong(8, theirSequence);
             ps.setString(9, DaoDateUtil.now());
+            ps.setLong(10, sourceDeviceId);
             try (ResultSet rs = ps.executeQuery()) {
                 rs.next();
                 return rs.getLong(1);
             }
-        } catch (SQLException ex) {
-            throw new DaoException("Could not record the conflict over " + table, ex);
+        }
+    }
+
+    public Optional<SyncConflict> findByIncoming(Connection conn, long sourceDeviceId, long sequence) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(SELECT + " WHERE c.source_device_id = ? AND c.their_sequence = ?")) {
+            ps.setLong(1, sourceDeviceId);
+            ps.setLong(2, sequence);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(map(rs)) : Optional.empty();
+            }
         }
     }
 

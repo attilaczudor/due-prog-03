@@ -53,6 +53,7 @@ class SyncServiceTest {
     private User manager;
     private User operator;
     private long handheld;
+    private long nextRemoteSequence = 7;
 
     @BeforeEach
     void setUp() throws SQLException {
@@ -100,7 +101,7 @@ class SyncServiceTest {
 
     private SyncService.IncomingChange theirChange(String table, long rowId) {
         return new SyncService.IncomingChange(table, rowId, ChangeLogDao.Operation.UPDATE,
-                7, "HANDHELD-01", "Balogh Anna");
+                nextRemoteSequence++, "HANDHELD-01", "Balogh Anna");
     }
 
     // ------------------------------------------------------------ what can simply be taken
@@ -222,6 +223,72 @@ class SyncServiceTest {
     }
 
     @Test
+    void aReplayedConflictKeepsItsIdentityAndResolution() {
+        long id = makeAPackage();
+        var incoming = theirChange("inventory_packages", id);
+        long original = sync.classify(handheld, List.of(incoming)).get(0).conflictId();
+        sync.resolve(original, "Confirmed the location with the driver.");
+        sync.recordSync(handheld, log.latestSequence(), incoming.theirSequence());
+
+        var replay = sync.classify(handheld, List.of(incoming)).get(0);
+
+        assertEquals(SyncService.Outcome.HELD, replay.outcome());
+        assertEquals(original, replay.conflictId());
+        assertEquals(0, sync.countOpenConflicts());
+        assertEquals("Confirmed the location with the driver.",
+                ctx.getSyncConflictDao().find(original).orElseThrow().resolution());
+    }
+
+    @Test
+    void concurrentDeliveryOfTheSameConflictKeepsOneRecord() {
+        long id = makeAPackage();
+        var incoming = theirChange("inventory_packages", id);
+        var first = java.util.concurrent.CompletableFuture.supplyAsync(
+                () -> sync.classify(handheld, List.of(incoming)).get(0));
+        var second = java.util.concurrent.CompletableFuture.supplyAsync(
+                () -> sync.classify(handheld, List.of(incoming)).get(0));
+
+        assertEquals(first.join().conflictId(), second.join().conflictId());
+        assertEquals(1, sync.countOpenConflicts());
+    }
+
+    @Test
+    void aReusedSequenceForADifferentRowRollsBackTheBatch() {
+        var first = theirChange("inventory_packages", makeAPackage());
+        var wrong = new SyncService.IncomingChange(first.tableName(), makeAPackage(), first.operation(),
+                first.theirSequence(), first.theirDevice(), first.theirUser());
+
+        assertThrows(IllegalArgumentException.class, () -> sync.classify(handheld, List.of(first, wrong)));
+        assertEquals(0, sync.countOpenConflicts(), "The batch must not leave the first decision half committed");
+        assertEquals(SyncService.Outcome.HELD, sync.classify(handheld, List.of(first)).get(0).outcome());
+    }
+
+    @Test
+    void theUpgradeKeepsConflictsWhoseSourceIdentityWasNeverRecorded() {
+        long id = makeAPackage();
+        ctx.getDatabaseManager().runInTransaction(conn -> {
+            try (var stmt = conn.createStatement()) {
+                stmt.executeUpdate("DROP INDEX idx_sync_conflicts_source_sequence");
+                stmt.executeUpdate("ALTER TABLE sync_conflicts DROP COLUMN source_device_id");
+                stmt.executeUpdate("""
+                        INSERT INTO sync_conflicts(table_name, row_id, state, our_sequence, their_device,
+                            their_sequence, noticed_at)
+                        VALUES ('inventory_packages', 1, 'OPEN', 1, 'legacy', 7, '2026-11-26T20:00:00Z'),
+                               ('inventory_packages', 1, 'OPEN', 1, 'legacy', 7, '2026-11-26T20:00:00Z')
+                        """);
+            }
+        });
+
+        new hu.due.rewear.config.SchemaInitializer(ctx.getDatabaseManager()).initialize();
+
+        assertEquals(2, sync.countOpenConflicts());
+        var fresh = theirChange("inventory_packages", id);
+        long held = sync.classify(handheld, List.of(fresh)).get(0).conflictId();
+        assertEquals(held, sync.classify(handheld, List.of(fresh)).get(0).conflictId());
+        assertEquals(3, sync.countOpenConflicts());
+    }
+
+    @Test
     void theOrderOfEventsIsWhatDecidesWhetherThereIsADisagreementAtAll() {
         long id = makeAPackage();
         var shelf = ctx.getLocationDao().findByType(LocationType.STORAGE, true).get(0);
@@ -232,7 +299,7 @@ class SyncServiceTest {
         assertEquals(SyncService.Outcome.HELD,
                 sync.classify(handheld, List.of(theirChange("inventory_packages", id))).get(0).outcome());
 
-        // Told that they are up to date, the same change of theirs is simply the next thing that happened.
+        // An event made after the device caught up is the next legitimate change.
         sync.recordSync(handheld, log.latestSequence(), 0);
         assertEquals(SyncService.Outcome.TAKE,
                 sync.classify(handheld, List.of(theirChange("inventory_packages", id))).get(0).outcome());

@@ -1,6 +1,7 @@
 package hu.due.rewear.service;
 
 import hu.due.rewear.config.DatabaseManager;
+import hu.due.rewear.config.DeviceRegistry;
 import hu.due.rewear.config.SyncPolicy;
 import hu.due.rewear.dao.ChangeLogDao;
 import hu.due.rewear.dao.SyncConflictDao;
@@ -9,6 +10,8 @@ import hu.due.rewear.model.User;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -73,37 +76,55 @@ public final class SyncService {
      */
     public List<Decision> classify(long deviceId, List<IncomingChange> incoming) {
         requireSupervisor();
-        SyncConflictDao.SyncState state = conflicts.stateFor(deviceId);
-        Long ourDevice = currentDeviceId();
-        List<Decision> decisions = new ArrayList<>();
-        for (IncomingChange change : incoming) {
-            SyncPolicy.Rule rule = SyncPolicy.rule(change.tableName());
-            boolean appendOnly = rule.merge() == SyncPolicy.Merge.APPEND;
-            if (appendOnly && change.operation() == ChangeLogDao.Operation.INSERT) {
-                decisions.add(new Decision(change, Outcome.TAKE, null, rule.reason()));
-                continue;
-            }
-            List<ChangeLogDao.Change> ours = changes.forRow(change.tableName(), change.rowId());
-            ChangeLogDao.Change mine = ours.isEmpty() ? null : ours.get(ours.size() - 1);
-            if (!appendOnly && (mine == null || mine.sequence() <= state.sentThrough())) {
-                decisions.add(new Decision(change, Outcome.TAKE, null,
-                        "We have not touched this row since they last heard from us."));
-                continue;
-            }
-            // An unsupported edit can be held even when our side has no matching row or never logged it.
-            long conflict = conflicts.open(change.tableName(), change.rowId(),
-                    mine == null ? 0 : mine.sequence(), mine == null ? null : ourDevice,
-                    mine == null ? null : mine.userId(),
-                    change.theirDevice(), change.theirUser(), change.theirSequence());
-            String reason = appendOnly ? "An insert-only table cannot accept an update or deletion." : rule.reason();
-            decisions.add(new Decision(change, Outcome.HELD, conflict, reason));
-        }
+        List<Decision> decisions = db.executeInImmediateTransaction(conn -> classify(conn, deviceId, incoming));
         long held = decisions.stream().filter(d -> d.outcome() == Outcome.HELD).count();
         if (held > 0) {
             LOG.info("Held {} of {} incoming changes from device {} for somebody to settle",
                     held, incoming.size(), deviceId);
         }
         return List.copyOf(decisions);
+    }
+
+    private List<Decision> classify(Connection conn, long deviceId, List<IncomingChange> incoming) throws SQLException {
+        if (!DeviceRegistry.isRegistered(conn, deviceId)) {
+            throw new IllegalArgumentException("The source device must be registered before replay.");
+        }
+        SyncConflictDao.SyncState state = conflicts.stateFor(conn, deviceId);
+        List<Decision> decisions = new ArrayList<>();
+        for (IncomingChange change : incoming) {
+            decisions.add(classifyOne(conn, state, change));
+        }
+        return decisions;
+    }
+
+    private Decision classifyOne(Connection conn, SyncConflictDao.SyncState state, IncomingChange change)
+            throws SQLException {
+        if (change.theirSequence() < 1) {
+            throw new IllegalArgumentException("An incoming change must have a positive sequence.");
+        }
+        SyncPolicy.Rule rule = SyncPolicy.rule(change.tableName());
+        boolean appendOnly = rule.merge() == SyncPolicy.Merge.APPEND;
+        String heldReason = appendOnly ? "An insert-only table cannot accept an update or deletion." : rule.reason();
+        var previous = conflicts.findByIncoming(conn, state.deviceId(), change.theirSequence());
+        if (previous.isPresent()) {
+            SyncConflict replay = previous.get();
+            if (!replay.tableName().equals(change.tableName()) || replay.rowId() != change.rowId()) {
+                throw new IllegalArgumentException("An incoming sequence cannot identify two different records.");
+            }
+            return new Decision(change, Outcome.HELD, replay.id(), heldReason);
+        }
+
+        if (appendOnly && change.operation() == ChangeLogDao.Operation.INSERT) {
+            return new Decision(change, Outcome.TAKE, null, rule.reason());
+        }
+        var mine = changes.latestForRow(conn, change.tableName(), change.rowId()).orElse(null);
+        if (!appendOnly && (mine == null || mine.sequence() <= state.sentThrough())) {
+            return new Decision(change, Outcome.TAKE, null, "We have not touched this row since they last heard from us.");
+        }
+        long conflict = conflicts.open(conn, state.deviceId(), change.tableName(), change.rowId(),
+                mine == null ? 0 : mine.sequence(), mine == null ? null : mine.deviceId(),
+                mine == null ? null : mine.userId(), change.theirDevice(), change.theirUser(), change.theirSequence());
+        return new Decision(change, Outcome.HELD, conflict, heldReason);
     }
 
     /** Everything waiting for a person, oldest first. */
@@ -141,11 +162,6 @@ public final class SyncService {
 
     public SyncConflictDao.SyncState stateFor(long deviceId) {
         return conflicts.stateFor(deviceId);
-    }
-
-    private Long currentDeviceId() {
-        return db.executeInTransaction(conn ->
-                hu.due.rewear.config.DeviceRegistry.currentDeviceId(conn).orElse(null));
     }
 
     /**
