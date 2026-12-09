@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -167,16 +168,18 @@ public final class OrderService {
 
     public void setRequestedProduct(long orderId, Product product, int quantity) {
         validateQuantity(quantity);
-        db.runInTransaction(conn -> {
+        db.executeInImmediateTransaction(conn -> {
             requireEditableDemand(conn, orderId);
             demand.setQuantity(conn, orderId, product, quantity);
+            return null;
         });
     }
 
     public void removeRequestedProduct(long orderId, long lineId) {
-        db.runInTransaction(conn -> {
+        db.executeInImmediateTransaction(conn -> {
             requireEditableDemand(conn, orderId);
             demand.remove(conn, orderId, lineId);
+            return null;
         });
     }
 
@@ -192,7 +195,7 @@ public final class OrderService {
     }
 
     public Order allocateRequestedProducts(long orderId, long userId) {
-        Order result = db.executeInTransaction(conn -> {
+        Order result = db.executeInImmediateTransaction(conn -> {
             Order order = requireOrder(conn, orderId);
             if (order.deliveryDate() == null || order.status() != OrderStatus.DRAFT) {
                 throw new IllegalStateException("Only scheduled draft orders can be allocated.");
@@ -261,7 +264,7 @@ public final class OrderService {
 
     public Order addPackageToOrder(long orderId, long packageId, BigDecimal customPricePerKg, long userId) {
         LocalDateTime now = BusinessClock.now();
-        InventoryPackage pkg = db.executeInTransaction(conn -> {
+        InventoryPackage pkg = db.executeInImmediateTransaction(conn -> {
             Order order = orderDao.findById(conn, orderId)
                     .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
             if (order.status() != OrderStatus.DRAFT && order.status() != OrderStatus.PACKING) {
@@ -326,7 +329,7 @@ public final class OrderService {
 
     /** Assigns a Forklift Driver and target Collection/Dispatch Zone to an order and notifies that driver. */
     public Order assignForkliftAndDock(long orderId, Long forkliftUserId, Long dispatchLocationId) {
-        Order updated = db.executeInTransaction(conn -> {
+        Order updated = db.executeInImmediateTransaction(conn -> {
             Order order = requireOrder(conn, orderId);
             if (order.deliveryDate() != null && (order.status() != OrderStatus.DRAFT)) {
                 throw new IllegalStateException("Change collection assignment before the order starts packing.");
@@ -398,7 +401,7 @@ public final class OrderService {
             throw new IllegalArgumentException("Scan or enter a package QR code.");
         }
         String code = rawQrCode.trim();
-        return db.executeInTransaction(conn -> {
+        return db.executeInImmediateTransaction(conn -> {
             Order order = orderDao.findById(conn, orderId)
                     .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
             if (order.status() != OrderStatus.DRAFT && order.status() != OrderStatus.PACKING) {
@@ -474,7 +477,7 @@ public final class OrderService {
         String cur = (targetCurrencyCode != null && !targetCurrencyCode.isBlank())
                 ? targetCurrencyCode.trim().toUpperCase(Locale.ROOT) : "EUR";
         int decimals = CurrencyDef.defaultDecimalsFor(cur);
-        return db.executeInTransaction(conn -> {
+        return db.executeInImmediateTransaction(conn -> {
             Order order = requireOrder(conn, orderId);
             if (order.status() != OrderStatus.DRAFT && order.status() != OrderStatus.PACKING) {
                 throw new IllegalStateException("Cannot change currency for order in status: " + order.status());
@@ -504,7 +507,7 @@ public final class OrderService {
         if (newPricePerKg == null || newPricePerKg.compareTo(BigDecimal.ZERO) < 0) {
             throw new IllegalArgumentException("Price per kg must be >= 0");
         }
-        return db.executeInTransaction(conn -> {
+        return db.executeInImmediateTransaction(conn -> {
             Order order = requireOrder(conn, orderId);
             if (order.status() != OrderStatus.DRAFT && order.status() != OrderStatus.PACKING) {
                 throw new IllegalStateException("Cannot edit prices on order in status: " + order.status());
@@ -527,9 +530,9 @@ public final class OrderService {
 
     public Order removeItemFromOrder(long orderId, long orderItemId, long userId) {
         LocalDateTime now = BusinessClock.now();
-        // Read and write in one transaction: the order may have shipped, or the package been quarantined by a
+        // Read and write in one writer transaction: the order may have shipped, or the package been quarantined by a
         // stocktake, between the screen showing the line and this click.
-        db.runInTransaction(conn -> {
+        return db.executeInImmediateTransaction(conn -> {
             Order order = orderDao.findById(conn, orderId)
                     .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
             if (order.status() != OrderStatus.DRAFT && order.status() != OrderStatus.PACKING) {
@@ -549,9 +552,8 @@ public final class OrderService {
                         userId, "Released from " + order.orderNumber(), now);
             }
             recalculateTotals(conn, orderId, order.currencyDecimals());
+            return orderDao.findById(conn, orderId).orElseThrow();
         });
-
-        return orderDao.findById(orderId).orElseThrow();
     }
 
     /**
@@ -568,10 +570,19 @@ public final class OrderService {
     }
 
     private Order changeOrderStatus(long orderId, OrderStatus targetStatus, long userId, boolean verifiedHandover) {
+        return changeOrderStatus(orderId, targetStatus, userId, verifiedHandover, null);
+    }
+
+    private Order changeOrderStatus(long orderId, OrderStatus targetStatus, Long actorUserId,
+                                    boolean verifiedHandover, Consumer<Order> precheck) {
         LocalDateTime now = BusinessClock.now();
-        return db.executeInTransaction(conn -> {
+        return db.executeInImmediateTransaction(conn -> {
             Order order = orderDao.findById(conn, orderId)
                     .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
+            if (precheck != null) {
+                precheck.accept(order);
+            }
+            long userId = actorUserId != null ? actorUserId : order.createdBy();
             OrderStatus current = order.status();
             if (current == targetStatus) {
                 return order;
@@ -674,30 +685,31 @@ public final class OrderService {
     }
 
     public Order startPacking(long orderId) {
-        Order order = orderDao.findById(orderId)
-                .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
-        if (order.status() != OrderStatus.DRAFT) {
-            throw new IllegalStateException("Only DRAFT orders can transition to PACKING.");
+        Order result = changeOrderStatus(orderId, OrderStatus.PACKING, null, false, order -> {
+            if (order.status() != OrderStatus.DRAFT) {
+                throw new IllegalStateException("Only DRAFT orders can transition to PACKING.");
+            }
+        });
+        if (notificationService != null && result.deliveryDate() != null) {
+            notificationService.publishCommitted();
         }
-        return changeOrderStatus(orderId, OrderStatus.PACKING, order.createdBy());
+        return result;
     }
 
     public Order shipOrder(long orderId, long userId) {
-        Order order = orderDao.findById(orderId)
-                .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
-        if (order.status() != OrderStatus.DRAFT && order.status() != OrderStatus.PACKING) {
-            throw new IllegalStateException("Cannot ship order in status: " + order.status());
-        }
-        return changeOrderStatus(orderId, OrderStatus.SHIPPED, userId);
+        return changeOrderStatus(orderId, OrderStatus.SHIPPED, userId, false, order -> {
+            if (order.status() != OrderStatus.DRAFT && order.status() != OrderStatus.PACKING) {
+                throw new IllegalStateException("Cannot ship order in status: " + order.status());
+            }
+        });
     }
 
     public Order cancelOrder(long orderId, long userId) {
-        Order order = orderDao.findById(orderId)
-                .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
-        if (order.status() != OrderStatus.DRAFT && order.status() != OrderStatus.PACKING) {
-            throw new IllegalStateException("Cannot cancel order in status: " + order.status());
-        }
-        return changeOrderStatus(orderId, OrderStatus.CANCELLED, userId);
+        return changeOrderStatus(orderId, OrderStatus.CANCELLED, userId, false, order -> {
+            if (order.status() != OrderStatus.DRAFT && order.status() != OrderStatus.PACKING) {
+                throw new IllegalStateException("Cannot cancel order in status: " + order.status());
+            }
+        });
     }
 
     /**

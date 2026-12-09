@@ -101,7 +101,7 @@ public final class StocktakeService {
         if (scopeZone != null && locationId != null) {
             throw new IllegalArgumentException("Count either one shelf or a zone, not both.");
         }
-        long id = db.executeInTransaction(conn -> {
+        long id = db.executeInImmediateTransaction(conn -> {
             if (openSessionId(conn) != null) {
                 throw new IllegalStateException("Another stocktake is already open. Close it first.");
             }
@@ -205,7 +205,7 @@ public final class StocktakeService {
         if (qr.isEmpty()) {
             throw new IllegalArgumentException("Scan or enter a package QR code.");
         }
-        long id = db.executeInTransaction(conn -> {
+        long id = db.executeInImmediateTransaction(conn -> {
             Session stocktake = findSession(conn, sessionId)
                     .orElseThrow(() -> new IllegalArgumentException("Stocktake not found."));
             if (!stocktake.open()) {
@@ -302,7 +302,7 @@ public final class StocktakeService {
     public Applied close(long sessionId) {
         User actor = requireCounter();
         LocalDateTime now = BusinessClock.now();
-        Applied applied = db.executeInTransaction(conn -> {
+        Applied applied = db.executeInImmediateTransaction(conn -> {
             Session stocktake = findSession(conn, sessionId)
                     .orElseThrow(() -> new IllegalArgumentException("Stocktake not found."));
             if (!stocktake.open()) {
@@ -376,7 +376,7 @@ public final class StocktakeService {
     /** Abandons a session without changing any stock. */
     public void cancel(long sessionId) {
         requireCounter();
-        db.runInTransaction(conn -> {
+        db.executeInImmediateTransaction(conn -> {
             try (PreparedStatement ps = conn.prepareStatement(
                     "UPDATE stocktake_sessions SET status='CANCELLED' WHERE id=? AND status='OPEN'")) {
                 ps.setLong(1, sessionId);
@@ -384,6 +384,7 @@ public final class StocktakeService {
                     throw new IllegalStateException("Only an open stocktake can be abandoned.");
                 }
             }
+            return null;
         });
     }
 
@@ -407,7 +408,7 @@ public final class StocktakeService {
     private void decide(long packageId, PackageStatus target, MovementType movement, String what, String reason) {
         User actor = requireCounter();
         LocalDateTime now = BusinessClock.now();
-        db.runInTransaction(conn -> {
+        db.executeInImmediateTransaction(conn -> {
             InventoryPackage item = packages.findById(conn, packageId)
                     .orElseThrow(() -> new IllegalArgumentException("Package not found."));
             if (item.status() != PackageStatus.QUARANTINED) {
@@ -417,6 +418,7 @@ public final class StocktakeService {
             movements.insert(conn, packageId, movement, item.locationId(),
                     target == PackageStatus.DISCARDED ? null : item.locationId(), actor.id(),
                     what + (reason == null || reason.isBlank() ? "" : " — " + reason.strip()), now);
+            return null;
         });
         LOG.info("Package {} {} by {}", packageId, what.toLowerCase(Locale.ROOT), actor.username());
     }

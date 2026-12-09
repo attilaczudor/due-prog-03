@@ -157,7 +157,7 @@ public final class InventoryService {
         if (actorRole == RoleCode.OPERATOR && location.locationType() != LocationType.OPERATOR_STATION) {
             throw new IllegalArgumentException("Operators can only place new packages at an OPERATOR_STATION.");
         }
-        List<Long> createdIds = db.executeInTransaction(conn -> insertPreviewedPackages(conn, previews, location, userId));
+        List<Long> createdIds = db.executeInImmediateTransaction(conn -> insertPreviewedPackages(conn, previews, location, userId));
         return finishIntake(createdIds, location, userId);
     }
 
@@ -241,7 +241,7 @@ public final class InventoryService {
         LocalDateTime now = BusinessClock.now().withSecond(0).withNano(0);
         String cleanNotes = notes != null && !notes.isBlank() ? notes.trim() : null;
 
-        List<Long> createdIds = db.executeInTransaction(conn -> {
+        List<Long> createdIds = db.executeInImmediateTransaction(conn -> {
             List<Long> ids = new ArrayList<>(quantity);
             Set<String> batchCodes = new HashSet<>();
 
@@ -336,13 +336,13 @@ public final class InventoryService {
     }
 
     public InventoryPackage relocatePackage(long packageId, long newLocationId, String note, long userId) {
-        InventoryPackage pkg = packageDao.findById(packageId)
-                .orElseThrow(() -> new IllegalArgumentException("Package not found: " + packageId));
-        if (pkg.status() == PackageStatus.SHIPPED || pkg.status() == PackageStatus.DISCARDED) {
-            throw new IllegalStateException("Cannot relocate package with status: " + pkg.status());
-        }
         LocalDateTime now = BusinessClock.now();
-        db.runInTransaction(conn -> {
+        return db.executeInImmediateTransaction(conn -> {
+            InventoryPackage pkg = packageDao.findById(conn, packageId)
+                    .orElseThrow(() -> new IllegalArgumentException("Package not found: " + packageId));
+            if (pkg.status() == PackageStatus.SHIPPED || pkg.status() == PackageStatus.DISCARDED) {
+                throw new IllegalStateException("Cannot relocate package with status: " + pkg.status());
+            }
             packageDao.updateLocation(conn, packageId, newLocationId, now);
             movementDao.insert(
                     conn,
@@ -354,8 +354,8 @@ public final class InventoryService {
                     note != null && !note.isBlank() ? note.trim() : "Relocated via warehouse app",
                     now
             );
+            return packageDao.findById(conn, packageId).orElseThrow();
         });
-        return packageDao.findById(packageId).orElseThrow();
     }
 
     /**
@@ -363,7 +363,7 @@ public final class InventoryService {
      * SQLite transaction, rejecting the batch if any package is already {@code SHIPPED} or {@code DISCARDED}.
      */
     public int relocatePackages(List<Long> packageIds, long newLocationId, String note, long userId) {
-        return db.executeInTransaction(conn -> relocatePackages(conn, packageIds, newLocationId, note, userId));
+        return db.executeInImmediateTransaction(conn -> relocatePackages(conn, packageIds, newLocationId, note, userId));
     }
 
     int relocatePackages(Connection conn, List<Long> packageIds, long newLocationId, String note, long userId)
@@ -394,28 +394,31 @@ public final class InventoryService {
     }
 
     public void verifyStocktake(long packageId, String note, long userId) {
-        InventoryPackage pkg = packageDao.findById(packageId)
-                .orElseThrow(() -> new IllegalArgumentException("Package not found: " + packageId));
         LocalDateTime now = BusinessClock.now();
-        db.runInTransaction(conn -> movementDao.insert(
-                conn,
-                packageId,
-                MovementType.SCAN_VERIFY,
-                pkg.locationId(),
-                pkg.locationId(),
-                userId,
-                note != null && !note.isBlank() ? note.trim() : "Stocktake QR verification",
-                now
-        ));
+        db.executeInImmediateTransaction(conn -> {
+            InventoryPackage pkg = packageDao.findById(conn, packageId)
+                    .orElseThrow(() -> new IllegalArgumentException("Package not found: " + packageId));
+            movementDao.insert(
+                    conn,
+                    packageId,
+                    MovementType.SCAN_VERIFY,
+                    pkg.locationId(),
+                    pkg.locationId(),
+                    userId,
+                    note != null && !note.isBlank() ? note.trim() : "Stocktake QR verification",
+                    now
+            );
+            return null;
+        });
     }
 
     public InventoryPackage discardPackage(long packageId, String note, long userId) {
         LocalDateTime now = BusinessClock.now();
-        db.runInTransaction(conn -> {
+        return db.executeInImmediateTransaction(conn -> {
             InventoryPackage pkg = packageDao.findById(conn, packageId)
                     .orElseThrow(() -> new IllegalArgumentException("Package not found: " + packageId));
             if (pkg.status() == PackageStatus.DISCARDED) {
-                return;
+                return pkg;
             }
             if (pkg.status() != PackageStatus.IN_STOCK) {
                 throw new IllegalStateException("Release the package from its order before discarding it.");
@@ -431,8 +434,8 @@ public final class InventoryService {
                     note != null && !note.isBlank() ? note.trim() : "Marked discarded",
                     now
             );
+            return packageDao.findById(conn, packageId).orElseThrow();
         });
-        return packageDao.findById(packageId).orElseThrow();
     }
 
     /**
@@ -465,7 +468,7 @@ public final class InventoryService {
         String cleanNotes = notes != null && !notes.isBlank() ? notes.trim() : null;
         LocalDateTime now = BusinessClock.now();
 
-        String finalQr = db.executeInTransaction(conn -> {
+        String finalQr = db.executeInImmediateTransaction(conn -> {
             InventoryPackage existing = packageDao.findById(conn, packageId)
                     .orElseThrow(() -> new IllegalArgumentException("Package not found: " + packageId));
             if (expectedStatus != existing.status()) {
