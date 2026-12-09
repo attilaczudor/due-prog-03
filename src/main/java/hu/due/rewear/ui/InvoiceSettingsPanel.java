@@ -2,6 +2,7 @@ package hu.due.rewear.ui;
 
 import hu.due.rewear.config.AppContext;
 import hu.due.rewear.config.ThemeManager;
+import hu.due.rewear.dao.FinanceConfigDao.ReferencedCodeException;
 import hu.due.rewear.model.CompanyProfile;
 import hu.due.rewear.model.CurrencyCode;
 import hu.due.rewear.model.CurrencyDef;
@@ -249,7 +250,7 @@ final class InvoiceSettingsPanel extends JPanel {
         addRow(form, 4, new JLabel(t("invoice.settings.country_scope")), scopes);
         JCheckBox active = activeControl(form, 5, existing == null || existing.active(), existing != null);
         if (existing != null && ctx.getFinanceConfigDao().isTaxTypeReferenced(existing.code())) code.setEditable(false);
-        editRecord(form, t("invoice.settings.taxes"), () -> {
+        editRecord(form, code, t("invoice.settings.taxes"), () -> {
             requireNames(en, hu);
             var value = CurrencyCode.parseAmount(rate.getText());
             var scope = scopeCodes.get(scopes.getSelectedIndex());
@@ -270,7 +271,7 @@ final class InvoiceSettingsPanel extends JPanel {
         addRow(form, 4, new JLabel(t("invoice.settings.decimals")), decimals);
         JCheckBox active = activeControl(form, 5, existing == null || existing.active(), existing != null);
         if (existing != null && ctx.getFinanceConfigDao().isCurrencyReferenced(existing.code())) code.setEditable(false);
-        editRecord(form, t("invoice.settings.currencies"), () -> {
+        editRecord(form, code, t("invoice.settings.currencies"), () -> {
             requireNames(en, hu);
             int places = (Integer) decimals.getSelectedItem();
             if (existing == null) ctx.getFinanceConfigDao().insertCurrency(code.getText(), en.getText(), hu.getText(), symbol.getText(), places);
@@ -292,7 +293,7 @@ final class InvoiceSettingsPanel extends JPanel {
         return input;
     }
 
-    private void editRecord(JPanel form, String heading, Runnable save, BooleanSupplier delete) {
+    private void editRecord(JPanel form, JTextField code, String heading, Runnable save, BooleanSupplier delete) {
         Object[] buttons = delete == null ? new Object[]{t("common.save"), t("common.cancel")}
                 : new Object[]{t("common.save"), t("common.cancel"), t("common.delete")};
         while (true) {
@@ -308,6 +309,10 @@ final class InvoiceSettingsPanel extends JPanel {
                 refreshLists();
                 rebuildIbans(pendingIbans);
                 return;
+            } catch (ReferencedCodeException ex) {
+                setField(code, ex.code());
+                code.setEditable(false);
+                showCodeInUse(ex.code());
             } catch (RuntimeException ex) {
                 showError(ex);
             }
@@ -316,13 +321,17 @@ final class InvoiceSettingsPanel extends JPanel {
 
     private boolean deleteRecord(String code, BooleanSupplier referenced, Runnable delete) {
         if (referenced.getAsBoolean()) {
-            JOptionPane.showMessageDialog(this, t("invoice.settings.in_use", code), t("common.warning"), JOptionPane.WARNING_MESSAGE);
+            showCodeInUse(code);
             return false;
         }
         if (JOptionPane.showConfirmDialog(this, t("dictionaries.delete_confirm", code), t("common.confirm"),
                 JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return false;
         delete.run();
         return true;
+    }
+
+    private void showCodeInUse(String code) {
+        JOptionPane.showMessageDialog(this, t("invoice.settings.in_use", code), t("common.warning"), JOptionPane.WARNING_MESSAGE);
     }
 
     private void requireNames(JTextField en, JTextField hu) {

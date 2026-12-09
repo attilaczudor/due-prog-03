@@ -25,6 +25,43 @@ import java.util.Optional;
  */
 public final class FinanceConfigDao {
 
+    private enum CodeType {
+        TAX_TYPE("tax_types", "SELECT 1 FROM invoices WHERE upper(trim(tax_type_code)) = upper(trim(?1)) LIMIT 1"),
+        CURRENCY("currencies", """
+                SELECT 1 FROM invoices WHERE upper(trim(currency)) = upper(trim(?1))
+                UNION ALL
+                SELECT 1 FROM orders WHERE upper(trim(currency)) = upper(trim(?1))
+                UNION ALL
+                SELECT 1 FROM bank_accounts WHERE upper(trim(currency)) = upper(trim(?1))
+                UNION ALL
+                SELECT 1 FROM customers WHERE upper(trim(preferred_currency)) = upper(trim(?1))
+                UNION ALL
+                SELECT 1 FROM purchase_lots WHERE upper(trim(currency)) = upper(trim(?1))
+                UNION ALL
+                SELECT 1 FROM app_settings WHERE setting_key = ?2 COLLATE NOCASE AND trim(setting_value) <> ''
+                LIMIT 1
+                """);
+
+        private final String table;
+        private final String references;
+
+        CodeType(String table, String references) {
+            this.table = table;
+            this.references = references;
+        }
+    }
+
+    public static final class ReferencedCodeException extends IllegalStateException {
+        private final String code;
+
+        private ReferencedCodeException(String code) {
+            super("Existing records reference " + code + ".");
+            this.code = code;
+        }
+
+        public String code() { return code; }
+    }
+
     private final DatabaseManager db;
 
     public FinanceConfigDao(DatabaseManager db) {
@@ -142,42 +179,28 @@ public final class FinanceConfigDao {
                 SET code = ?, name_en = ?, name_hu = ?, rate_percent = ?, country_scope = ?, active = ?
                 WHERE id = ?
                 """;
-        try (Connection conn = db.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, normCode);
-            ps.setString(2, nameEn.trim());
-            ps.setString(3, nameHu.trim());
-            ps.setDouble(4, ratePercent.setScale(2, RoundingMode.HALF_UP).doubleValue());
-            ps.setString(5, scope);
-            ps.setInt(6, active ? 1 : 0);
-            ps.setLong(7, id);
-            ps.executeUpdate();
-        } catch (SQLException e) {
-            throw new DaoException("Failed to update tax type: " + e.getMessage(), e);
-        }
+        db.executeInImmediateTransaction(conn -> {
+            String savedCode = checkCodeChange(conn, CodeType.TAX_TYPE, id, normCode);
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, savedCode);
+                ps.setString(2, nameEn.trim());
+                ps.setString(3, nameHu.trim());
+                ps.setDouble(4, ratePercent.setScale(2, RoundingMode.HALF_UP).doubleValue());
+                ps.setString(5, scope);
+                ps.setInt(6, active ? 1 : 0);
+                ps.setLong(7, id);
+                ps.executeUpdate();
+            }
+            return null;
+        });
     }
 
     public boolean isTaxTypeReferenced(String code) {
-        String sql = "SELECT 1 FROM invoices WHERE upper(COALESCE(tax_type_code, '')) = upper(?) LIMIT 1";
-        try (Connection conn = db.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, code);
-            try (ResultSet rs = ps.executeQuery()) {
-                return rs.next();
-            }
-        } catch (SQLException e) {
-            throw new DaoException("Failed to check tax type usage", e);
-        }
+        return isReferenced(CodeType.TAX_TYPE, code);
     }
 
     public void deleteTaxType(long id) {
-        try (Connection conn = db.getConnection();
-             PreparedStatement ps = conn.prepareStatement("DELETE FROM tax_types WHERE id = ?")) {
-            ps.setLong(1, id);
-            ps.executeUpdate();
-        } catch (SQLException e) {
-            throw new DaoException("Failed to delete tax type: " + id, e);
-        }
+        deleteCode(CodeType.TAX_TYPE, id);
     }
 
     // --- Currencies ---
@@ -275,51 +298,75 @@ public final class FinanceConfigDao {
                 SET code = ?, name_en = ?, name_hu = ?, symbol = ?, decimal_places = ?, active = ?
                 WHERE id = ?
                 """;
-        try (Connection conn = db.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, normCode);
-            ps.setString(2, nameEn.trim());
-            ps.setString(3, nameHu.trim());
-            ps.setString(4, symbol != null && !symbol.isBlank() ? symbol.trim() : normCode);
-            ps.setInt(5, dec);
-            ps.setInt(6, active ? 1 : 0);
-            ps.setLong(7, id);
-            ps.executeUpdate();
-        } catch (SQLException e) {
-            throw new DaoException("Failed to update currency: " + e.getMessage(), e);
-        }
+        db.executeInImmediateTransaction(conn -> {
+            String savedCode = checkCodeChange(conn, CodeType.CURRENCY, id, normCode);
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, savedCode);
+                ps.setString(2, nameEn.trim());
+                ps.setString(3, nameHu.trim());
+                ps.setString(4, symbol != null && !symbol.isBlank() ? symbol.trim() : normCode);
+                ps.setInt(5, dec);
+                ps.setInt(6, active ? 1 : 0);
+                ps.setLong(7, id);
+                ps.executeUpdate();
+            }
+            return null;
+        });
     }
 
     public boolean isCurrencyReferenced(String code) {
-        String sql = """
-                SELECT 1 FROM invoices WHERE upper(currency) = upper(?)
-                UNION ALL
-                SELECT 1 FROM orders WHERE upper(currency) = upper(?)
-                UNION ALL
-                SELECT 1 FROM bank_accounts WHERE currency = upper(?)
-                LIMIT 1
-                """;
-        try (Connection conn = db.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, code);
-            ps.setString(2, code);
-            ps.setString(3, code);
-            try (ResultSet rs = ps.executeQuery()) {
-                return rs.next();
-            }
-        } catch (SQLException e) {
-            throw new DaoException("Failed to check currency usage", e);
-        }
+        return isReferenced(CodeType.CURRENCY, code);
     }
 
     public void deleteCurrency(long id) {
-        try (Connection conn = db.getConnection();
-             PreparedStatement ps = conn.prepareStatement("DELETE FROM currencies WHERE id = ?")) {
-            ps.setLong(1, id);
-            ps.executeUpdate();
+        deleteCode(CodeType.CURRENCY, id);
+    }
+
+    private boolean isReferenced(CodeType type, String code) {
+        if (code == null || code.isBlank()) return false;
+        try (Connection conn = db.getConnection()) {
+            return isReferenced(conn, type, code);
         } catch (SQLException e) {
-            throw new DaoException("Failed to delete currency: " + id, e);
+            throw new DaoException("Failed to check finance code references: " + code, e);
         }
+    }
+
+    private static boolean isReferenced(Connection conn, CodeType type, String code) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(type.references)) {
+            ps.setString(1, code);
+            if (type == CodeType.CURRENCY) {
+                ps.setString(2, SettingsDao.PREFIX_COMPANY_IBAN + code.trim());
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
+    /** Checks under the same writer reservation that will apply the change. */
+    private static String checkCodeChange(Connection conn, CodeType type, long id, String replacement) throws SQLException {
+        String current;
+        try (PreparedStatement ps = conn.prepareStatement("SELECT code FROM " + type.table + " WHERE id = ?")) {
+            ps.setLong(1, id);
+            try (ResultSet row = ps.executeQuery()) {
+                if (!row.next()) return replacement;
+                current = row.getString(1);
+            }
+        }
+        if (current.equalsIgnoreCase(replacement)) return current;
+        if (isReferenced(conn, type, current)) throw new ReferencedCodeException(current);
+        return replacement;
+    }
+
+    private void deleteCode(CodeType type, long id) {
+        db.executeInImmediateTransaction(conn -> {
+            checkCodeChange(conn, type, id, null);
+            try (PreparedStatement ps = conn.prepareStatement("DELETE FROM " + type.table + " WHERE id = ?")) {
+                ps.setLong(1, id);
+                ps.executeUpdate();
+            }
+            return null;
+        });
     }
 
     private static TaxType mapTaxType(ResultSet rs) throws SQLException {

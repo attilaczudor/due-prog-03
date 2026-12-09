@@ -8,6 +8,7 @@ import hu.due.rewear.i18n.I18nManager;
 import hu.due.rewear.model.AppModule;
 import hu.due.rewear.model.Invoice;
 import hu.due.rewear.model.InvoiceStatus;
+import hu.due.rewear.model.PartnerType;
 import hu.due.rewear.model.RoleCode;
 import hu.due.rewear.model.User;
 import org.junit.jupiter.api.Test;
@@ -19,12 +20,14 @@ import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JTable;
+import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.GraphicsEnvironment;
 import java.awt.Window;
+import java.awt.event.ActionEvent;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.nio.file.Path;
@@ -51,9 +54,11 @@ class DialogWalkthroughTest {
     /** What a dialog looked like: its buttons, combo contents and tables, plus how much of it was painted. */
     /** One table in the dialog, identified by its column headers so tables cannot be confused. */
     private record TableShape(List<String> columns, int rows) { }
+    private record TextFieldShape(String value, boolean editable) { }
 
     private record Inspection(List<String> enabledButtons, List<String> disabledButtons,
-                              List<List<String>> comboItems, List<TableShape> tables, double ink) {
+                              List<List<String>> comboItems, List<TableShape> tables,
+                              List<TextFieldShape> fields, double ink) {
 
         /** The table whose first column is {@code firstColumn}, which is how the history table is told apart. */
         TableShape tableStartingWith(String firstColumn) {
@@ -120,6 +125,7 @@ class DialogWalkthroughTest {
                 List<String> disabled = new ArrayList<>();
                 List<List<String>> combos = new ArrayList<>();
                 List<TableShape> tables = new ArrayList<>();
+                List<TextFieldShape> fields = new ArrayList<>();
                 for (Component component : all) {
                     if (component instanceof AbstractButton button && button.getText() != null
                             && !button.getText().isBlank()) {
@@ -136,6 +142,8 @@ class DialogWalkthroughTest {
                             columns.add(String.valueOf(table.getColumnName(i)));
                         }
                         tables.add(new TableShape(columns, table.getRowCount()));
+                    } else if (component instanceof JTextField field) {
+                        fields.add(new TextFieldShape(field.getText(), field.isEditable()));
                     }
                 }
 
@@ -150,7 +158,7 @@ class DialogWalkthroughTest {
                 if (shotDir != null) {
                     ImageIO.write(image, "png", new File(shotDir, "dialog-" + name + ".png"));
                 }
-                result.set(new Inspection(enabled, disabled, combos, tables, inkFraction(image)));
+                result.set(new Inspection(enabled, disabled, combos, tables, fields, inkFraction(image)));
                 dialog.dispose();
             } catch (Throwable t) {
                 failure.set(t);
@@ -257,6 +265,52 @@ class DialogWalkthroughTest {
         assertTrue(seen.hasDisabled(ctx.getI18n().t("invoice.receipt.attach")),
                 "Attaching a receipt must be off: enabled=" + seen.enabledButtons());
         assertTrue(seen.hasEnabled(ctx.getI18n().t("common.close")), "Closing the dialog must still work");
+    }
+
+    @Test
+    void aPartnerCurrencyCodeIsReadOnlyInTheAdminEditor() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "needs a display");
+        AppContext ctx = context();
+        ctx.getSession().login(ctx.getUserDao().findByUsername("superadmin").orElseThrow());
+        ctx.getFinanceConfigDao().insertCurrency("GBP", "British pound", "Angol font", "£", 2);
+        ctx.getCustomerDao().insert("Fixture buyer", PartnerType.CUSTOMER, null, null, null, null, null, "GB", "GBP");
+
+        String originalLanguage = ctx.getI18n().getActiveLanguage();
+        try {
+            for (String language : List.of("en", "hu")) {
+                Inspection seen = openAndInspect("currency-code-" + language, () -> {
+                    ctx.getI18n().setLanguage(language);
+                    var panel = new InvoiceSettingsPanel(ctx);
+                    panel.applyTranslations();
+                    panel.applyTheme();
+                    panel.refreshData();
+                    openCurrencyEditor(panel, ctx.getI18n().t("invoice.settings.decimals"));
+                });
+                assertTrue(seen.fields().contains(new TextFieldShape("GBP", false)));
+                assertTrue(seen.hasEnabled(ctx.getI18n().t("invoice.settings.active")));
+                assertTrue(seen.hasEnabled(ctx.getI18n().t("common.save")));
+            }
+        } finally {
+            SwingUtilities.invokeAndWait(() -> ctx.getI18n().setLanguage(originalLanguage));
+        }
+    }
+
+    private static void openCurrencyEditor(InvoiceSettingsPanel panel, String decimalsHeader) {
+        List<Component> components = new ArrayList<>();
+        collect(panel, components);
+        for (Component component : components) {
+            if (component instanceof JTable table && table.getColumnCount() == 6
+                    && table.getColumnName(4).equalsIgnoreCase(decimalsHeader)) {
+                for (int row = 0; row < table.getRowCount(); row++) {
+                    if ("GBP".equals(table.getValueAt(row, 0))) {
+                        table.setRowSelectionInterval(row, row);
+                        table.getActionMap().get("openRow").actionPerformed(new ActionEvent(table, 0, "openRow"));
+                        return;
+                    }
+                }
+            }
+        }
+        throw new AssertionError("Currency editor could not open GBP");
     }
 
     @Test
