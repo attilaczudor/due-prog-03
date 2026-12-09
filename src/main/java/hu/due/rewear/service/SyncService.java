@@ -36,7 +36,7 @@ public final class SyncService {
     public enum Outcome {
         /** Nothing of ours stands in the way of this change. */
         TAKE,
-        /** We changed the same row since we last spoke, and no rule may decide which of us is right. */
+        /** Competing edits or a change that violates the table rule need review. */
         HELD
     }
 
@@ -78,25 +78,25 @@ public final class SyncService {
         List<Decision> decisions = new ArrayList<>();
         for (IncomingChange change : incoming) {
             SyncPolicy.Rule rule = SyncPolicy.rule(change.tableName());
-            if (rule.merge() == SyncPolicy.Merge.APPEND) {
+            boolean appendOnly = rule.merge() == SyncPolicy.Merge.APPEND;
+            if (appendOnly && change.operation() == ChangeLogDao.Operation.INSERT) {
                 decisions.add(new Decision(change, Outcome.TAKE, null, rule.reason()));
                 continue;
             }
-            List<ChangeLogDao.Change> ours = changes.forRow(change.tableName(), change.rowId()).stream()
-                    .filter(c -> c.sequence() > state.sentThrough())
-                    .toList();
-            if (ours.isEmpty()) {
+            List<ChangeLogDao.Change> ours = changes.forRow(change.tableName(), change.rowId());
+            ChangeLogDao.Change mine = ours.isEmpty() ? null : ours.get(ours.size() - 1);
+            if (!appendOnly && (mine == null || mine.sequence() <= state.sentThrough())) {
                 decisions.add(new Decision(change, Outcome.TAKE, null,
                         "We have not touched this row since they last heard from us."));
                 continue;
             }
-            // Our side of the story is the last change we made to that row, and the person who made it —
-            // not whoever happens to be looking at the conflict afterwards.
-            ChangeLogDao.Change mine = ours.get(ours.size() - 1);
+            // An unsupported edit can be held even when our side has no matching row or never logged it.
             long conflict = conflicts.open(change.tableName(), change.rowId(),
-                    mine.sequence(), ourDevice, mine.userId(),
+                    mine == null ? 0 : mine.sequence(), mine == null ? null : ourDevice,
+                    mine == null ? null : mine.userId(),
                     change.theirDevice(), change.theirUser(), change.theirSequence());
-            decisions.add(new Decision(change, Outcome.HELD, conflict, rule.reason()));
+            String reason = appendOnly ? "An insert-only table cannot accept an update or deletion." : rule.reason();
+            decisions.add(new Decision(change, Outcome.HELD, conflict, reason));
         }
         long held = decisions.stream().filter(d -> d.outcome() == Outcome.HELD).count();
         if (held > 0) {

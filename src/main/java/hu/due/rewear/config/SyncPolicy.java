@@ -20,7 +20,7 @@ import java.util.Map;
  *   <li>{@link Merge#APPEND} — rows that are inserted and never updated afterwards. Two machines cannot
  *       disagree about such a row, because neither of them changes one: they each add their own. Bringing
  *       the two sets together is the whole of the merge, and a guard test holds these tables to it by
- *       refusing any {@code UPDATE} statement against them anywhere in the application.</li>
+ *       checking the operations emitted by real warehouse workflows.</li>
  *   <li>{@link Merge#HELD} — everything else. Where two machines have genuinely changed the same row, no
  *       rule this application could ship would be right every time: two sorters reporting work against one
  *       run are both telling the truth, while a stocktake count and a putaway that disagree about where a
@@ -55,9 +55,6 @@ public final class SyncPolicy {
                 "A movement is a record of something that happened. Nobody edits one; both machines' movements are true."));
         rules.put("sorting_request_helpers", new Rule(Merge.APPEND,
                 "Who helped on a run is added, never changed. Two machines naming different helpers both named real ones."));
-        rules.put("stocktake_counts", new Rule(Merge.APPEND,
-                "A count is what one person found at one shelf at one time. Two counts are two findings, and the "
-                        + "stocktake is the place that already knows what to do with a disagreement."));
 
         rules.put("inventory_packages", new Rule(Merge.HELD,
                 "A package is in one place. If two machines moved it, one of them is describing a shelf it is not on."));
@@ -87,6 +84,8 @@ public final class SyncPolicy {
         rules.put("shift_handover_issues", new Rule(Merge.HELD,
                 "An issue has one owner and one resolution. Two resolutions means somebody closed something that "
                         + "was not theirs, or two people fixed it twice."));
+        rules.put("stocktake_counts", new Rule(Merge.HELD,
+                "A recount updates the one count for a package in a session. Competing recounts need review."));
         rules.put("stocktake_sessions", new Rule(Merge.HELD,
                 "A stocktake is opened, counted and closed as one piece of work."));
         return Map.copyOf(rules);

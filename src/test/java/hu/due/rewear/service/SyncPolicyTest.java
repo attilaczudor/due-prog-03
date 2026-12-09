@@ -1,16 +1,21 @@
 package hu.due.rewear.service;
 
+import hu.due.rewear.config.AppContext;
+import hu.due.rewear.config.AppPreferences;
 import hu.due.rewear.config.ChangeLog;
+import hu.due.rewear.config.DatabaseManager;
 import hu.due.rewear.config.SyncPolicy;
+import hu.due.rewear.dao.ChangeLogDao;
+import hu.due.rewear.i18n.I18nManager;
+import hu.due.rewear.model.LocationType;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
+import java.math.BigDecimal;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Stream;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -51,32 +56,41 @@ class SyncPolicyTest {
                 "Invoices are not synced, and quietly treating them as mergeable would be worse than saying so");
     }
 
-    /**
-     * The append-only claim is a claim about the application, so it is checked against the application.
-     *
-     * <p>If somebody adds an {@code UPDATE} against one of these tables tomorrow, the merge rule that says
-     * two copies of it can simply be brought together stops being true — silently, and in a way that would
-     * only show up as lost work after a sync.
-     */
     @Test
-    void theInsertOnlyTablesReallyAreInsertOnly() throws IOException {
-        List<String> appendOnly = SyncPolicy.tables().stream().filter(SyncPolicy::isAppendOnly).toList();
-        assertEquals(3, appendOnly.size(), "Three of the fourteen: " + appendOnly);
+    void theInsertOnlyTablesReallyAreInsertOnly(@TempDir Path tempDir) {
+        I18nManager i18n = I18nManager.getInstance();
+        i18n.loadBundledDefault();
+        var ctx = new AppContext(new DatabaseManager(tempDir.resolve("policy.db")),
+                new AppPreferences(tempDir.resolve("policy.properties")), i18n);
+        var manager = ctx.getUserDao().findByUsername("manager").orElseThrow();
+        ctx.getSession().login(manager);
+        var log = ctx.getChangeLogDao();
+        long from = log.latestSequence();
+        var locations = ctx.getLocationDao();
+        var shelf = locations.findByType(LocationType.STORAGE, true).get(0);
+        var dict = ctx.getDictionaryDao();
+        var pkg = ctx.getInventoryService().createPackages(
+                dict.findTargetGroups(true).get(0), dict.findGarmentTypes(true).get(0),
+                dict.findQualityGrades(true).get(0), dict.findPackageTypes(true).get(0),
+                locations.findByType(LocationType.OPERATOR_STATION, true).get(0),
+                new BigDecimal("18.5"), 1, null, null, manager.id()).get(0);
+        ctx.getInventoryService().relocatePackage(pkg.id(), shelf.id(), "Put away", manager.id());
+        long stocktake = ctx.getStocktakeService().open(null, shelf.id(), null).id();
+        ctx.getStocktakeService().count(stocktake, pkg.qrCode(), pkg.weightKg(), false, null);
+        ctx.getStocktakeService().close(stocktake);
 
-        List<String> offenders = new ArrayList<>();
-        try (Stream<Path> files = Files.walk(Path.of("src/main/java"))) {
-            for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
-                String source = Files.readString(file, StandardCharsets.UTF_8);
-                for (String table : appendOnly) {
-                    if (source.contains("UPDATE " + table + " ") || source.contains("UPDATE " + table + "\n")) {
-                        offenders.add(file.getFileName() + " updates " + table);
-                    }
-                }
-            }
-        }
-        assertTrue(offenders.isEmpty(),
-                "These tables merge by being brought together, which only holds while nobody edits a row"
-                        + " of them:\n" + String.join("\n", offenders));
+        var sorting = ctx.getSortingService();
+        long lot = sorting.receive("RAW-SYNC-TEST", "Mixed", "Intake", new BigDecimal("900"));
+        sorting.storeLot(lot, shelf.id());
+        ctx.getSession().login(ctx.getUserDao().findByUsername("sorter01").orElseThrow());
+        sorting.cancelRequest(sorting.requestSupply(lot));
+
+        Set<String> appendOnly = SyncPolicy.tables().stream().filter(SyncPolicy::isAppendOnly).collect(Collectors.toSet());
+        assertEquals(Set.of("stock_movements", "sorting_request_helpers"), appendOnly);
+        var writes = log.since(from, 1000).stream().filter(c -> appendOnly.contains(c.tableName())).toList();
+        assertEquals(appendOnly, writes.stream().map(ChangeLogDao.Change::tableName).collect(Collectors.toSet()));
+        assertEquals(List.of(), writes.stream().filter(c -> c.operation() != ChangeLogDao.Operation.INSERT).toList(),
+                "An append-only table can only emit inserts during a warehouse operation");
     }
 
     @Test
@@ -84,11 +98,12 @@ class SyncPolicyTest {
         List<String> held = SyncPolicy.tables().stream()
                 .filter(table -> !SyncPolicy.isAppendOnly(table)).toList();
 
-        assertEquals(11, held.size(), held.toString());
+        assertEquals(12, held.size(), held.toString());
         assertTrue(held.contains("inventory_packages"), "A package is in one place");
         assertTrue(held.contains("sorting_raw_lots"),
                 "What is left of a collection is a running total, and the log carries what changed rather"
                         + " than by how much");
+        assertTrue(held.contains("stocktake_counts"), "A recount updates the same package and session");
         assertTrue(held.contains("shift_handovers"), "One sheet per shift, and the database says so");
     }
 }

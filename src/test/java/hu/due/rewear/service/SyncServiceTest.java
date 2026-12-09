@@ -129,7 +129,8 @@ class SyncServiceTest {
                 .filter(c -> c.tableName().equals("stock_movements")).findFirst().orElseThrow().rowId();
 
         List<SyncService.Decision> decisions = sync.classify(handheld,
-                List.of(theirChange("stock_movements", movement)));
+                List.of(new SyncService.IncomingChange("stock_movements", movement, ChangeLogDao.Operation.INSERT,
+                        7, "HANDHELD-01", "Balogh Anna")));
 
         assertEquals(SyncService.Outcome.TAKE, decisions.get(0).outcome(),
                 "Neither machine edits a movement: they each add their own, and both are true");
@@ -137,6 +138,60 @@ class SyncServiceTest {
     }
 
     // ------------------------------------------------------------ what is held for a person
+
+    @Test
+    void aRecountOnBothDevicesIsHeldWithTheActualStocktakeUpdate() {
+        var item = ctx.getPackageDao().findById(makeAPackage()).orElseThrow();
+        var shelf = ctx.getLocationDao().findByType(LocationType.STORAGE, true).get(0);
+        ctx.getInventoryService().relocatePackage(item.id(), shelf.id(), "Put away", manager.id());
+        var stocktake = ctx.getStocktakeService();
+        long session = stocktake.open(null, shelf.id(), null).id();
+        var first = stocktake.count(session, item.qrCode(), item.weightKg(), false, null);
+        sync.recordSync(handheld, log.latestSequence(), 0);
+
+        var recount = stocktake.count(session, item.qrCode(), new BigDecimal("19.75"), false, "New weight");
+        assertEquals(first.id(), recount.id());
+        var updates = log.forRow("stocktake_counts", recount.id());
+        assertEquals(List.of(ChangeLogDao.Operation.INSERT, ChangeLogDao.Operation.UPDATE),
+                updates.stream().map(ChangeLogDao.Change::operation).toList());
+
+        var decision = sync.classify(handheld, List.of(theirChange("stocktake_counts", recount.id()))).get(0);
+
+        assertEquals(SyncService.Outcome.HELD, decision.outcome());
+        var conflict = ctx.getSyncConflictDao().find(decision.conflictId()).orElseThrow();
+        assertEquals(recount.id(), conflict.rowId());
+        assertEquals(updates.get(1).sequence(), conflict.ourSequence());
+        assertEquals(manager.displayName(), conflict.ourUserName());
+        assertEquals(7, conflict.theirSequence());
+        assertEquals("HANDHELD-01", conflict.theirDevice());
+        assertEquals("Balogh Anna", conflict.theirUser());
+        assertEquals(recount, stocktake.counts(session).get(0));
+
+        sync.recordSync(handheld, log.latestSequence(), 0);
+        var known = sync.classify(handheld, List.of(theirChange("stocktake_counts", recount.id()))).get(0);
+        assertEquals(SyncService.Outcome.TAKE, known.outcome());
+        assertEquals(1, sync.countOpenConflicts());
+    }
+
+    @Test
+    void anAppendOnlyUpdateOrDeleteIsHeldEvenIfTheDeviceIsUpToDate() {
+        makeAPackage();
+        var movement = log.since(0, 100).stream()
+                .filter(c -> c.tableName().equals("stock_movements")).findFirst().orElseThrow();
+        sync.recordSync(handheld, log.latestSequence(), 0);
+        var delete = new SyncService.IncomingChange("sorting_request_helpers", Long.MAX_VALUE,
+                ChangeLogDao.Operation.DELETE, 8, "HANDHELD-01", "Balogh Anna");
+
+        var decisions = sync.classify(handheld, List.of(theirChange("stock_movements", movement.rowId()), delete));
+
+        assertEquals(List.of(SyncService.Outcome.HELD, SyncService.Outcome.HELD),
+                decisions.stream().map(SyncService.Decision::outcome).toList());
+        var review = sync.openConflicts();
+        assertEquals(movement.sequence(), review.get(0).ourSequence());
+        assertEquals(0, review.get(1).ourSequence());
+        assertNull(review.get(1).ourUserName());
+        assertEquals(delete.theirSequence(), review.get(1).theirSequence());
+    }
 
     @Test
     void aRowBothMachinesChangedIsHeldWithBothAccountsOnIt() {
