@@ -21,9 +21,11 @@ import org.mindrot.jbcrypt.BCrypt;
 import java.nio.file.Path;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -145,6 +147,42 @@ class OnboardingServiceTest {
     }
 
     @Test
+    void reopeningACompanyKeepsTheSavedNameAndBlankEmail() {
+        AppContext ctx = open(InitialData.AWAIT_SETUP);
+        User owner = ctx.getOnboardingService().createCompanyWorkspace(
+                setup("Profile example", "admin", "correct-horse-9", false, false));
+        ctx.getUserDao().updateAccountSettings(owner.id(), null, "Czudor", "Attila (Owner)", null, null, null);
+        ctx.getUserDao().updateEmail(owner.id(), "");
+
+        User reopened = open(InitialData.AWAIT_SETUP).getUserDao().findById(owner.id()).orElseThrow();
+        assertAll(
+                () -> assertEquals("Czudor Attila (Owner)", reopened.fullName()),
+                () -> assertEquals("", reopened.email()));
+    }
+
+    @Test
+    void upgradingAPreProfileWorkspaceBackfillsNewFieldsOnce() throws Exception {
+        AppContext ctx = open(InitialData.AWAIT_SETUP);
+        User owner = ctx.getOnboardingService().createCompanyWorkspace(valid());
+        ctx.getSettingsDao().set(SettingsDao.KEY_MAIL_DOMAIN, "warehouse.example");
+        try (var conn = db().getConnection(); var stmt = conn.createStatement()) {
+            stmt.execute("ALTER TABLE users DROP COLUMN first_name");
+            stmt.execute("ALTER TABLE users DROP COLUMN last_name");
+            stmt.execute("ALTER TABLE users DROP COLUMN email");
+        }
+
+        var upgraded = open(InitialData.AWAIT_SETUP);
+        User restored = upgraded.getUserDao().findById(owner.id()).orElseThrow();
+        assertEquals("Kiss", restored.lastName());
+        assertEquals("Béla", restored.firstName());
+        assertEquals("bela.kiss@warehouse.example", restored.email());
+
+        upgraded.getUserDao().updateEmail(owner.id(), null);
+        User reopened = open(InitialData.AWAIT_SETUP).getUserDao().findById(owner.id()).orElseThrow();
+        assertNull(reopened.email());
+    }
+
+    @Test
     void starterDataIsOptional() {
         AppContext ctx = open(InitialData.AWAIT_SETUP);
 
@@ -232,6 +270,8 @@ class OnboardingServiceTest {
         assertEquals(AuthStatus.SUCCESS, ctx.getAuthService().login("manager", "manager123".toCharArray()).status());
         assertTrue(ctx.getInvoiceDao().count() > 0);
         assertTrue(ctx.getEmailDao().countAll() > 0);
+        assertTrue(ctx.getUserDao().findAll().stream()
+                .allMatch(user -> user.email() != null && !user.email().isBlank()));
         assertFalse(ctx.getBankLedgerDao().accounts().isEmpty(), "Demo bank accounts belong to the demo workspace only");
         assertThrows(IllegalStateException.class, () -> ctx.getOnboardingService().startDemoWorkspace());
     }

@@ -104,7 +104,7 @@ public final class EmailService {
             throw new IllegalStateException("Only Super Admin can synchronize user email addresses.");
         }
         int updated = db.executeInImmediateTransaction(conn -> {
-            EmailSettings cfg = settingsDao.getEmailSettings(conn);
+            EmailSettings cfg = settingsDao.getStoredEmailSettings(conn);
             int changed = 0;
             for (User u : userDao.findAll(conn)) {
                 String target = cfg.generateUserEmail(u.safeFirstName(), u.safeLastName(), u.username());

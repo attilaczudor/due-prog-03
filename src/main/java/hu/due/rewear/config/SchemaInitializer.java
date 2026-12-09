@@ -1,6 +1,7 @@
 package hu.due.rewear.config;
 
 import hu.due.rewear.dao.DaoException;
+import hu.due.rewear.dao.SettingsDao;
 import hu.due.rewear.util.BusinessClock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,11 +47,14 @@ public final class SchemaInitializer {
                     stmt.execute(statement);
                 }
             }
-            ensureUserProfileColumns(conn);
+            boolean addedEmailColumn = ensureUserProfileColumns(conn);
             ensureBaseRoles(conn);
             ensureMultiCurrencySchema(conn);
             ensureTaxAndPartnerSchema(conn);
             ensureV22OperationsAndCommsSchema(conn);
+            if (addedEmailColumn) {
+                backfillUserEmails(conn);
+            }
             try (Statement stmt = conn.createStatement()) {
                 stmt.execute("UPDATE roles SET name = 'Station Manager' WHERE code = 'OPERATOR' AND name = 'Sorting Operator'");
                 stmt.execute("INSERT OR IGNORE INTO roles (code, name) VALUES ('SORTER', 'Sorting Operator'), ('SORTING_HELPER', 'Sorting Helper')");
@@ -356,7 +360,7 @@ public final class SchemaInitializer {
             stmt.execute("INSERT OR IGNORE INTO app_settings (setting_key, setting_value) VALUES ('mail.simulation_mode', '1')");
         }
 
-        // 3. Count users: the legacy upgrade and the e-mail backfill only apply to a database that already has people in it.
+        // 3. The legacy station upgrade only applies to a database that already has people in it.
         long userCount = 0;
         try (Statement stmt = conn.createStatement();
              ResultSet rs = stmt.executeQuery("SELECT COUNT(*) FROM users")) {
@@ -400,33 +404,19 @@ public final class SchemaInitializer {
                     }
                 }
             }
+        }
+    }
 
-            // 5. Backfill corporate email addresses (firstname.lastname@<domain>) for any existing user missing an email
-            String domain = hu.due.rewear.model.EmailSettings.DEFAULT_DOMAIN;
-            try (PreparedStatement ps = conn.prepareStatement("SELECT setting_value FROM app_settings WHERE setting_key = 'mail.domain'");
-                 ResultSet rs = ps.executeQuery()) {
-                if (rs.next() && rs.getString(1) != null && !rs.getString(1).isBlank()) {
-                    domain = hu.due.rewear.model.EmailSettings.sanitizeDomain(rs.getString(1));
-                }
-            }
-            hu.due.rewear.model.EmailSettings helper = new hu.due.rewear.model.EmailSettings(
-                    domain, null, 587, "STARTTLS", "", "", null, 993, "SSL/TLS", "", "", true);
-            try (PreparedStatement sel = conn.prepareStatement(
-                    "SELECT id, username, first_name, last_name, email FROM users");
-                 ResultSet rs = sel.executeQuery();
-                 PreparedStatement upd = conn.prepareStatement("UPDATE users SET email = ? WHERE id = ?")) {
-                while (rs.next()) {
-                    String em = rs.getString("email");
-                    if (em == null || em.isBlank()) {
-                        String gen = helper.generateUserEmail(
-                                rs.getString("first_name"),
-                                rs.getString("last_name"),
-                                rs.getString("username"));
-                        upd.setString(1, gen);
-                        upd.setLong(2, rs.getLong("id"));
-                        upd.executeUpdate();
-                    }
-                }
+    private void backfillUserEmails(Connection conn) throws SQLException {
+        var mail = new SettingsDao(dbManager).getStoredEmailSettings(conn);
+        try (PreparedStatement users = conn.prepareStatement("SELECT id, username, first_name, last_name FROM users");
+             ResultSet rows = users.executeQuery();
+             PreparedStatement update = conn.prepareStatement("UPDATE users SET email = ? WHERE id = ?")) {
+            while (rows.next()) {
+                update.setString(1, mail.generateUserEmail(rows.getString("first_name"),
+                        rows.getString("last_name"), rows.getString("username")));
+                update.setLong(2, rows.getLong("id"));
+                update.executeUpdate();
             }
         }
     }
@@ -535,9 +525,6 @@ public final class SchemaInitializer {
             }
             // Older databases stored the operator role under its former display name.
             stmt.execute("UPDATE roles SET name = 'Station Manager' WHERE code = 'OPERATOR' AND name = 'Sorting Operator'");
-            // A legacy demo database showed its admin under the account owner's name; keep the demo roster consistent.
-            stmt.execute("UPDATE users SET full_name = 'Szabó Gábor', last_name = 'Szabó', first_name = 'Gábor' "
-                    + "WHERE lower(username) = 'admin' AND (full_name LIKE '%Attila Czudor%' OR full_name LIKE '%Czudor Attila%')");
         }
     }
 
@@ -556,7 +543,7 @@ public final class SchemaInitializer {
                 """);
     }
 
-    private void ensureUserProfileColumns(Connection conn) throws SQLException {
+    private boolean ensureUserProfileColumns(Connection conn) throws SQLException {
         Set<String> existing = new HashSet<>();
         try (Statement stmt = conn.createStatement();
              ResultSet rs = stmt.executeQuery("PRAGMA table_info(users)")) {
@@ -581,7 +568,10 @@ public final class SchemaInitializer {
                 stmt.execute("ALTER TABLE users ADD COLUMN avatar_png BLOB");
             }
         }
-        backfillSplitUserNames(conn);
+        if (!existing.contains("last_name") || !existing.contains("first_name")) {
+            backfillSplitUserNames(conn);
+        }
+        return !existing.contains("email");
     }
 
     private void backfillSplitUserNames(Connection conn) throws SQLException {

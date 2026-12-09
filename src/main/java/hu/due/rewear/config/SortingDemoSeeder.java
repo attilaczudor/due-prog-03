@@ -1,7 +1,9 @@
 package hu.due.rewear.config;
 
 import hu.due.rewear.dao.RoleDao;
+import hu.due.rewear.dao.SettingsDao;
 import hu.due.rewear.dao.UserDao;
+import hu.due.rewear.model.EmailSettings;
 import hu.due.rewear.model.RoleCode;
 import hu.due.rewear.model.User;
 import hu.due.rewear.util.BusinessClock;
@@ -91,11 +93,13 @@ final class SortingDemoSeeder {
     private final DatabaseManager db;
     private final UserDao users;
     private final RoleDao roles;
+    private final SettingsDao settings;
 
     SortingDemoSeeder(DatabaseManager db) {
         this.db = db;
         this.users = new UserDao(db);
         this.roles = new RoleDao(db);
+        this.settings = new SettingsDao(db);
     }
 
     void seedForDemoWorkspace() {
@@ -131,10 +135,11 @@ final class SortingDemoSeeder {
                 marker.setString(2, CURRENT_VERSION);
                 if (marker.executeUpdate() != 1) return;
             }
+            EmailSettings mail = settings.getStoredEmailSettings(conn);
             if (available(conn, "forklift2")) {
                 // Only reached by an older demo workspace: the fulfilment driver serves customer orders.
                 long deliveryRole = roles.findByCode(RoleCode.DELIVERY_DRIVER).map(r -> r.id()).orElse(driverRole);
-                users.insert(conn, "forklift2", driverHash, FULFILMENT_DRIVER.fullName(), deliveryRole, true, now);
+                insertDemoUser(conn, mail, "forklift2", driverHash, FULFILMENT_DRIVER, deliveryRole, now);
             }
             long station;
             try (var stmt = conn.createStatement();
@@ -146,8 +151,7 @@ final class SortingDemoSeeder {
             for (int i = 0; i < teams.length; i++) {
                 String helperName = demoUsername("helper", i + 1);
                 if (!available(conn, helperName)) continue;
-                long helper = users.insert(conn, helperName, helperHash,
-                        HELPERS.get(i).fullName(), helperRole, true, now);
+                long helper = insertDemoUser(conn, mail, helperName, helperHash, HELPERS.get(i), helperRole, now);
                 long team;
                 try (var ps = conn.prepareStatement("INSERT INTO sorting_teams(name,driver_id,station_id) VALUES(?,?,?) RETURNING id")) {
                     ps.setString(1, teams[i]);
@@ -165,7 +169,7 @@ final class SortingDemoSeeder {
                         int number = 4 * i + j;
                         String username = demoUsername("sorter", number);
                         if (!available(conn, username)) continue;
-                        ps.setLong(1, users.insert(conn, username, sortHash, SORTERS.get(number - 1).fullName(), sorterRole, true, now));
+                        ps.setLong(1, insertDemoUser(conn, mail, username, sortHash, SORTERS.get(number - 1), sorterRole, now));
                         ps.setLong(2, team);
                         ps.executeUpdate();
                     }
@@ -561,6 +565,7 @@ final class SortingDemoSeeder {
      */
     private void seedLeaders(Connection conn) throws SQLException {
         var now = BusinessClock.now();
+        EmailSettings mail = settings.getStoredEmailSettings(conn);
         record Leader(String username, String password, RoleCode role, Person person) { }
         for (Leader leader : List.of(
                 new Leader("prodlead", "prodlead123", RoleCode.PRODUCTION_LEAD, PRODUCTION_LEAD),
@@ -569,9 +574,16 @@ final class SortingDemoSeeder {
             if (!available(conn, leader.username())) continue;
             var role = roles.findByCode(leader.role());
             if (role.isEmpty()) continue;
-            users.insert(conn, leader.username(), BCrypt.hashpw(leader.password(), BCrypt.gensalt(10)),
-                    leader.person().fullName(), role.get().id(), true, now);
+            insertDemoUser(conn, mail, leader.username(), BCrypt.hashpw(leader.password(), BCrypt.gensalt(10)),
+                    leader.person(), role.get().id(), now);
         }
+    }
+
+    private long insertDemoUser(Connection conn, EmailSettings mail, String username, String passwordHash,
+                                Person person, long roleId, LocalDateTime createdAt) throws SQLException {
+        long id = users.insert(conn, username, passwordHash, person.fullName(), roleId, true, createdAt);
+        users.updateEmail(conn, id, mail.generateUserEmail(person.givenName(), person.familyName(), username));
+        return id;
     }
 
     /**

@@ -239,12 +239,15 @@ public final class SettingsDao {
 
     /** Reads portable settings and the matching workstation passwords as one database snapshot. */
     public EmailSettings getEmailSettings() {
-        return db.executeInTransaction(this::getEmailSettings);
+        return db.executeInTransaction(conn -> {
+            var values = readMailSettings(conn);
+            return withLocalCredentials(values, emailSettings(values));
+        });
     }
 
-    public EmailSettings getEmailSettings(Connection conn) throws SQLException {
-        var values = readMailSettings(conn);
-        return withLocalCredentials(values, emailSettings(values));
+    /** Reads database settings for address generation without opening the local credential file. */
+    public EmailSettings getStoredEmailSettings(Connection conn) throws SQLException {
+        return emailSettings(readMailSettings(conn));
     }
 
     private EmailSettings withLocalCredentials(Map<String, String> values, EmailSettings settings) {
