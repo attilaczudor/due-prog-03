@@ -118,6 +118,58 @@ class StockTransitionTest {
         assertEquals(PackageStatus.QUARANTINED, ctx.getPackageDao().findById(pkg.id()).orElseThrow().status());
     }
 
+    @Test
+    void standalonePutawayRejectsABatchWithReservedOrQuarantinedStock() {
+        var queue = ctx.getTransportService().findPutawayQueue();
+        var eligible = queue.get(0);
+        var held = queue.get(1);
+        var shelf = ctx.getLocationDao().findByType(LocationType.STORAGE, true).get(0);
+        var selected = List.of(eligible.id(), held.id());
+
+        for (var status : List.of(PackageStatus.RESERVED, PackageStatus.QUARANTINED)) {
+            ctx.getDatabaseManager().runInTransaction(conn ->
+                    ctx.getPackageDao().updateStatus(conn, held.id(), status, BusinessClock.now()));
+            assertThrows(IllegalStateException.class,
+                    () -> ctx.getLocalPutawayExchange().putawaySelected(selected, shelf.id()));
+            assertEquals(eligible.locationId(), ctx.getPackageDao().findById(eligible.id()).orElseThrow().locationId());
+            assertEquals(held.locationId(), ctx.getPackageDao().findById(held.id()).orElseThrow().locationId());
+        }
+        assertEquals(1, ctx.getLocalPutawayExchange().putawaySelected(List.of(eligible.id()), shelf.id()));
+        assertEquals(shelf.id(), ctx.getPackageDao().findById(eligible.id()).orElseThrow().locationId());
+    }
+
+    @Test
+    void directPutawayCannotMoveStockThatIsAlreadyShelved() {
+        var pkg = anyInStock();
+        var otherShelf = ctx.getLocationDao().findByType(LocationType.STORAGE, true).stream()
+                .filter(location -> location.id() != pkg.locationId()).findFirst().orElseThrow();
+
+        assertThrows(IllegalStateException.class,
+                () -> ctx.getTransportService().putawayToStorage(List.of(pkg.id()), otherShelf.id(), userId));
+        assertEquals(pkg.locationId(), ctx.getPackageDao().findById(pkg.id()).orElseThrow().locationId());
+    }
+
+    @Test
+    void putawayHidesAndRejectsStockAtAnInactiveOperatorStation() {
+        var queue = ctx.getTransportService().findPutawayQueue();
+        var pkg = queue.get(0);
+        var shelf = ctx.getLocationDao().findByType(LocationType.STORAGE, true).get(0);
+        ctx.getDatabaseManager().runInTransaction(conn -> {
+            try (var update = conn.prepareStatement("UPDATE warehouse_locations SET active = 0 WHERE id = ?")) {
+                update.setLong(1, pkg.locationId());
+                update.executeUpdate();
+            }
+        });
+
+        var remaining = queue.stream()
+                .filter(p -> p.locationId() != pkg.locationId()).map(InventoryPackage::id).toList();
+        assertEquals(remaining, ctx.getTransportService().findPutawayQueue().stream().map(InventoryPackage::id).toList());
+        assertEquals(remaining.size(), ctx.getPackageDao().countPutawayQueue());
+        assertThrows(IllegalStateException.class,
+                () -> ctx.getLocalPutawayExchange().putawaySelected(List.of(pkg.id()), shelf.id()));
+        assertEquals(pkg.locationId(), ctx.getPackageDao().findById(pkg.id()).orElseThrow().locationId());
+    }
+
     // ---------------------------------------------------------------- the stocktake
 
     @Test

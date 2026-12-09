@@ -192,22 +192,15 @@ public final class LocalPutawayExchange {
 
     private Optional<Move> moveFromStation(Connection conn, Optional<Station> origin, InventoryPackage pkg,
                                            WarehouseLocation shelf, User actor) throws SQLException {
-        if (pkg.status() != PackageStatus.IN_STOCK) {
-            throw new IllegalStateException("This package is not awaiting putaway.");
-        }
-        var from = locations.findById(conn, pkg.locationId())
-                .filter(location -> location.active() && location.locationType() == LocationType.OPERATOR_STATION)
-                .orElseThrow(() -> new IllegalStateException("The package is not at an operator station."));
-        Move move = null;
-        if (origin.isPresent()) {
-            move = new Move(origin.get(), UUID.randomUUID(), pkg.qrCode(), from.code(), shelf.code(), actor.username(),
-                    movements.countForPackage(conn, pkg.id()), BusinessClock.clock().instant().truncatedTo(ChronoUnit.SECONDS));
-        }
+        long priorMovements = origin.isPresent() ? movements.countForPackage(conn, pkg.id()) : 0;
         transport.putawayToStorage(conn, List.of(pkg.id()), shelf.id(), actor.id());
-        if (move != null) {
-            store(conn, new Receipt(move, Outcome.LOCAL, null, null), null);
+        if (origin.isEmpty()) {
+            return Optional.empty();
         }
-        return Optional.ofNullable(move);
+        var move = new Move(origin.orElseThrow(), UUID.randomUUID(), pkg.qrCode(), pkg.locationCode(), shelf.code(),
+                actor.username(), priorMovements, BusinessClock.clock().instant().truncatedTo(ChronoUnit.SECONDS));
+        store(conn, new Receipt(move, Outcome.LOCAL, null, null), null);
+        return Optional.of(move);
     }
 
     private User requirePutawayOperator() {

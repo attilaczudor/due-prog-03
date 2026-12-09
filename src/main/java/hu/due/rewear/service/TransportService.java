@@ -7,6 +7,7 @@ import hu.due.rewear.dao.WarehouseLocationDao;
 import hu.due.rewear.model.AppNotification;
 import hu.due.rewear.model.InventoryPackage;
 import hu.due.rewear.model.LocationType;
+import hu.due.rewear.model.PackageStatus;
 import hu.due.rewear.model.RoleCode;
 import hu.due.rewear.model.WarehouseLocation;
 
@@ -175,12 +176,29 @@ public final class TransportService {
 
     /** Moves one or more packages from an Operator Station onto a storage shelf. */
     public int putawayToStorage(List<Long> packageIds, long targetStorageLocationId, long driverUserId) {
-        return db.executeInTransaction(conn -> putawayToStorage(conn, packageIds, targetStorageLocationId, driverUserId));
+        return db.executeInImmediateTransaction(
+                conn -> putawayToStorage(conn, packageIds, targetStorageLocationId, driverUserId));
     }
 
     int putawayToStorage(Connection conn, List<Long> packageIds, long targetStorageLocationId, long driverUserId)
             throws SQLException {
         WarehouseLocation target = requireActiveLocation(conn, targetStorageLocationId, LocationType.STORAGE);
+        if (packageIds == null || packageIds.isEmpty()) {
+            return 0;
+        }
+        for (Long packageId : packageIds) {
+            if (packageId == null) {
+                continue;
+            }
+            InventoryPackage pkg = packageDao.findById(conn, packageId)
+                    .orElseThrow(() -> new IllegalArgumentException("Package not found: " + packageId));
+            if (pkg.status() != PackageStatus.IN_STOCK) {
+                throw new IllegalStateException("This package is not awaiting putaway.");
+            }
+            locationDao.findById(conn, pkg.locationId())
+                    .filter(location -> location.active() && location.locationType() == LocationType.OPERATOR_STATION)
+                    .orElseThrow(() -> new IllegalStateException("The package is not at an operator station."));
+        }
         return inventoryService.relocatePackages(conn, packageIds, target.id(),
                 "Forklift putaway -> " + target.code(), driverUserId);
     }

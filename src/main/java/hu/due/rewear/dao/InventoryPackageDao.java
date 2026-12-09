@@ -180,7 +180,7 @@ public final class InventoryPackageDao {
 
     public List<InventoryPackage> findPutawayQueue() {
         String sql = BASE_SELECT + """
-                WHERE ip.status = 'IN_STOCK' AND wl.location_type = 'OPERATOR_STATION'
+                WHERE ip.status = 'IN_STOCK' AND wl.location_type = 'OPERATOR_STATION' AND wl.active = 1
                 ORDER BY wl.code, ip.created_at DESC, ip.id DESC
                 """;
         try (Connection conn = db.getConnection();
@@ -200,7 +200,7 @@ public final class InventoryPackageDao {
         String sql = """
                 SELECT COUNT(*) FROM inventory_packages ip
                 JOIN warehouse_locations wl ON wl.id = ip.location_id
-                WHERE ip.status = 'IN_STOCK' AND wl.location_type = 'OPERATOR_STATION'
+                WHERE ip.status = 'IN_STOCK' AND wl.location_type = 'OPERATOR_STATION' AND wl.active = 1
                 """;
         try (Connection conn = db.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql);
