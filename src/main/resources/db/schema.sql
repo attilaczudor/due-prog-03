@@ -955,3 +955,16 @@ CREATE TABLE IF NOT EXISTS putaway_peer (
     received_cursor INTEGER NOT NULL DEFAULT 0 CHECK (received_cursor >= 0),
     PRIMARY KEY (site_id, station_id)
 );
+
+-- The original transfer receipt remains unchanged on resolution and on replay.
+CREATE TABLE IF NOT EXISTS putaway_resolution (
+    receipt_id INTEGER PRIMARY KEY REFERENCES putaway_exchange(id),
+    decision TEXT NOT NULL CHECK (decision IN ('KEEP_LOCAL', 'USE_INCOMING')),
+    reason TEXT NOT NULL CHECK (length(trim(reason)) BETWEEN 1 AND 500),
+    resolved_by INTEGER NOT NULL REFERENCES users(id),
+    reviewer_username TEXT NOT NULL,
+    resolved_at TEXT NOT NULL,
+    prior_location TEXT,
+    prior_status TEXT,
+    resulting_location TEXT
+);

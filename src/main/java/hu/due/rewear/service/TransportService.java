@@ -186,6 +186,13 @@ public final class TransportService {
                 "Forklift putaway -> " + target.code(), driverUserId);
     }
 
+    void correctPutaway(Connection conn, long packageId, long shelfId, long userId, long receiptId)
+            throws SQLException {
+        WarehouseLocation shelf = requireActiveLocation(conn, shelfId, LocationType.STORAGE);
+        inventoryService.relocatePackages(conn, List.of(packageId), shelf.id(),
+                "Putaway review #" + receiptId + " -> " + shelf.code(), userId);
+    }
+
     /** Collects one package and advances its order in the same transaction. */
     public StagingTask scanAndCollectForOrder(String rawQrCode, Long fallbackDispatchLocationId,
                                              long driverUserId, boolean enforceAssignedDriver) {

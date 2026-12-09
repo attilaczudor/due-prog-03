@@ -13,6 +13,7 @@ import java.sql.Types;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Data Access Object for the immutable warehouse audit trail ({@code stock_movements} table).
@@ -96,6 +97,16 @@ public final class StockMovementDao {
             }
         } catch (SQLException e) {
             throw new DaoException("Failed to list movements for package: " + packageId, e);
+        }
+    }
+
+    public Optional<StockMovement> findLastRelocation(Connection conn, long packageId) throws SQLException {
+        String sql = BASE_SELECT + " WHERE sm.package_id = ? AND sm.movement_type = 'RELOCATE' ORDER BY sm.id DESC LIMIT 1";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, packageId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(mapRow(rs)) : Optional.empty();
+            }
         }
     }
 

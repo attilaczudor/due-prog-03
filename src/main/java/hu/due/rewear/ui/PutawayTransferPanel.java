@@ -2,6 +2,7 @@ package hu.due.rewear.ui;
 
 import hu.due.rewear.config.AppContext;
 import hu.due.rewear.i18n.I18nManager;
+import hu.due.rewear.service.LocalPutawayExchange;
 import hu.due.rewear.service.PutawayTransfer;
 import hu.due.rewear.service.PutawayTransfer.Peer;
 
@@ -23,8 +24,8 @@ import java.util.Objects;
 
 final class PutawayTransferPanel extends JPanel {
 
-    private final AppContext ctx;
     private final I18nManager i18n;
+    private final LocalPutawayExchange exchange;
     private final PutawayTransfer transfer;
     private final JComboBox<Peer> peers = new JComboBox<>();
     private final JTextField after = new JTextField("0", 8);
@@ -32,8 +33,8 @@ final class PutawayTransferPanel extends JPanel {
     private final JTextArea status = new JTextArea(3, 60);
 
     PutawayTransferPanel(AppContext ctx) {
-        this.ctx = ctx;
         i18n = ctx.getI18n();
+        exchange = ctx.getLocalPutawayExchange();
         transfer = ctx.getPutawayTransfer();
 
         setLayout(new BorderLayout(0, 8));
@@ -165,17 +166,8 @@ final class PutawayTransferPanel extends JPanel {
 
     private void showConflicts() {
         try {
-            StringBuilder details = new StringBuilder();
-            for (var receipt : ctx.getLocalPutawayExchange().heldForReview()) {
-                var move = receipt.move();
-                details.append(i18n.t("transport.transfer.move", move.packageQr(), move.fromLocation(),
-                        move.toLocation(), move.actorUsername())).append('\n')
-                        .append(i18n.t("transport.transfer.observed",
-                                receipt.observedLocation() == null ? "—" : receipt.observedLocation()))
-                        .append("\n\n");
-            }
-            showText(i18n.t("transport.transfer.conflicts"),
-                    details.isEmpty() ? i18n.t("transport.transfer.no_conflicts") : details.toString());
+            JOptionPane.showMessageDialog(this, new PutawayReviewPanel(exchange, i18n),
+                    i18n.t("transport.transfer.conflicts"), JOptionPane.PLAIN_MESSAGE);
         } catch (RuntimeException ex) {
             status.setText(i18n.t("transport.transfer.review_failed"));
         }

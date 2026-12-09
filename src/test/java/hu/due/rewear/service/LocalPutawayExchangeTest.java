@@ -6,10 +6,14 @@ import hu.due.rewear.config.DatabaseManager;
 import hu.due.rewear.i18n.I18nManager;
 import hu.due.rewear.model.InventoryPackage;
 import hu.due.rewear.model.LocationType;
+import hu.due.rewear.model.PackageStatus;
 import hu.due.rewear.model.WarehouseLocation;
+import hu.due.rewear.service.LocalPutawayExchange.Decision;
 import hu.due.rewear.service.LocalPutawayExchange.Move;
 import hu.due.rewear.service.LocalPutawayExchange.Outcome;
+import hu.due.rewear.service.LocalPutawayExchange.ReviewChangedException;
 import hu.due.rewear.service.LocalPutawayExchange.Station;
+import hu.due.rewear.util.BusinessClock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -140,6 +144,175 @@ class LocalPutawayExchangeTest {
         assertEquals(List.of(receipt), right.getLocalPutawayExchange().heldForReview());
         assertEquals(receipt, right.getLocalPutawayExchange().receive(sender.stationId(), moved));
         assertEquals(List.of(receipt), right.getLocalPutawayExchange().heldForReview());
+    }
+
+    @Test
+    void keepingLocalStatePreservesTheSignedReceiptAndDecisionThroughBackupAndReplay() throws Exception {
+        var outgoing = left.getPutawayTransfer();
+        var incoming = right.getPutawayTransfer();
+        outgoing.trust(incoming.stationCode());
+        incoming.trust(outgoing.stationCode());
+        left.getLocalPutawayExchange().putaway(item.qrCode(), shelves.get(0).code());
+        right.getLocalPutawayExchange().putaway(item.qrCode(), shelves.get(1).code());
+        Path file = tempDir.resolve("competing.rwp");
+        var sent = outgoing.exportTo(file, receiver.stationId(), 0);
+        assertEquals(1, incoming.receive(incoming.preview(file)).held());
+
+        var exchange = right.getLocalPutawayExchange();
+        var original = exchange.reviews().get(0);
+        var preview = exchange.previewReview(original.id());
+        assertEquals(shelves.get(1).code(), original.receipt().observedLocation());
+        assertEquals("prodlead", preview.current().lastRelocation().username());
+        int before = movements(right);
+        exchange.resolve(preview, Decision.KEEP_LOCAL, "  Checked the package on the local shelf.  ");
+        var saved = exchange.reviews().get(0);
+        assertEquals(original.receipt(), saved.receipt());
+        assertEquals(Decision.KEEP_LOCAL, saved.resolution().decision());
+        assertEquals("Checked the package on the local shelf.", saved.resolution().reason());
+        assertEquals("prodlead", saved.resolution().reviewer());
+        assertEquals(shelves.get(1).code(), saved.resolution().resultingLocation());
+        assertTrue(exchange.heldForReview().isEmpty());
+        assertThrows(ReviewChangedException.class, () -> exchange.resolve(preview, Decision.USE_INCOMING, "Duplicate decision"));
+
+        Path snapshot = tempDir.resolve("reviewed.zip");
+        right.getBackupService().backupBundle(snapshot);
+        right.getSession().login(right.getUserDao().findByUsername("superadmin").orElseThrow());
+        right.getBackupService().restoreBundle(snapshot);
+        right = open("right", "prodlead");
+        var afterRestore = right.getPutawayTransfer();
+        assertEquals(sent.lastCursor(), afterRestore.receive(afterRestore.preview(file)).receivedCursor());
+        assertEquals(List.of(saved), right.getLocalPutawayExchange().reviews());
+        assertEquals(before, movements(right));
+        assertEquals(shelves.get(1).code(), current(right).locationCode());
+    }
+
+    @Test
+    void usingTheIncomingShelfRecordsExactlyOneCorrectionAttributedToTheSupervisor() {
+        var preview = holdCompetingPutaway();
+        var exchange = right.getLocalPutawayExchange();
+        assertTrue(preview.canUseIncoming());
+        int before = movements(right);
+        exchange.resolve(preview, Decision.USE_INCOMING, "Verified the received shelf with the operator.");
+
+        var review = exchange.reviews().get(0);
+        assertEquals(preview.review().receipt(), review.receipt());
+        assertEquals(shelves.get(1).code(), review.resolution().priorLocation());
+        assertEquals(shelves.get(0).code(), review.resolution().resultingLocation());
+        assertEquals("IN_STOCK", review.resolution().priorStatus());
+        assertEquals(shelves.get(0).code(), current(right).locationCode());
+        assertEquals(before + 1, movements(right));
+        var correction = exchange.previewReview(review.id()).current().lastRelocation();
+        assertEquals("prodlead", correction.username());
+        assertEquals(shelves.get(1).code(), correction.fromLocationCode());
+        assertEquals(shelves.get(0).code(), correction.toLocationCode());
+        assertEquals(preview.review().receipt(), exchange.receive(sender.stationId(), review.receipt().move()));
+        assertEquals(before + 1, movements(right));
+    }
+
+    @Test
+    void reviewRejectsStaleStockAndProtectsPackagesThatAreNoLongerInStock() {
+        var preview = holdCompetingPutaway();
+        var exchange = right.getLocalPutawayExchange();
+        long actor = right.getSession().requireCurrentUser().id();
+        right.getInventoryService().relocatePackage(item.id(), item.locationId(), "Returned for inspection", actor);
+        right.getInventoryService().relocatePackage(item.id(), shelves.get(1).id(), "Returned to shelf", actor);
+        assertThrows(ReviewChangedException.class, () -> exchange.resolve(preview, Decision.USE_INCOMING, "Stale review"));
+        assertEquals(1, exchange.heldForReview().size());
+
+        right.getInventoryService().discardPackage(item.id(), "Package failed inspection", actor);
+        var updated = exchange.previewReview(preview.review().id());
+        assertEquals(PackageStatus.DISCARDED, updated.current().status());
+        assertFalse(updated.canUseIncoming());
+        assertThrows(ReviewChangedException.class, () -> exchange.resolve(updated, Decision.USE_INCOMING, "Invalid correction"));
+        assertEquals(1, exchange.heldForReview().size());
+        exchange.resolve(updated, Decision.KEEP_LOCAL, "Package was discarded after inspection.");
+        assertEquals(PackageStatus.DISCARDED, current(right).status());
+        assertEquals(shelves.get(1).code(), current(right).locationCode());
+    }
+
+    @Test
+    void reviewRechecksTheDestinationAndPreventsCorrectionsToReservedStock() {
+        var preview = holdCompetingPutaway();
+        var exchange = right.getLocalPutawayExchange();
+        var destination = shelves.get(0);
+        right.getDatabaseManager().runInTransaction(conn -> {
+            try (var update = conn.prepareStatement("UPDATE warehouse_locations SET active = 0 WHERE id = ?")) {
+                update.setLong(1, destination.id());
+                update.executeUpdate();
+            }
+        });
+        assertThrows(ReviewChangedException.class, () -> exchange.resolve(preview, Decision.USE_INCOMING, "Inactive shelf"));
+        assertEquals(1, exchange.heldForReview().size());
+
+        right.getDatabaseManager().runInTransaction(conn -> {
+            try (var update = conn.prepareStatement("UPDATE warehouse_locations SET active = 1 WHERE id = ?")) {
+                update.setLong(1, destination.id());
+                update.executeUpdate();
+            }
+            right.getPackageDao().updateStatus(conn, item.id(), PackageStatus.RESERVED, BusinessClock.now());
+        });
+        var reserved = exchange.previewReview(preview.review().id());
+        assertFalse(reserved.canUseIncoming());
+        assertThrows(ReviewChangedException.class, () -> exchange.resolve(reserved, Decision.USE_INCOMING, "Reserved package"));
+        assertEquals(PackageStatus.RESERVED, current(right).status());
+        assertEquals(shelves.get(1).code(), current(right).locationCode());
+    }
+
+    @Test
+    void everyDecisionRequiresAReason() {
+        var preview = holdCompetingPutaway();
+        var exchange = right.getLocalPutawayExchange();
+        assertThrows(IllegalArgumentException.class, () -> exchange.resolve(preview, Decision.KEEP_LOCAL, " \t "));
+        assertThrows(IllegalArgumentException.class, () -> exchange.resolve(preview, Decision.KEEP_LOCAL, "x".repeat(501)));
+        assertEquals(1, exchange.heldForReview().size());
+    }
+
+    @Test
+    void onlySupervisorsCanReviewHeldPutaway() {
+        var preview = holdCompetingPutaway();
+        var exchange = right.getLocalPutawayExchange();
+        right.getSession().login(right.getUserDao().findByUsername("forklift").orElseThrow());
+        assertThrows(SecurityException.class, exchange::reviews);
+        assertThrows(SecurityException.class, () -> exchange.previewReview(preview.review().id()));
+        assertThrows(SecurityException.class, () -> exchange.resolve(preview, Decision.USE_INCOMING, "I moved the package"));
+        assertEquals(shelves.get(1).code(), current(right).locationCode());
+    }
+
+    @Test
+    void recordingTheDecisionAndCorrectingThePackageShareOneTransaction() {
+        var preview = holdCompetingPutaway();
+        var exchange = right.getLocalPutawayExchange();
+        int before = movements(right);
+        right.getDatabaseManager().runInTransaction(conn -> {
+            try (var stmt = conn.createStatement()) {
+                stmt.executeUpdate("""
+                        CREATE TRIGGER fixture_fail_resolution BEFORE INSERT ON putaway_resolution
+                        BEGIN SELECT RAISE(ABORT, 'fixture rejected the resolution'); END
+                        """);
+            }
+        });
+        assertThrows(RuntimeException.class, () -> exchange.resolve(preview, Decision.USE_INCOMING, "Use verified shelf"));
+        assertEquals(shelves.get(1).code(), current(right).locationCode());
+        assertEquals(before, movements(right));
+        assertEquals(1, exchange.heldForReview().size());
+
+        right.getDatabaseManager().runInTransaction(conn -> {
+            try (var stmt = conn.createStatement()) {
+                stmt.executeUpdate("DROP TRIGGER fixture_fail_resolution");
+            }
+        });
+        exchange.resolve(preview, Decision.USE_INCOMING, "Use verified shelf");
+        assertTrue(exchange.heldForReview().isEmpty());
+        assertEquals(shelves.get(0).code(), current(right).locationCode());
+        assertEquals(before + 1, movements(right));
+    }
+
+    private LocalPutawayExchange.ReviewPreview holdCompetingPutaway() {
+        var source = left.getLocalPutawayExchange().putaway(item.qrCode(), shelves.get(0).code());
+        var exchange = right.getLocalPutawayExchange();
+        exchange.putaway(item.qrCode(), shelves.get(1).code());
+        assertEquals(Outcome.HELD, exchange.receive(sender.stationId(), source).outcome());
+        return exchange.previewReview(exchange.reviews().get(0).id());
     }
 
     @Test

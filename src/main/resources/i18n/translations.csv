@@ -1165,8 +1165,28 @@ transport.transfer.imported,{0} applied and {1} held. Received through position 
 transport.transfer.import_failed,Could not import the transfer. Check the trusted sender and recipient and import earlier batches first.,Az átvitel sikertelen. Ellenőrizd a feladót és a címzettet és előbb importáld a korábbi kötegeket.
 transport.transfer.source,From station {0},Feladó állomás {0}
 transport.transfer.move,{0}   {1} → {2}   {3},{0}   {1} → {2}   {3}
-transport.transfer.observed,Local location at import {0},Helyi tárolóhely importáláskor {0}
-transport.transfer.no_conflicts,No moves are held for review.,Nincs ellenőrizendő mozgás.
+transport.transfer.no_conflicts,No held moves have been recorded.,Nincs ellenőrzésre rögzített mozgás.
 transport.transfer.review_failed,Could not open the station transfer records.,Az állomás átviteleinek megnyitása sikertelen.
 transport.transfer.key_failed,Could not open the station signing key.,Az állomás aláírókulcsa nem nyitható meg.
 transport.transfer.file,Putaway transfer (.rwp),Betárolási átvitel (.rwp)
+transport.review.select,Move to review,Ellenőrizendő mozgás
+transport.review.option,{0} · {1} → {2},{0} · {1} → {2}
+transport.review.open,Pending,Függőben
+transport.review.closed,Resolved,Lezárva
+transport.review.reason,Reason for the decision,A döntés indoka
+transport.review.keep,Keep local state,Helyi állapot megtartása
+transport.review.use,Use incoming shelf,Beérkezett polchely alkalmazása
+transport.review.incoming,Incoming {0}   {1} → {2}   {3} · {4},Beérkezett {0}   {1} → {2}   {3} · {4}
+transport.review.observed,Local at import {0} · {1},Helyi állapot importáláskor {0} · {1}
+transport.review.current,Current local state {0} · {1},Jelenlegi helyi állapot {0} · {1}
+transport.review.missing,This package is missing from local stock.,A csomag hiányzik a helyi készletből.
+transport.review.last_move,Latest local relocation {0} → {1}   {2} · {3},Utolsó helyi áthelyezés {0} → {1}   {2} · {3}
+transport.review.decision,Decision {0} · {1} · {2},Döntés {0} · {1} · {2}
+transport.review.result,State at review {0} · {1} → {2},Állapot a felülvizsgálatkor {0} · {1} → {2}
+transport.review.recorded_reason,Reason · {0},Indok · {0}
+transport.review.reason_required,Enter a reason of up to {0} characters.,Adj meg legfeljebb {0} karakteres indoklást.
+transport.review.confirm,Confirm this decision? {0},Megerősíted ezt a döntést? {0}
+transport.review.saved,Decision recorded.,A döntés rögzítve.
+transport.review.changed,The record or local stock changed. Review the current details again.,A rekord vagy a helyi készlet megváltozott. Ellenőrizd újra az aktuális adatokat.
+transport.review.unavailable,The package or shelf is currently ineligible for a putaway correction.,A csomag vagy a polchely jelenleg nem alkalmas a betárolás helyesbítésére.
+transport.review.save_failed,Could not record the decision.,A döntés rögzítése sikertelen.

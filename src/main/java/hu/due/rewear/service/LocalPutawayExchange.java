@@ -9,6 +9,7 @@ import hu.due.rewear.model.AppModule;
 import hu.due.rewear.model.InventoryPackage;
 import hu.due.rewear.model.LocationType;
 import hu.due.rewear.model.PackageStatus;
+import hu.due.rewear.model.StockMovement;
 import hu.due.rewear.model.User;
 import hu.due.rewear.model.WarehouseLocation;
 import hu.due.rewear.util.BusinessClock;
@@ -37,6 +38,13 @@ public final class LocalPutawayExchange {
     private static final String SITE = "putaway.exchange.site";
     private static final String STATION = "putaway.exchange.station";
     static final int BATCH_SIZE = 100;
+    public static final int MAX_REVIEW_REASON = 500;
+    private static final String REVIEW_QUERY = """
+            SELECT e.*, r.decision, r.reason, r.reviewer_username, r.resolved_at,
+                   r.prior_location, r.prior_status, r.resulting_location
+            FROM putaway_exchange e LEFT JOIN putaway_resolution r ON r.receipt_id = e.id
+            WHERE e.site_id = ? AND e.outcome = 'HELD'
+            """;
 
     public record Station(UUID siteId, UUID stationId) {
         public Station {
@@ -66,6 +74,24 @@ public final class LocalPutawayExchange {
     public enum Outcome { LOCAL, APPLIED, HELD }
 
     public record Receipt(Move move, Outcome outcome, String observedLocation, String observedStatus) { }
+
+    public enum Decision { KEEP_LOCAL, USE_INCOMING }
+
+    public record Resolution(Decision decision, String reason, String reviewer, Instant resolvedAt,
+                             String priorLocation, String priorStatus, String resultingLocation) { }
+
+    public record Review(long id, Receipt receipt, Resolution resolution) { }
+
+    public record CurrentStock(long packageId, long locationId, String location, PackageStatus status,
+                               long movementCount, StockMovement lastRelocation) { }
+
+    public record ReviewPreview(Review review, CurrentStock current, boolean canUseIncoming) { }
+
+    public static final class ReviewChangedException extends IllegalStateException {
+        private ReviewChangedException() {
+            super("The held move or local stock changed. Open the latest review before deciding.");
+        }
+    }
 
     private final DatabaseManager db;
     private final SessionContext session;
@@ -259,24 +285,117 @@ public final class LocalPutawayExchange {
         return result;
     }
 
-    /** Lists held putaway attempts for the selected site with the local values observed during import. */
+    /** Lists the unresolved receipts for the enrolled site. */
     public List<Receipt> heldForReview() {
+        return reviews().stream().filter(review -> review.resolution() == null).map(Review::receipt).toList();
+    }
+
+    /** Returns the original receipts and any signed-in supervisor decisions. */
+    public List<Review> reviews() {
         requireSupervisor();
         return db.executeInTransaction(conn -> {
             Station local = enrolledStation(conn);
-            try (var ps = conn.prepareStatement("""
-                    SELECT * FROM putaway_exchange WHERE site_id = ? AND outcome = 'HELD' ORDER BY id
-                    """)) {
+            try (var ps = conn.prepareStatement(REVIEW_QUERY + " ORDER BY r.receipt_id IS NOT NULL, e.id")) {
                 ps.setString(1, local.siteId().toString());
                 try (var rows = ps.executeQuery()) {
-                    List<Receipt> held = new ArrayList<>();
+                    List<Review> held = new ArrayList<>();
                     while (rows.next()) {
-                        held.add(readReceipt(rows));
+                        held.add(readReview(rows));
                     }
                     return List.copyOf(held);
                 }
             }
         });
+    }
+
+    public ReviewPreview previewReview(long receiptId) {
+        requireSupervisor();
+        return db.executeInTransaction(conn -> {
+            Review review = review(conn, receiptId);
+            CurrentStock stock = currentStock(conn, review.receipt().move().packageQr());
+            boolean available = review.resolution() == null
+                    && eligibleForCorrection(conn, stock) && storageShelf(conn, review.receipt().move().toLocation()).isPresent();
+            return new ReviewPreview(review, stock, available);
+        });
+    }
+
+    public void resolve(ReviewPreview preview, Decision decision, String reason) {
+        User actor = requireSupervisor();
+        Objects.requireNonNull(decision);
+        String text = reason == null ? "" : reason.strip();
+        if (text.isBlank() || text.length() > MAX_REVIEW_REASON) {
+            throw new IllegalArgumentException("Enter a reason for the putaway decision.");
+        }
+        db.executeInImmediateTransaction(conn -> {
+            Review latest = review(conn, preview.review().id());
+            Move move = latest.receipt().move();
+            CurrentStock stock = currentStock(conn, move.packageQr());
+            if (latest.resolution() != null || !latest.equals(preview.review()) || !Objects.equals(stock, preview.current())) {
+                throw new ReviewChangedException();
+            }
+            String resultingLocation = stock == null ? null : stock.location();
+            if (decision == Decision.USE_INCOMING) {
+                if (!eligibleForCorrection(conn, stock)) {
+                    throw new ReviewChangedException();
+                }
+                var shelf = storageShelf(conn, move.toLocation()).orElseThrow(ReviewChangedException::new);
+                transport.correctPutaway(conn, stock.packageId(), shelf.id(), actor.id(), latest.id());
+                resultingLocation = shelf.code();
+            }
+            storeResolution(conn, latest.id(), decision, text, actor, stock, resultingLocation);
+            return null;
+        });
+    }
+
+    private static Review review(Connection conn, long receiptId) throws SQLException {
+        Station local = enrolledStation(conn);
+        try (var ps = conn.prepareStatement(REVIEW_QUERY + " AND e.id = ?")) {
+            ps.setString(1, local.siteId().toString());
+            ps.setLong(2, receiptId);
+            try (var row = ps.executeQuery()) {
+                if (!row.next()) throw new ReviewChangedException();
+                return readReview(row);
+            }
+        }
+    }
+
+    private static Review readReview(ResultSet row) throws SQLException {
+        String decision = row.getString("decision");
+        Resolution resolution = decision == null ? null : new Resolution(Decision.valueOf(decision), row.getString("reason"),
+                row.getString("reviewer_username"), DaoDateUtil.parseInstant(row.getString("resolved_at")),
+                row.getString("prior_location"), row.getString("prior_status"), row.getString("resulting_location"));
+        return new Review(row.getLong("id"), readReceipt(row), resolution);
+    }
+
+    private CurrentStock currentStock(Connection conn, String packageQr) throws SQLException {
+        var pkg = packages.findByQrCode(conn, packageQr).orElse(null);
+        return pkg == null ? null : new CurrentStock(pkg.id(), pkg.locationId(), pkg.locationCode(), pkg.status(),
+                movements.countForPackage(conn, pkg.id()), movements.findLastRelocation(conn, pkg.id()).orElse(null));
+    }
+
+    private boolean eligibleForCorrection(Connection conn, CurrentStock stock) throws SQLException {
+        return stock != null && stock.status() == PackageStatus.IN_STOCK && locations.findById(conn, stock.locationId())
+                .filter(location -> location.active() && (location.locationType() == LocationType.STORAGE
+                        || location.locationType() == LocationType.OPERATOR_STATION)).isPresent();
+    }
+
+    private static void storeResolution(Connection conn, long receiptId, Decision decision, String reason,
+                                        User actor, CurrentStock stock, String resultingLocation) throws SQLException {
+        try (var ps = conn.prepareStatement("""
+                INSERT INTO putaway_resolution(receipt_id, decision, reason, resolved_by, reviewer_username, resolved_at,
+                    prior_location, prior_status, resulting_location) VALUES (?,?,?,?,?,?,?,?,?)
+                """)) {
+            ps.setLong(1, receiptId);
+            ps.setString(2, decision.name());
+            ps.setString(3, reason);
+            ps.setLong(4, actor.id());
+            ps.setString(5, actor.username());
+            ps.setString(6, DaoDateUtil.now());
+            ps.setString(7, stock == null ? null : stock.location());
+            ps.setString(8, stock == null ? null : stock.status().name());
+            ps.setString(9, resultingLocation);
+            ps.executeUpdate();
+        }
     }
 
     private Optional<WarehouseLocation> storageShelf(Connection conn, String code) throws SQLException {

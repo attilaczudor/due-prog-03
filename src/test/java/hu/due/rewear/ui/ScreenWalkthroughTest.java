@@ -6,8 +6,11 @@ import hu.due.rewear.config.DatabaseManager;
 import hu.due.rewear.config.ThemeManager;
 import hu.due.rewear.i18n.I18nManager;
 import hu.due.rewear.model.AppModule;
+import hu.due.rewear.model.LocationType;
 import hu.due.rewear.model.RoleCode;
 import hu.due.rewear.model.User;
+import hu.due.rewear.service.LocalPutawayExchange;
+import hu.due.rewear.util.BusinessClock;
 import org.junit.jupiter.api.Test;
 
 import javax.imageio.ImageIO;
@@ -432,6 +435,76 @@ class ScreenWalkthroughTest {
             });
         }
         i18n.setLanguage("en");
+    }
+
+    @Test
+    void putawayReviewShowsBothOptionsAndRetainsReadOnlyHistoryInBothLanguages() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless(), "needs a display");
+        var i18n = I18nManager.getInstance();
+        i18n.loadBundledDefault();
+        ThemeManager.applyTheme(false);
+        var ctx = new AppContext(new DatabaseManager(tempDir.resolve("held.db")),
+                new AppPreferences(tempDir.resolve("held.properties")), i18n);
+        var reviewer = ctx.getUserDao().findByUsername("prodlead").orElseThrow();
+        ctx.getSession().login(reviewer);
+        var exchange = ctx.getLocalPutawayExchange();
+        var site = java.util.UUID.randomUUID();
+        exchange.enrol(new LocalPutawayExchange.Station(site, java.util.UUID.randomUUID()));
+        var source = new LocalPutawayExchange.Station(site, java.util.UUID.randomUUID());
+        var station = ctx.getLocationDao().findByType(LocationType.OPERATOR_STATION, true).get(0);
+        var shelves = ctx.getLocationDao().findByType(LocationType.STORAGE, true);
+        var dictionary = ctx.getDictionaryDao();
+        var item = ctx.getInventoryService().createPackages(dictionary.findTargetGroups(true).get(0),
+                dictionary.findGarmentTypes(true).get(0), dictionary.findQualityGrades(true).get(0),
+                dictionary.findPackageTypes(true).get(0), station, java.math.BigDecimal.TEN, 1, null, null,
+                reviewer.id()).get(0);
+        exchange.putaway(item.qrCode(), shelves.get(0).code());
+        var incoming = new LocalPutawayExchange.Move(source, java.util.UUID.randomUUID(), item.qrCode(), station.code(),
+                shelves.get(1).code(), "driver", 1, BusinessClock.clock().instant().truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+        assertEquals(LocalPutawayExchange.Outcome.HELD, exchange.receive(source.stationId(), incoming).outcome());
+
+        for (boolean open : List.of(true, false)) {
+            for (String language : List.of("en", "hu")) {
+                i18n.setLanguage(language);
+                SwingUtilities.invokeAndWait(() -> drawPutawayReview(exchange, i18n, open, language));
+            }
+            if (open) exchange.resolve(exchange.previewReview(exchange.reviews().get(0).id()),
+                    LocalPutawayExchange.Decision.KEEP_LOCAL, "Verified the local shelf.");
+        }
+        i18n.setLanguage("en");
+    }
+
+    private static void drawPutawayReview(LocalPutawayExchange exchange, I18nManager i18n, boolean open, String language) {
+        var panel = new PutawayReviewPanel(exchange, i18n);
+        var dialog = new JDialog();
+        dialog.setContentPane(panel);
+        dialog.pack();
+        dialog.addNotify();
+        dialog.validate();
+        try {
+            var keep = findSignButton(panel, i18n.t("transport.review.keep"));
+            var useIncoming = findSignButton(panel, i18n.t("transport.review.use"));
+            assertTrue(keep != null && useIncoming != null);
+            assertEquals(open, keep.isEnabled());
+            assertEquals(open, useIncoming.isEnabled());
+            var image = new BufferedImage(panel.getWidth(), panel.getHeight(), BufferedImage.TYPE_INT_RGB);
+            var graphics = image.createGraphics();
+            try {
+                panel.paint(graphics);
+            } finally {
+                graphics.dispose();
+            }
+            assertTrue(inkFraction(image) > 0.02);
+            if (System.getProperty("shot.dir") != null) {
+                String state = open ? "pending" : "resolved";
+                ImageIO.write(image, "png", Path.of(System.getProperty("shot.dir"),
+                        "putaway-review-" + state + "-" + language + ".png").toFile());
+            }
+        } catch (IOException ex) {
+            throw new java.io.UncheckedIOException(ex);
+        } finally {
+            dialog.dispose();
+        }
     }
 
     @Test
