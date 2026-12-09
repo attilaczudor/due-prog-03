@@ -313,7 +313,7 @@ public final class NavReportingService implements InvoiceReportingHook {
         NavResponses.ProcessingResult mine = results.stream()
                 .filter(result -> result.index() == report.invoiceIndex())
                 .findFirst()
-                .orElse(results.isEmpty() ? null : results.get(0));
+                .orElse(null);
         if (mine == null) {
             return false;
         }
@@ -329,15 +329,21 @@ public final class NavReportingService implements InvoiceReportingHook {
             return false;
         }
         LocalDateTime now = BusinessClock.now();
-        db.runInTransaction(conn -> {
-            NavReportLifecycle.require(report.state(), target);
+        boolean updated = db.executeInImmediateTransaction(conn -> {
+            NavReport current = reports.findById(conn, report.id()).orElse(null);
+            if (current == null || current.state() != NavReportState.SUBMITTED
+                    || !java.util.Objects.equals(current.transactionId(), report.transactionId())) {
+                return false;
+            }
+            NavReportLifecycle.require(current.state(), target);
             reports.markOutcome(conn, report.id(), target, firstCode(mine), mine.messageText(), now);
-            reports.addEvent(conn, report.id(), report.state(), target, mine.messageText(), null, now);
+            reports.addEvent(conn, report.id(), current.state(), target, mine.messageText(), null, now);
+            return true;
         });
-        if (target.needsAttention()) {
+        if (updated && target.needsAttention()) {
             alert(report, mine.messageText());
         }
-        return true;
+        return updated;
     }
 
     private static String firstCode(NavResponses.ProcessingResult result) {
@@ -391,15 +397,16 @@ public final class NavReportingService implements InvoiceReportingHook {
     /** Puts a failed report back in the queue, by hand, after somebody has fixed what NAV complained about. */
     public void retry(long reportId, long userId) {
         long actor = requireOperator(userId);
-        NavReport report = reports.findById(reportId)
-                .orElseThrow(() -> new IllegalArgumentException("No such report: " + reportId));
-        NavReportLifecycle.require(report.state(), NavReportState.PENDING);
         LocalDateTime now = BusinessClock.now();
-        db.runInTransaction(conn -> {
-            if (!reports.scheduleRetry(conn, reportId, report.state(), null, now, now, null)) {
+        db.executeInImmediateTransaction(conn -> {
+            NavReport report = reports.findById(conn, reportId)
+                    .orElseThrow(() -> new IllegalArgumentException("No such report: " + reportId));
+            NavReportLifecycle.require(report.state(), NavReportState.PENDING);
+            if (!reports.resetForManualRetry(conn, reportId, report.state(), now)) {
                 throw new IllegalStateException("Verify the existing NAV request before retrying this report.");
             }
             reports.addEvent(conn, reportId, report.state(), NavReportState.PENDING, "Retried by hand", actor, now);
+            return null;
         });
     }
 
@@ -412,16 +419,17 @@ public final class NavReportingService implements InvoiceReportingHook {
      */
     public void requestAnnulment(long reportId, String reason, long userId) {
         long actor = requireOperator(userId);
-        NavReport report = reports.findById(reportId)
-                .orElseThrow(() -> new IllegalArgumentException("No such report: " + reportId));
-        NavReportLifecycle.require(report.state(), NavReportState.ANNUL_REQUESTED);
         if (reason == null || reason.isBlank()) {
             throw new IllegalArgumentException("An annulment needs a reason; NAV asks for one.");
         }
         LocalDateTime now = BusinessClock.now();
-        db.runInTransaction(conn -> {
+        NavReport report = db.executeInImmediateTransaction(conn -> {
+            NavReport current = reports.findById(conn, reportId)
+                    .orElseThrow(() -> new IllegalArgumentException("No such report: " + reportId));
+            NavReportLifecycle.require(current.state(), NavReportState.ANNUL_REQUESTED);
             reports.markOutcome(conn, reportId, NavReportState.ANNUL_REQUESTED, null, reason, now);
-            reports.addEvent(conn, reportId, report.state(), NavReportState.ANNUL_REQUESTED, reason, actor, now);
+            reports.addEvent(conn, reportId, current.state(), NavReportState.ANNUL_REQUESTED, reason, actor, now);
+            return current;
         });
         LOG.info("Annulment requested for invoice {} by user {}", report.invoiceNumber(), actor);
     }

@@ -89,6 +89,15 @@ public final class NavReportDao {
         return found.isEmpty() ? Optional.empty() : Optional.of(found.get(0));
     }
 
+    public Optional<NavReport> findById(Connection conn, long id) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(SELECT + " WHERE r.id = ?")) {
+            ps.setLong(1, id);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(map(rs)) : Optional.empty();
+            }
+        }
+    }
+
     public Optional<NavReport> findLatestForInvoice(long invoiceId) {
         List<NavReport> found = query(SELECT + " WHERE r.invoice_id = ? ORDER BY r.id DESC LIMIT 1",
                 ps -> ps.setLong(1, invoiceId));
@@ -216,6 +225,25 @@ public final class NavReportDao {
             ps.setString(5, previous.name());
             ps.setString(6, DaoDateUtil.format(leaseUntil));
             ps.setString(7, DaoDateUtil.format(leaseUntil));
+            return ps.executeUpdate() == 1;
+        }
+    }
+
+    /** Resets a failed or deferred report for a manual retry with a fresh attempt budget. */
+    public boolean resetForManualRetry(Connection conn, long reportId, NavReportState previous,
+                                       LocalDateTime now) throws SQLException {
+        String sql = """
+                UPDATE nav_invoice_reports
+                SET state = 'PENDING', message = NULL, attempt_count = 0,
+                    next_attempt_at = ?, updated_at = ?, request_id = NULL, transaction_id = NULL,
+                    submitted_at = NULL, completed_at = NULL, response_code = NULL
+                WHERE id = ? AND state = ? AND (request_id IS NULL OR submitted_at IS NOT NULL)
+                """;
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, DaoDateUtil.format(now));
+            ps.setString(2, DaoDateUtil.format(now));
+            ps.setLong(3, reportId);
+            ps.setString(4, previous.name());
             return ps.executeUpdate() == 1;
         }
     }

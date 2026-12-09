@@ -624,6 +624,95 @@ class NavReportingTest {
         assertTrue(ctx.getNavReportDao().findLatestForInvoice(cancelled.id()).isEmpty());
     }
 
+    @Test
+    void aManualRetryResetsTheAttemptBudgetForFutureTransientErrors() {
+        enableReporting(true);
+        nav.failWithStatus = 503;
+        var invoice = outgoingInvoice(InvoiceStatus.ISSUED);
+
+        // Exhaust all automatic retry attempts so the report lands in ERROR.
+        for (int attempt = 0; attempt < 6; attempt++) {
+            reporting.runQueue(userId);
+            BusinessClock.useForTesting(java.time.Clock.offset(BusinessClock.clock(), java.time.Duration.ofHours(2)));
+        }
+        NavReport exhausted = reportFor(invoice.id());
+        assertEquals(NavReportState.ERROR, exhausted.state());
+        assertTrue(exhausted.attemptCount() >= 5);
+
+        // Manual retry resets the attempt counter so the next transient outage defers instead of failing immediately.
+        reporting.retry(exhausted.id(), userId);
+        NavReport reset = reportFor(invoice.id());
+        assertEquals(NavReportState.PENDING, reset.state());
+        assertEquals(0, reset.attemptCount(), "Manual retry must reset the attempt count");
+
+        var nextRun = reporting.runQueue(userId);
+        assertEquals(1, nextRun.deferred(), "First transient outage after manual retry must defer, not fail");
+        assertEquals(0, nextRun.failed());
+        assertEquals(NavReportState.PENDING, reportFor(invoice.id()).state());
+        assertEquals(1, reportFor(invoice.id()).attemptCount());
+    }
+
+    @Test
+    void pollIgnoresResultsThatDoNotMatchTheReportsInvoiceIndex() {
+        enableReporting(true);
+        var invoice = outgoingInvoice(InvoiceStatus.ISSUED);
+        assertEquals(1, reporting.runQueue(userId).submitted());
+        NavReport submitted = reportFor(invoice.id());
+        assertEquals(NavReportState.SUBMITTED, submitted.state());
+        assertEquals(1, submitted.invoiceIndex());
+
+        // NAV returns a processing result for a different index (2): must NOT be applied to index 1.
+        NavReportingService unmatchedService = serviceWith(settings -> new NavClient() {
+            private final NavClient real = realClient(settings);
+
+            @Override
+            public String tokenExchange() {
+                return real.tokenExchange();
+            }
+
+            @Override
+            public String manageInvoice(String requestId, String token, java.util.List<Submission> submissions) {
+                return real.manageInvoice(requestId, token, submissions);
+            }
+
+            @Override
+            public java.util.List<NavResponses.ProcessingResult> queryTransactionStatus(String transactionId) {
+                return java.util.List.of(new NavResponses.ProcessingResult(2, "DONE", java.util.List.of()));
+            }
+        });
+
+        var unmatchedRun = unmatchedService.runQueue(userId);
+        assertEquals(0, unmatchedRun.confirmed(), "An unmatched index result must not confirm this report");
+        assertEquals(NavReportState.SUBMITTED, reportFor(invoice.id()).state());
+
+        // Once index 1 appears alongside index 2 (with ERROR on index 2), only index 1's DONE is applied.
+        NavReportingService matchedService = serviceWith(settings -> new NavClient() {
+            private final NavClient real = realClient(settings);
+
+            @Override
+            public String tokenExchange() {
+                return real.tokenExchange();
+            }
+
+            @Override
+            public String manageInvoice(String requestId, String token, java.util.List<Submission> submissions) {
+                return real.manageInvoice(requestId, token, submissions);
+            }
+
+            @Override
+            public java.util.List<NavResponses.ProcessingResult> queryTransactionStatus(String transactionId) {
+                return java.util.List.of(
+                        new NavResponses.ProcessingResult(2, "DONE",
+                                java.util.List.of(new NavResponses.Message("OTHER_ERR", "ERROR", "Wrong invoice"))),
+                        new NavResponses.ProcessingResult(1, "DONE", java.util.List.of()));
+            }
+        });
+
+        var matchedRun = matchedService.runQueue(userId);
+        assertEquals(1, matchedRun.confirmed());
+        assertEquals(NavReportState.DONE, reportFor(invoice.id()).state());
+    }
+
     private NavReportingService serviceWith(java.util.function.Function<NavSettings, NavClient> factory) {
         return new NavReportingService(ctx.getDatabaseManager(), ctx.getNavReportDao(),
                 ctx.getInvoiceDao(), ctx.getSettingsDao(), ctx.getNavCredentialStore(),
