@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS tax_types (
     name_hu TEXT NOT NULL,
     rate_percent REAL NOT NULL DEFAULT 0 CHECK (rate_percent >= 0),
     country_scope TEXT NOT NULL DEFAULT 'ANY' CHECK (country_scope IN ('HU', 'EU', 'NON_EU', 'ANY')),
+    nav_vat_exemption_case TEXT,
+    nav_vat_exemption_reason TEXT,
     active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1))
 );
 
@@ -492,6 +494,7 @@ CREATE TABLE IF NOT EXISTS sorting_raw_lots (
     material TEXT NOT NULL DEFAULT '',
     source_area TEXT NOT NULL DEFAULT '',
     location_id INTEGER REFERENCES warehouse_locations(id),
+    purchase_lot_id INTEGER REFERENCES purchase_lots(id),
     received_grams INTEGER NOT NULL CHECK (received_grams > 0),
     available_grams INTEGER NOT NULL CHECK (available_grams >= 0 AND available_grams <= received_grams),
     received_by INTEGER NOT NULL REFERENCES users(id),

@@ -11,8 +11,8 @@ import java.util.List;
  * Lets a raw supply request name the raw lot it calls for without stating a weight.
  * <p>
  * Older databases declare {@code sorting_requests.requested_grams NOT NULL}, and SQLite cannot drop that
- * constraint in place, so the table is rebuilt once from the current definition, keeping every row and every
- * column the two versions share. The weight of a request made before this change is unchanged; a new request
+ * constraint in place, so the table is rebuilt once from the current definition, keeping every row and
+ * rejecting a replacement that would discard a column. The weight of an existing request is unchanged; a new request
  * stores no weight, because the sorter cannot know in advance how much the driver will bring.
  */
 final class SortingRawMaterialMigration {
