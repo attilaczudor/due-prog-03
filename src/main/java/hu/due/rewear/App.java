@@ -13,6 +13,7 @@ import hu.due.rewear.ui.LogoAssets;
 import hu.due.rewear.ui.MainFrame;
 import hu.due.rewear.ui.SetupWizardDialog;
 import hu.due.rewear.ui.StartupWindow;
+import hu.due.rewear.ui.UncaughtErrorHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -43,6 +44,7 @@ public final class App {
         var preferences = new AppPreferences();
         var i18n = I18nManager.getInstance();
         if (i18n.getAvailableLanguages().contains(preferences.getLanguage())) i18n.setLanguage(preferences.getLanguage());
+        UncaughtErrorHandler.install(i18n);
         SwingUtilities.invokeLater(() -> initialize(preferences, i18n));
     }
 

@@ -14,12 +14,15 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Operational notification bus delivering targeted alerts to specific users or role groups
  * (e.g. notifying Forklift Drivers when an Operator creates packages or when an Order needs staging).
  */
 public final class NotificationService {
+    private static final Logger LOG = LoggerFactory.getLogger(NotificationService.class);
     public static final String TRANSLATIONS_TARGET = "admin.translations";
 
     private final DatabaseManager db;
@@ -47,7 +50,9 @@ public final class NotificationService {
         for (Runnable r : listeners) {
             try {
                 r.run();
-            } catch (Exception ignored) {
+            } catch (RuntimeException listenerFailure) {
+                // One broken listener (a badge, a list) must not stop the others from hearing the change.
+                LOG.warn("A notification change listener failed", listenerFailure);
             }
         }
     }

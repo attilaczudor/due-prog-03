@@ -110,7 +110,9 @@ public final class RoleModuleService {
         for (Runnable r : changeListeners) {
             try {
                 r.run();
-            } catch (Exception ignored) {
+            } catch (RuntimeException listenerFailure) {
+                // One broken listener (a badge, the sidebar) must not stop the others from hearing the change.
+                LOG.warn("A role-permission change listener failed", listenerFailure);
             }
         }
     }

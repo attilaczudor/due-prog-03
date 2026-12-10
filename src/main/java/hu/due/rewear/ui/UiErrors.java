@@ -53,6 +53,23 @@ public final class UiErrors {
         return i18n.t(fallbackKey != null ? fallbackKey : "common.unexpected_error");
     }
 
+    /**
+     * The message {@link #format(Throwable, I18nManager)} would give, without logging: for a caller that has
+     * logged the failure itself, such as {@link UncaughtErrorHandler}.
+     */
+    static String describe(Throwable error, I18nManager i18n) {
+        Objects.requireNonNull(i18n, "i18n");
+        if (error == null) {
+            return i18n.t("common.unexpected_error");
+        }
+        Throwable unwrapped = unwrap(error);
+        LocalizedError localized = findLocalized(unwrapped);
+        if (localized != null) {
+            return localized.format(i18n);
+        }
+        return i18n.t(unwrapped instanceof SecurityException ? "error.access_denied" : "common.unexpected_error");
+    }
+
     /** Formats an inline warning banner prefixed with the localized warning label. */
     public static String warning(Throwable error, I18nManager i18n) {
         return i18n.t("common.warning") + " — " + format(error, i18n);

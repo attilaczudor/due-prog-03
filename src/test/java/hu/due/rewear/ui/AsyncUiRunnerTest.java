@@ -107,4 +107,57 @@ class AsyncUiRunnerTest {
 
         assertEquals(List.of("fresh-result"), delivered, "Stale superseded result must not be delivered");
     }
+
+    @Test
+    void aSuccessHandlerThatThrowsReachesTheErrorHandler() throws Exception {
+        CountDownLatch latch = new CountDownLatch(2);
+        List<Throwable> errors = Collections.synchronizedList(new ArrayList<>());
+        AsyncUiRunner.run(null, () -> "rows",
+                rows -> {
+                    throw new IllegalStateException("table model broke");
+                },
+                err -> {
+                    errors.add(err);
+                    latch.countDown();
+                });
+        AsyncUiRunner.runLatest("success-handler-failure", null, () -> "rows",
+                rows -> {
+                    throw new IllegalStateException("latest table model broke");
+                },
+                err -> {
+                    errors.add(err);
+                    latch.countDown();
+                });
+
+        assertTrue(latch.await(5, TimeUnit.SECONDS), "A screen that cannot show its result must say so");
+        assertEquals(List.of("latest table model broke", "table model broke"),
+                errors.stream().map(Throwable::getMessage).sorted().toList());
+    }
+
+    @Test
+    void aFailureWithNowhereToGoReachesTheUncaughtExceptionHandler() throws Exception {
+        CountDownLatch latch = new CountDownLatch(2);
+        List<String> uncaught = Collections.synchronizedList(new ArrayList<>());
+        Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
+            uncaught.add(error.getMessage());
+            latch.countDown();
+        });
+        try {
+            AsyncUiRunner.run(null, () -> {
+                throw new IllegalStateException("no error handler");
+            }, value -> { }, null);
+            AsyncUiRunner.run(null, () -> "rows",
+                    rows -> {
+                        throw new IllegalStateException("success failed");
+                    },
+                    err -> {
+                        throw new IllegalStateException("error handler failed too");
+                    });
+            assertTrue(latch.await(5, TimeUnit.SECONDS), "Neither failure may vanish: " + uncaught);
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(previous);
+        }
+        assertEquals(List.of("error handler failed too", "no error handler"), uncaught.stream().sorted().toList());
+    }
 }
