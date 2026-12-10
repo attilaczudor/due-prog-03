@@ -191,20 +191,15 @@ public final class TodoView extends JPanel implements NavigableView {
         BrutalistStyle.addFormRow(form, gbc, r++, i18n.t("todo.col.priority"), prioCombo);
         BrutalistStyle.addFormRow(form, gbc, r, i18n.t("invoice.due_date") + " (yyyy-MM-dd)", dueField);
 
-        if (JOptionPane.showConfirmDialog(this, form, i18n.t("todo.personal.add"),
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
-            return;
-        }
-        try {
+        if (UiFormDialog.run(this, form, i18n.t("todo.personal.add"), i18n, () -> {
             LocalDate due = UiParse.optionalDate(dueField, i18n);
             ctx.getTodoService().addPersonalTodo(
                     ctx.getSession().requireCurrentUser().id(),
                     titleField.getText(),
                     String.valueOf(prioCombo.getSelectedItem()),
                     due);
+        })) {
             refreshData();
-        } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
         }
     }
 

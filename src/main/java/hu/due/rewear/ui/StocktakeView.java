@@ -188,19 +188,18 @@ public final class StocktakeView extends JPanel implements NavigableView {
         gbc.anchor = GridBagConstraints.WEST;
         BrutalistStyle.addFormRow(form, gbc, 0, t("stocktake.scope"), scope);
         BrutalistStyle.addFormRow(form, gbc, 1, t("invoice.history.note"), note);
-        if (JOptionPane.showConfirmDialog(this, form, t("stocktake.start"), JOptionPane.OK_CANCEL_OPTION,
-                JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
-            return;
+        if (UiFormDialog.run(this, form, t("stocktake.start"), ctx.getI18n(), () -> {
+            int index = scope.getSelectedIndex();
+            if (index <= 0) {
+                service.open(null, null, note.getText());
+            } else if (index <= zones.size()) {
+                service.open(zones.get(index - 1), null, note.getText());
+            } else {
+                service.open(null, shelves.get(index - zones.size() - 1).id(), note.getText());
+            }
+        })) {
+            feedbackLabel.setText(" ");
         }
-        int index = scope.getSelectedIndex();
-        if (index <= 0) {
-            service.open(null, null, note.getText());
-        } else if (index <= zones.size()) {
-            service.open(zones.get(index - 1), null, note.getText());
-        } else {
-            service.open(null, shelves.get(index - zones.size() - 1).id(), note.getText());
-        }
-        feedbackLabel.setText(" ");
     }
 
     private void countScanned() {

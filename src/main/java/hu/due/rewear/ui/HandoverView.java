@@ -272,16 +272,15 @@ public final class HandoverView extends JPanel implements NavigableView {
         BrutalistStyle.addFormRow(form, gbc, 5, t("handover.issue"), issue);
         BrutalistStyle.addFormRow(form, gbc, 6, t("handover.owner"), owners);
         BrutalistStyle.addFormRow(form, gbc, 7, t("handover.due"), due);
-        if (JOptionPane.showConfirmDialog(this, form, t("handover.write"), JOptionPane.OK_CANCEL_OPTION,
-                JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
-            return;
+        if (UiFormDialog.run(this, form, t("handover.write"), ctx.getI18n(), () -> {
+            List<NewIssue> issues = issue.getText().isBlank() ? List.of()
+                    : List.of(new NewIssue(issue.getText(), selectedOwner(owners),
+                            UiParse.date(due, ctx.getI18n())));
+            service.submit(new NewHandover(day, shift, equipment.getText(), staffing.getText(), safety.getText(),
+                    mustKnow.getText(), issues));
+        })) {
+            pinnedToASpecificShift = false;
         }
-        List<NewIssue> issues = issue.getText().isBlank() ? List.of()
-                : List.of(new NewIssue(issue.getText(), selectedOwner(owners),
-                        UiParse.date(due, ctx.getI18n())));
-        service.submit(new NewHandover(day, shift, equipment.getText(), staffing.getText(), safety.getText(),
-                mustKnow.getText(), issues));
-        pinnedToASpecificShift = false;
     }
 
     void showHandover(long id) {
@@ -323,11 +322,9 @@ public final class HandoverView extends JPanel implements NavigableView {
         BrutalistStyle.addFormRow(form, gbc, 0, t("handover.issue"), summary);
         BrutalistStyle.addFormRow(form, gbc, 1, t("handover.owner"), owners);
         BrutalistStyle.addFormRow(form, gbc, 2, t("handover.due"), due);
-        if (JOptionPane.showConfirmDialog(this, form, t("handover.add_issue"), JOptionPane.OK_CANCEL_OPTION,
-                JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
-            service.addIssue(shown.id(), new NewIssue(summary.getText(), selectedOwner(owners),
-                    UiParse.date(due, ctx.getI18n())));
-        }
+        UiFormDialog.run(this, form, t("handover.add_issue"), ctx.getI18n(), () ->
+                service.addIssue(shown.id(), new NewIssue(summary.getText(), selectedOwner(owners),
+                        UiParse.date(due, ctx.getI18n()))));
     }
 
     private void resolve() {
@@ -344,10 +341,8 @@ public final class HandoverView extends JPanel implements NavigableView {
         gbc.anchor = GridBagConstraints.WEST;
         BrutalistStyle.addFormRow(form, gbc, 0, "", new JLabel(issue.summary()));
         BrutalistStyle.addFormRow(form, gbc, 1, t("handover.resolution"), what);
-        if (JOptionPane.showConfirmDialog(this, form, t("handover.resolve"), JOptionPane.OK_CANCEL_OPTION,
-                JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
-            service.resolveIssue(issue.id(), what.getText());
-        }
+        UiFormDialog.run(this, form, t("handover.resolve"), ctx.getI18n(), () ->
+                service.resolveIssue(issue.id(), what.getText()));
     }
 
     private static JTextArea area() {

@@ -317,20 +317,15 @@ public final class RotaView extends JPanel implements NavigableView {
         BrutalistStyle.addFormRow(form, gbc, 2, t("rota.shift"), shift);
         BrutalistStyle.addFormRow(form, gbc, 3, t("invoice.history.note"), note);
 
-        if (JOptionPane.showConfirmDialog(this, form, t("rota.plan"), JOptionPane.OK_CANCEL_OPTION,
-                JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
-            return;
-        }
-        try {
+        if (UiFormDialog.run(this, form, t("rota.plan"), ctx.getI18n(), () -> {
             Choice chosen = (Choice) worker.getSelectedItem();
             if (chosen == null) {
                 return;
             }
             rota.planShift(chosen.id(), UiParse.date(day, ctx.getI18n()),
                     ShiftCode.values()[shift.getSelectedIndex()], note.getText());
+        })) {
             refreshData();
-        } catch (RuntimeException ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), t("common.error"), JOptionPane.ERROR_MESSAGE);
         }
     }
 
