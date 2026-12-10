@@ -1423,3 +1423,18 @@ error.putaway.earlier_transfer_required,An earlier putaway transfer must be impo
 error.putaway.signature_mismatch,The putaway transfer signature does not match the trusted station.,A betárolási átvitel aláírása nem egyezik a megbízható állomással.
 error.sync.decision_required,Describe what was decided and who approved it.,Írja le röviden a döntést és hogy ki hagyta jóvá.
 error.sync.already_settled,That sync disagreement has already been settled.,Ezt a szinkronizációs eltérést már lezárták.
+error.package.unknown_code,No package has the code {0}.,Nincs ilyen kódú csomag: {0}.
+error.order.webshop_unknown_code,Unknown or inactive webshop product code: {0},Ismeretlen vagy inaktív webshop termékkód: {0}
+error.sorting.storage_location_required,Select an active storage location.,Válasszon aktív tárolóhelyet.
+error.sorting.station_required,Select an active labelling station.,Válasszon aktív címkézőállomást.
+error.transport.destination_required,Choose an active destination location.,Válasszon aktív célhelyet.
+error.intake.hex_exhausted,"All 256 codes for this package and minute are taken. Wait for the next minute, then try again.","Ehhez a csomaghoz ebben a percben mind a 256 kód foglalt. Várja meg a következő percet, és próbálja újra."
+error.putaway.shelf_required,Choose an active storage shelf.,Válasszon aktív raktárpolcot.
+error.putaway.wrong_origin,This putaway did not come from the selected station at this site.,Ez a betárolás nem a kiválasztott állomásról érkezett ezen a telephelyen.
+error.putaway.reference_reused,An operation reference was reused with different putaway details.,Egy műveleti azonosítót eltérő betárolási adatokkal használtak újra.
+error.putaway.position_reused,The sending station reused a position that was already processed.,A küldő állomás egy már feldolgozott sorszámot használt újra.
+error.putaway.not_enrolled,This workspace has not been enrolled yet.,Ez a munkaállomás még nincs regisztrálva.
+error.putaway.peer_key_changed,This station is already trusted with a different signing key.,Ez az állomás már egy másik aláírókulccsal szerepel megbízhatóként.
+error.putaway.restore_signing_key,Restore the signing key for this station.,Állítsa vissza ennek az állomásnak az aláírókulcsát.
+error.putaway.choose_other_station,Choose a different station at this site.,Válasszon másik állomást ezen a telephelyen.
+error.putaway.station_not_trusted,This warehouse station is not trusted.,Ez a raktári állomás nem megbízható.

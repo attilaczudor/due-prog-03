@@ -217,7 +217,8 @@ public final class StocktakeService {
                         "This stocktake is already closed.");
             }
             InventoryPackage found = packages.findByQrCode(conn, qr)
-                    .orElseThrow(() -> new IllegalArgumentException("No package with code " + qr + "."));
+                    .orElseThrow(() -> UserFacingException.invalidInput("error.package.unknown_code",
+                            "No package has the code " + qr + ".", qr));
             if (found.status() == PackageStatus.SHIPPED || found.status() == PackageStatus.DISCARDED) {
                 throw UserFacingException.invalidState("error.stocktake.package_left_warehouse",
                         "Package " + qr + " has already left the warehouse.", qr);

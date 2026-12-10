@@ -1,5 +1,6 @@
 package hu.due.rewear.service;
 
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.ParsedProductCode;
 
 import java.math.BigDecimal;
@@ -127,7 +128,8 @@ public final class ProductCodeService {
                 return candidate;
             }
         }
-        throw new IllegalStateException("Exhausted all 256 hex suffixes for this package configuration and minute.");
+        throw UserFacingException.invalidState("error.intake.hex_exhausted",
+                "Exhausted all 256 hex suffixes for this package configuration and minute.");
     }
 
     public Optional<ParsedProductCode> parse(String rawCode) {

@@ -95,7 +95,8 @@ public final class PutawayTransfer {
             var existing = trusted(conn, contact.station());
             if (existing.isPresent()) {
                 if (!encode(existing.get().key()).equals(encode(contact.key()))) {
-                    throw new IllegalArgumentException("The enrolled peer already has a different signing key.");
+                    throw UserFacingException.invalidInput("error.putaway.peer_key_changed",
+                            "The enrolled peer already has a different signing key.");
                 }
                 return null;
             }
@@ -220,7 +221,10 @@ public final class PutawayTransfer {
         KeyPair key = keys.loadOrCreate(local.stationId(), pinned == null);
         String current = encode(key.getPublic());
         if (pinned != null) {
-            if (!pinned.equals(current)) throw new IllegalStateException("Restore the signing key for this station.");
+            if (!pinned.equals(current)) {
+                throw UserFacingException.invalidState("error.putaway.restore_signing_key",
+                        "Restore the signing key for this station.");
+            }
         } else {
             try (var insert = conn.prepareStatement("INSERT INTO app_settings(setting_key, setting_value) VALUES (?,?)")) {
                 insert.setString(1, OWN_KEY);
@@ -233,12 +237,14 @@ public final class PutawayTransfer {
 
     private static void checkPeer(Station local, Station peer) {
         if (!local.siteId().equals(peer.siteId()) || local.stationId().equals(peer.stationId())) {
-            throw new IllegalArgumentException("Choose a different station at this site.");
+            throw UserFacingException.invalidInput("error.putaway.choose_other_station",
+                    "Choose a different station at this site.");
         }
     }
 
     private static Trusted requireTrusted(Connection conn, Station sender) throws SQLException {
-        return trusted(conn, sender).orElseThrow(() -> new IllegalArgumentException("This warehouse station is not trusted."));
+        return trusted(conn, sender).orElseThrow(() -> UserFacingException.invalidInput("error.putaway.station_not_trusted",
+                "This warehouse station is not trusted."));
     }
 
     private static Optional<Trusted> trusted(Connection conn, Station station) throws SQLException {

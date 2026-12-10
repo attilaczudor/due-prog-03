@@ -337,7 +337,8 @@ public final class TransportService {
     private WarehouseLocation requireActiveLocation(Connection conn, long id, LocationType type) throws SQLException {
         return locationDao.findById(conn, id)
                 .filter(location -> location.active() && location.locationType() == type)
-                .orElseThrow(() -> new IllegalArgumentException("Choose an active " + type + " destination."));
+                .orElseThrow(() -> UserFacingException.invalidInput("error.transport.destination_required",
+                        "Choose an active " + type + " destination."));
     }
 
     private long firstActiveDock(Connection conn) throws SQLException {

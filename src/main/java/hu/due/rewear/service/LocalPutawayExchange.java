@@ -180,7 +180,8 @@ public final class LocalPutawayExchange {
                 return transport.putawayToStorage(conn, packageIds, shelfId, actor.id());
             }
             var shelf = locations.findById(conn, shelfId).filter(LocalPutawayExchange::isStorageShelf)
-                    .orElseThrow(() -> new IllegalArgumentException("Choose an active storage shelf."));
+                    .orElseThrow(() -> UserFacingException.invalidInput("error.putaway.shelf_required",
+                        "Choose an active storage shelf."));
             var selected = new LinkedHashSet<>(packageIds);
             for (long packageId : selected) {
                 var pkg = packages.findById(conn, packageId)
@@ -195,13 +196,16 @@ public final class LocalPutawayExchange {
         if (rawQr == null || rawQr.isBlank()) {
             throw UserFacingException.invalidInput("error.order.scan_qr_required", "Scan or enter a package QR code.");
         }
-        return packages.findByQrCode(conn, rawQr.strip())
-                .orElseThrow(() -> new IllegalArgumentException("Unknown package."));
+        String qr = rawQr.strip();
+        return packages.findByQrCode(conn, qr)
+                .orElseThrow(() -> UserFacingException.invalidInput("error.package.unknown_code",
+                        "No package has the code " + qr + ".", qr));
     }
 
     private WarehouseLocation selectedShelf(Connection conn, String code) throws SQLException {
         return storageShelf(conn, code)
-                .orElseThrow(() -> new IllegalArgumentException("Choose an active storage shelf."));
+                .orElseThrow(() -> UserFacingException.invalidInput("error.putaway.shelf_required",
+                        "Choose an active storage shelf."));
     }
 
     private Optional<Move> moveFromStation(Connection conn, Optional<Station> origin, InventoryPackage pkg,
@@ -262,17 +266,20 @@ public final class LocalPutawayExchange {
         Station local = enrolledStation(conn);
         if (!move.origin().siteId().equals(local.siteId()) || !move.origin().stationId().equals(selectedStation)
                 || selectedStation.equals(local.stationId())) {
-            throw new IllegalArgumentException("This putaway did not come from the selected station at this site.");
+            throw UserFacingException.invalidInput("error.putaway.wrong_origin",
+                    "This putaway did not come from the selected station at this site.");
         }
         Optional<Receipt> existing = receipt(conn, move);
         if (existing.isPresent()) {
             if (!existing.get().move().equals(move)) {
-                throw new IllegalArgumentException("An operation reference was reused with different putaway details.");
+                throw UserFacingException.invalidInput("error.putaway.reference_reused",
+                        "An operation reference was reused with different putaway details.");
             }
             return existing.get();
         }
         if (recordedCursor) {
-            throw new IllegalArgumentException("The sending station reused a processed position.");
+            throw UserFacingException.invalidInput("error.putaway.position_reused",
+                    "The sending station reused a processed position.");
         }
         var match = packages.matchQrCode(conn, move.packageQr());
         var pkg = match.item();
@@ -420,7 +427,8 @@ public final class LocalPutawayExchange {
     }
 
     static Station enrolledStation(Connection conn) throws SQLException {
-        return station(conn).orElseThrow(() -> new IllegalStateException("This workspace has not been enrolled."));
+        return station(conn).orElseThrow(() -> UserFacingException.invalidState("error.putaway.not_enrolled",
+                "This workspace has not been enrolled."));
     }
 
     private static Optional<Station> station(Connection conn) throws SQLException {

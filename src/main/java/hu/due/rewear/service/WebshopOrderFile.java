@@ -63,6 +63,7 @@ public final class WebshopOrderFile {
     private static <T> long resolve(List<T> codes, String raw, Function<T, String> code, ToLongFunction<T> id) {
         String value = raw.strip().toUpperCase(Locale.ROOT);
         return codes.stream().filter(entry -> code.apply(entry).equalsIgnoreCase(value)).findFirst().map(id::applyAsLong)
-                .orElseThrow(() -> new IllegalArgumentException("Unknown or inactive webshop product code: " + value));
+                .orElseThrow(() -> UserFacingException.invalidInput("error.order.webshop_unknown_code",
+                        "Unknown or inactive webshop product code: " + value, value));
     }
 }
