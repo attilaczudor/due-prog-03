@@ -420,19 +420,6 @@ public final class InvoicesView extends JPanel implements NavigableView {
                 smartFolders, selectedFolder);
     }
 
-    private void rebuildCurrencyOptions() {
-        var currencies = java.util.stream.Stream.concat(
-                ctx.getFinanceConfigDao().findCurrencies(true).stream().map(CurrencyDef::code),
-                allInvoices.stream().map(Invoice::effectiveCurrencyCode)).distinct().toList();
-        currencyFilter.rebuild(currencies, Function.identity());
-    }
-
-    private void rebuildPartnerOptions() {
-        partnerOptions = InvoicePartnerOptions.load(ctx, allInvoices);
-        partnerFilter.rebuild(List.copyOf(partnerOptions.keySet()), key -> partnerOptions.get(key).name());
-        updatePartnerSearch();
-    }
-
     private void updatePartnerSearch() {
         partnerFilter.search(partnerSearch.getText(), key -> partnerOptions.get(key).details());
     }
@@ -901,9 +888,11 @@ public final class InvoicesView extends JPanel implements NavigableView {
         return new FinancialSummary(totals);
     }
 
+    private Map<String, Integer> decimalsByCurrency = Map.of();
+
     private void renderTable(I18nManager i18n) {
         tableModel.setRowCount(0);
-        Map<String, Integer> decByCur = ctx.getFinanceConfigDao().decimalPlacesMap();
+        Map<String, Integer> decByCur = decimalsByCurrency;
         for (Invoice inv : filteredInvoices) {
             String cur = inv.effectiveCurrencyCode();
             int dec = decByCur.getOrDefault(cur, CurrencyDef.defaultDecimalsFor(cur));
@@ -924,10 +913,16 @@ public final class InvoicesView extends JPanel implements NavigableView {
         }
     }
 
+    private record InvoicesSnapshot(
+            List<Invoice> invoices,
+            List<SmartFolder> folders,
+            List<String> currencies,
+            Map<String, InvoicePartnerOptions> partners,
+            Map<String, Integer> decimals) {
+    }
+
     private void refreshDataSelecting(long invoiceId) {
-        allInvoices = ctx.getInvoiceDao().findAll();
-        applyFiltersAndRender();
-        selectInvoiceRow(invoiceId);
+        loadInvoicesAsync(invoiceId);
     }
 
     private void selectInvoiceRow(long invoiceId) {
@@ -962,13 +957,45 @@ public final class InvoicesView extends JPanel implements NavigableView {
 
     @Override
     public void refreshData() {
-        ctx.getInvoiceService().syncOverdueStatuses();
-        allInvoices = ctx.getInvoiceDao().findAll();
-        loadFolders();
-        rebuildCurrencyOptions();
-        rebuildPartnerOptions();
-        refreshFolderRail();
-        applyFiltersAndRender();
+        loadInvoicesAsync(null);
+    }
+
+    private void loadInvoicesAsync(Long selectInvoiceId) {
+        if (!ctx.getSession().isAuthenticated()) {
+            return;
+        }
+        Long userId = ctx.getSession().getCurrentUser().map(user -> user.id()).orElse(null);
+        AsyncUiRunner.runLatest("async:invoices", this, () -> {
+            ctx.getInvoiceService().syncOverdueStatuses();
+            List<Invoice> loaded = ctx.getInvoiceDao().findAll();
+            List<SmartFolder> loadedFolders = userId == null ? List.of()
+                    : ctx.getSmartFolderDao().find(userId, SmartFolder.Scope.INVOICE);
+            List<String> loadedCurrencies = java.util.stream.Stream.concat(
+                    ctx.getFinanceConfigDao().findCurrencies(true).stream().map(CurrencyDef::code),
+                    loaded.stream().map(Invoice::effectiveCurrencyCode)).distinct().toList();
+            Map<String, InvoicePartnerOptions> loadedPartners = InvoicePartnerOptions.load(ctx, loaded);
+            Map<String, Integer> loadedDecimals = ctx.getFinanceConfigDao().decimalPlacesMap();
+            return new InvoicesSnapshot(loaded, loadedFolders, loadedCurrencies, loadedPartners, loadedDecimals);
+        }, snap -> {
+            if (!ctx.getSession().isAuthenticated()) {
+                return;
+            }
+            allInvoices = snap.invoices();
+            smartFolders = snap.folders();
+            if (selectedFolder.startsWith("smart:") && currentSmartFolder() == null) {
+                selectedFolder = ALL_INVOICES;
+            }
+            decimalsByCurrency = snap.decimals();
+            currencyFilter.rebuild(snap.currencies(), Function.identity());
+            partnerOptions = snap.partners();
+            partnerFilter.rebuild(List.copyOf(partnerOptions.keySet()), key -> partnerOptions.get(key).name());
+            updatePartnerSearch();
+            refreshFolderRail();
+            applyFiltersAndRender();
+            if (selectInvoiceId != null) {
+                selectInvoiceRow(selectInvoiceId);
+            }
+        }, ex -> UiErrors.show(this, ex, ctx.getI18n()));
     }
 
     @Override

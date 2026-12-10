@@ -21,6 +21,11 @@ public interface NavigableView {
         // Optional hook called when the user navigates to this view.
     }
 
+    /** Silent periodic refresh hook called by {@link MainFrame}'s auto-refresh timer. */
+    default void refreshDataInBackground() {
+        refreshData();
+    }
+
     void applyTranslations();
 
     default void applyTheme() {

@@ -26,6 +26,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -149,6 +150,7 @@ class UiLocalizationTest {
             User manager = ctx.getUserDao().findByUsername("manager").orElseThrow();
             ctx.getSession().login(manager);
 
+            var sortingRef = new AtomicReference<SortingView>();
             SwingUtilities.invokeAndWait(() -> {
                 HandoverView handover = new HandoverView(ctx);
                 handover.pinShiftForTest("2026-12-09", ShiftCode.MORNING.name());
@@ -157,7 +159,11 @@ class UiLocalizationTest {
 
                 SortingView sorting = new SortingView(ctx);
                 sorting.applyTranslations();
-                List<String> channels = sorting.purchaseChannelsDisplayedForTest();
+                sortingRef.set(sorting);
+            });
+            AsyncUiRunner.awaitPending();
+            SwingUtilities.invokeAndWait(() -> {
+                List<String> channels = sortingRef.get().purchaseChannelsDisplayedForTest();
                 assertFalse(channels.isEmpty(), "Demo workspace should display seeded purchase lots");
                 for (CollectionChannel channel : CollectionChannel.values()) {
                     assertFalse(channels.contains(channel.name()),
@@ -165,6 +171,7 @@ class UiLocalizationTest {
                 }
             });
         } finally {
+            AsyncUiRunner.awaitPending();
             i18n.loadBundledDefault();
             i18n.setLanguage("en");
         }

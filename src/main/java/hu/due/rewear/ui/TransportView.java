@@ -419,63 +419,103 @@ public final class TransportView extends JPanel implements NavigableView {
         return this;
     }
 
-    @Override
-    public void refreshData() {
-        I18nManager i18n = ctx.getI18n();
-        String lang = i18n.getActiveLanguage();
-
-        if (mode == Mode.PUTAWAY) {
-            stationSetupBtn.setVisible(ctx.getSession().getCurrentUser()
-                    .filter(user -> user.roleCode().runsProduction()).isPresent());
-            stationTransferBtn.setVisible(stationSetupBtn.isVisible());
-            refreshLocationChoices(storageCombo, LocationType.STORAGE);
-
-            var selected = TableSorting.selectedKeys(putawayTable, putawayRows, InventoryPackage::id);
-            putawayRows = ctx.getTransportService().findPutawayQueue();
-            putawayModel.setRowCount(0);
-            for (InventoryPackage p : putawayRows) {
-                putawayModel.addRow(new Object[]{
-                        p.locationCode(),
-                        p.qrCode(),
-                        p.targetGroupCode() + " / " + p.localizedGarmentType(lang) + " (" + p.qualityGradeCode() + ")",
-                        FormatUtil.stripZeros(p.weightKg()) + " kg",
-                        p.createdAt() != null ? DT_FMT.format(p.createdAt()) : ""
-                });
-            }
-            TableSorting.restoreSelection(putawayTable, putawayRows, InventoryPackage::id, selected);
-            putawaySummaryLabel.setText(i18n.t("transport.putaway.summary", putawayRows.size()));
-        } else {
-            refreshLocationChoices(dispatchCombo, LocationType.DISPATCH_ZONE);
-
-            Long driverFilter = ctx.getSession().isDeliveryDriver()
-                    ? ctx.getSession().requireCurrentUser().id()
-                    : null;
-            var selected = TableSorting.selectedKeys(stagingTable, stagingRows, TransportView::stagingKey);
-            stagingRows = ctx.getTransportService().findOrderStagingTasksForDriver(driverFilter);
-            stagingModel.setRowCount(0);
-            int pending = 0;
-            for (TransportService.StagingTask t : stagingRows) {
-                if (!t.isAtDispatchZone()) pending++;
-                String custCol = (t.customerArrived() ? "[!] " : "") + t.customerName();
-                String dockCol = t.targetDispatchLocationCode() != null ? t.targetDispatchLocationCode() : "DOCK-01";
-                stagingModel.addRow(new Object[]{
-                        t.orderNumber(),
-                        custCol,
-                        t.qrCode(),
-                        FormatUtil.stripZeros(t.weightKg()) + " kg",
-                        t.currentLocationCode() + " -> " + dockCol,
-                        t.isAtDispatchZone() ? i18n.t("transport.status.staged") : i18n.t("transport.status.pickup")
-                });
-            }
-            TableSorting.restoreSelection(stagingTable, stagingRows, TransportView::stagingKey, selected);
-            stagingSummaryLabel.setText(i18n.t("transport.staging.summary", pending, stagingRows.size()));
-        }
+    private record TransportSnapshot(
+            List<WarehouseLocation> locations,
+            List<InventoryPackage> putaway,
+            List<TransportService.StagingTask> staging) {
     }
 
-    private void refreshLocationChoices(JComboBox<LocChoice> combo, LocationType type) {
+    @Override
+    public void refreshData() {
+        loadAsync(false);
+    }
+
+    @Override
+    public void refreshDataInBackground() {
+        loadAsync(true);
+    }
+
+    private void loadAsync(boolean background) {
+        if (!ctx.getSession().isAuthenticated()) {
+            return;
+        }
+        I18nManager i18n = ctx.getI18n();
+        String lang = i18n.getActiveLanguage();
+        boolean putawayMode = mode == Mode.PUTAWAY;
+        Long driverFilter = !putawayMode && ctx.getSession().isDeliveryDriver()
+                ? ctx.getSession().requireCurrentUser().id()
+                : null;
+        String key = putawayMode ? "async:putaway" : "async:staging";
+
+        AsyncUiRunner.runLatest(key, background ? null : this, () -> {
+            if (putawayMode) {
+                return new TransportSnapshot(
+                        ctx.getLocationDao().findByType(LocationType.STORAGE, true),
+                        ctx.getTransportService().findPutawayQueue(),
+                        List.of());
+            }
+            return new TransportSnapshot(
+                    ctx.getLocationDao().findByType(LocationType.DISPATCH_ZONE, true),
+                    List.of(),
+                    ctx.getTransportService().findOrderStagingTasksForDriver(driverFilter));
+        }, snap -> {
+            if (!ctx.getSession().isAuthenticated()) {
+                return;
+            }
+            if (putawayMode) {
+                stationSetupBtn.setVisible(ctx.getSession().getCurrentUser()
+                        .filter(user -> user.roleCode().runsProduction()).isPresent());
+                stationTransferBtn.setVisible(stationSetupBtn.isVisible());
+                applyLocationChoices(storageCombo, snap.locations());
+
+                var selected = TableSorting.selectedKeys(putawayTable, putawayRows, InventoryPackage::id);
+                putawayRows = snap.putaway();
+                putawayModel.setRowCount(0);
+                for (InventoryPackage p : putawayRows) {
+                    putawayModel.addRow(new Object[]{
+                            p.locationCode(),
+                            p.qrCode(),
+                            p.targetGroupCode() + " / " + p.localizedGarmentType(lang) + " (" + p.qualityGradeCode() + ")",
+                            FormatUtil.stripZeros(p.weightKg()) + " kg",
+                            p.createdAt() != null ? DT_FMT.format(p.createdAt()) : ""
+                    });
+                }
+                TableSorting.restoreSelection(putawayTable, putawayRows, InventoryPackage::id, selected);
+                putawaySummaryLabel.setText(i18n.t("transport.putaway.summary", putawayRows.size()));
+            } else {
+                applyLocationChoices(dispatchCombo, snap.locations());
+
+                var selected = TableSorting.selectedKeys(stagingTable, stagingRows, TransportView::stagingKey);
+                stagingRows = snap.staging();
+                stagingModel.setRowCount(0);
+                int pending = 0;
+                for (TransportService.StagingTask t : stagingRows) {
+                    if (!t.isAtDispatchZone()) pending++;
+                    String custCol = (t.customerArrived() ? "[!] " : "") + t.customerName();
+                    String dockCol = t.targetDispatchLocationCode() != null ? t.targetDispatchLocationCode() : "DOCK-01";
+                    stagingModel.addRow(new Object[]{
+                            t.orderNumber(),
+                            custCol,
+                            t.qrCode(),
+                            FormatUtil.stripZeros(t.weightKg()) + " kg",
+                            t.currentLocationCode() + " -> " + dockCol,
+                            t.isAtDispatchZone() ? i18n.t("transport.status.staged") : i18n.t("transport.status.pickup")
+                    });
+                }
+                TableSorting.restoreSelection(stagingTable, stagingRows, TransportView::stagingKey, selected);
+                stagingSummaryLabel.setText(i18n.t("transport.staging.summary", pending, stagingRows.size()));
+            }
+        }, ex -> {
+            if (!background) {
+                UiErrors.show(this, ex, i18n);
+            }
+        });
+    }
+
+    private void applyLocationChoices(JComboBox<LocChoice> combo, List<WarehouseLocation> locations) {
         Long selection = combo.getSelectedItem() instanceof LocChoice choice ? choice.location().id() : null;
         combo.removeAllItems();
-        for (WarehouseLocation location : ctx.getLocationDao().findByType(type, true)) {
+        for (WarehouseLocation location : locations) {
             String label = location.code() + " (" + FormatUtil.stripZeros(location.usedWeightKg()) + " / "
                     + FormatUtil.stripZeros(location.maxCapacityKg()) + " kg)";
             LocChoice choice = new LocChoice(location, label);

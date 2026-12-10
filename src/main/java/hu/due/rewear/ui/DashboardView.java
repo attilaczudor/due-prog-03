@@ -99,6 +99,23 @@ public final class DashboardView extends JPanel implements NavigableView {
     private final DefaultTableModel recentModel = BrutalistStyle.nonEditableTableModel();
     private final JTable recentTable = new JTable(recentModel);
     private List<StockMovement> recentMovements = List.of();
+    private List<CategoryWeightStat> lastQualityStats = List.of();
+    private List<CategoryWeightStat> lastGarmentStats = List.of();
+
+    private record DashboardSnapshot(
+            StockValuation valuation,
+            int todayIntake,
+            int openOrders,
+            int overdueCount,
+            boolean runsProduction,
+            LocalDate today,
+            DowntimeService.Report downtime,
+            GradeYieldService.Report gradeYield,
+            List<HandoverIssue> openIssues,
+            List<CategoryWeightStat> qualityStats,
+            List<CategoryWeightStat> garmentStats,
+            List<StockMovement> recentMovements
+    ) {}
 
     public DashboardView(AppContext ctx) {
         this.ctx = ctx;
@@ -211,18 +228,13 @@ public final class DashboardView extends JPanel implements NavigableView {
      * to be opened. Neither is a target: the application does not have one, and the roadmap's own finding is
      * that it should learn the site's baseline rather than ship a number from the literature.
      */
-    private void refreshFloorBand() {
-        boolean show = runsProduction();
-        floorGrid.setVisible(show);
-        if (!show) {
+    private void applyFloorBand(DashboardSnapshot snap) {
+        floorGrid.setVisible(snap.runsProduction());
+        if (!snap.runsProduction() || snap.downtime() == null || snap.gradeYield() == null || snap.openIssues() == null) {
             return;
         }
         I18nManager i18n = ctx.getI18n();
-        LocalDate today = BusinessClock.today();
-        LocalDate yesterday = today.minusDays(1);
-
-        DowntimeService.Report lost = ctx.getDowntimeService()
-                .report(new DowntimeDao.Scope(yesterday, yesterday, null, null));
+        DowntimeService.Report lost = snap.downtime();
         floorValue1.setText(Long.toString(lost.stoppedMinutes()));
         BigDecimal availability = lost.availabilityPercent();
         floorSub1.setText(availability == null
@@ -230,12 +242,12 @@ public final class DashboardView extends JPanel implements NavigableView {
                 : i18n.t("dashboard.kpi.lost_sub", FormatUtil.stripZeros(availability),
                 lost.waitingForStockMinutes()));
 
-        GradeYieldService.Report yield = ctx.getGradeYieldService()
-                .report(GradeYieldDao.Scope.all().withPeriod(today.minusDays(6), today));
+        GradeYieldService.Report yield = snap.gradeYield();
         floorValue2.setText(FormatUtil.stripZeros(yield.processedKg()) + " " + i18n.t("common.kg"));
         floorSub2.setText(yield.isEmpty() ? i18n.t("dashboard.kpi.no_sorting") : topGrades(yield));
 
-        List<HandoverIssue> issues = ctx.getShiftHandoverService().openIssues();
+        List<HandoverIssue> issues = snap.openIssues();
+        LocalDate today = snap.today();
         long escalated = issues.stream().filter(HandoverIssue::escalated).count();
         long overdue = issues.stream().filter(i -> i.overdue(today)).count();
         floorValue3.setText(Integer.toString(issues.size()));
@@ -275,7 +287,7 @@ public final class DashboardView extends JPanel implements NavigableView {
 
         // 1. Quality Grade Pie Chart
         qualityChartHost.removeAll();
-        List<CategoryWeightStat> qualityStats = ctx.getPackageDao().sumInStockWeightByQualityGrade();
+        List<CategoryWeightStat> qualityStats = lastQualityStats;
         PieChart pieChart = new PieChartBuilder()
                 .width(420)
                 .height(260)
@@ -304,7 +316,7 @@ public final class DashboardView extends JPanel implements NavigableView {
 
         // 2. Garment Type Bar Chart
         garmentChartHost.removeAll();
-        List<CategoryWeightStat> garmentStats = ctx.getPackageDao().sumInStockWeightByGarmentType();
+        List<CategoryWeightStat> garmentStats = lastGarmentStats;
         CategoryChart barChart = new CategoryChartBuilder()
                 .width(480)
                 .height(260)
@@ -358,26 +370,49 @@ public final class DashboardView extends JPanel implements NavigableView {
 
     @Override
     public void refreshData() {
-        I18nManager i18n = ctx.getI18n();
-        ctx.getInvoiceService().syncOverdueStatuses();
-        StockValuation val = ctx.getPackageDao().sumInStockValuation();
-        int todayIntake = ctx.getPackageDao().countCreatedOnDate(BusinessClock.today());
-        int openOrders = ctx.getOrderDao().countOpenOrders();
-        int overdueCount = ctx.getInvoiceDao().countOverdue();
+        boolean showFloor = runsProduction();
+        AsyncUiRunner.runLatest("async:dashboard", this, () -> {
+            ctx.getInvoiceService().syncOverdueStatuses();
+            LocalDate today = BusinessClock.today();
+            StockValuation val = ctx.getPackageDao().sumInStockValuation();
+            int todayIntake = ctx.getPackageDao().countCreatedOnDate(today);
+            int openOrders = ctx.getOrderDao().countOpenOrders();
+            int overdueCount = ctx.getInvoiceDao().countOverdue();
+            DowntimeService.Report lost = null;
+            GradeYieldService.Report yield = null;
+            List<HandoverIssue> issues = null;
+            if (showFloor) {
+                LocalDate yesterday = today.minusDays(1);
+                lost = ctx.getDowntimeService().report(new DowntimeDao.Scope(yesterday, yesterday, null, null));
+                yield = ctx.getGradeYieldService().report(GradeYieldDao.Scope.all().withPeriod(today.minusDays(6), today));
+                issues = ctx.getShiftHandoverService().openIssues();
+            }
+            List<CategoryWeightStat> qualityStats = ctx.getPackageDao().sumInStockWeightByQualityGrade();
+            List<CategoryWeightStat> garmentStats = ctx.getPackageDao().sumInStockWeightByGarmentType();
+            List<StockMovement> recent = ctx.getMovementDao().findRecent(15);
+            return new DashboardSnapshot(val, todayIntake, openOrders, overdueCount,
+                    showFloor, today, lost, yield, issues, qualityStats, garmentStats, recent);
+        }, this::applySnapshot, error -> UiErrors.show(this, error, ctx.getI18n()));
+    }
 
+    private void applySnapshot(DashboardSnapshot snap) {
+        I18nManager i18n = ctx.getI18n();
+        StockValuation val = snap.valuation();
         kpiValue1.setText(Integer.toString(val.packageCount()));
         kpiValue2.setText(FormatUtil.stripZeros(val.totalWeightKg()) + " " + i18n.t("common.kg"));
         kpiSub2.setText(CurrencyDef.formatAmount(val.totalEur(), "EUR", 2)
                 + "  |  " + CurrencyDef.formatAmount(val.totalHuf(), "HUF", 0));
-        kpiValue3.setText(Integer.toString(todayIntake));
-        kpiValue4.setText(Integer.toString(openOrders));
-        kpiSub4.setText(overdueCount > 0 ? i18n.t("dashboard.overdue_alert", overdueCount) : " ");
+        kpiValue3.setText(Integer.toString(snap.todayIntake()));
+        kpiValue4.setText(Integer.toString(snap.openOrders()));
+        kpiSub4.setText(snap.overdueCount() > 0 ? i18n.t("dashboard.overdue_alert", snap.overdueCount()) : " ");
 
-        refreshFloorBand();
+        applyFloorBand(snap);
+        lastQualityStats = snap.qualityStats();
+        lastGarmentStats = snap.garmentStats();
         rebuildCharts();
 
         recentModel.setRowCount(0);
-        recentMovements = ctx.getMovementDao().findRecent(15);
+        recentMovements = snap.recentMovements();
         for (StockMovement m : recentMovements) {
             String fromTo = (m.fromLocationCode() != null ? m.fromLocationCode() : "—")
                     + " -> " + (m.toLocationCode() != null ? m.toLocationCode() : "—");

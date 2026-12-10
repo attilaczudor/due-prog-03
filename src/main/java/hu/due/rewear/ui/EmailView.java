@@ -295,8 +295,11 @@ public final class EmailView extends JPanel implements NavigableView {
     }
 
     private void refreshFolderRail(long userId) {
+        applyFolderRail(ctx.getEmailService().countUnreadInbox(userId));
+    }
+
+    private void applyFolderRail(int unread) {
         var i18n = ctx.getI18n();
-        int unread = ctx.getEmailService().countUnreadInbox(userId);
         var inbox = i18n.t("email.folder.inbox").toUpperCase(Locale.ROOT) + (unread == 0 ? "" : "  [" + unread + "]");
         folders.setEntries(List.of(
                 new WorkspaceFolderRail.Entry(EmailMessage.FOLDER_INBOX, inbox, SidebarIcons.mailInbox(16)),
@@ -321,31 +324,69 @@ public final class EmailView extends JPanel implements NavigableView {
         return this;
     }
 
-    @Override
-    public void refreshData() {
-        updatingMailbox = true;
-        try {
-            loadMailbox();
-        } finally {
-            updatingMailbox = false;
-        }
+    private record MailboxSnapshot(
+            List<SmartFolder> smartFolders,
+            String resolvedFolder,
+            int unreadInbox,
+            List<EmailMessage> emails) {
     }
 
-    private void loadMailbox() {
-        User me = ctx.getSession().requireCurrentUser();
-        simIncomingBtn.setVisible(ctx.getSession().canUseExternalEmail());
-        smartFolders = ctx.getSmartFolderDao().find(me.id(), SmartFolder.Scope.MAIL);
-        SmartFolder smart = currentSmartFolder();
-        if (smart == null && !MAILBOXES.contains(activeFolder)) {
-            activeFolder = EmailMessage.FOLDER_INBOX;
+    @Override
+    public void refreshData() {
+        loadMailboxAsync(false);
+    }
+
+    @Override
+    public void refreshDataInBackground() {
+        loadMailboxAsync(true);
+    }
+
+    private void loadMailboxAsync(boolean background) {
+        if (!ctx.getSession().isAuthenticated()) {
+            return;
         }
-        refreshFolderRail(me.id());
+        long userId = ctx.getSession().requireCurrentUser().id();
+        String requestedFolder = activeFolder;
+
+        AsyncUiRunner.runLatest("async:email", background ? null : this, () -> {
+            List<SmartFolder> loadedSmart = ctx.getSmartFolderDao().find(userId, SmartFolder.Scope.MAIL);
+            SmartFolder smart = loadedSmart.stream()
+                    .filter(folder -> WorkspaceFolderRail.smartKey(folder.id()).equals(requestedFolder))
+                    .findFirst().orElse(null);
+            String resolved = (smart == null && !MAILBOXES.contains(requestedFolder))
+                    ? EmailMessage.FOLDER_INBOX : requestedFolder;
+            int unread = ctx.getEmailService().countUnreadInbox(userId);
+            List<EmailMessage> emails = smart == null
+                    ? ctx.getEmailService().listFolder(userId, resolved)
+                    : ctx.getEmailService().listFolders(userId, smart.rules().getOrDefault(SmartFolder.Field.MAILBOX,
+                            List.of(EmailMessage.FOLDER_INBOX, EmailMessage.FOLDER_SENT)))
+                            .stream().filter(smart::matches).toList();
+            return new MailboxSnapshot(loadedSmart, resolved, unread, emails);
+        }, snap -> {
+            if (!ctx.getSession().isAuthenticated()) {
+                return;
+            }
+            updatingMailbox = true;
+            try {
+                applyMailbox(snap);
+            } finally {
+                updatingMailbox = false;
+            }
+        }, ex -> {
+            if (!background) {
+                UiErrors.show(this, ex, ctx.getI18n());
+            }
+        });
+    }
+
+    private void applyMailbox(MailboxSnapshot snap) {
+        simIncomingBtn.setVisible(ctx.getSession().canUseExternalEmail());
+        smartFolders = snap.smartFolders();
+        activeFolder = snap.resolvedFolder();
+        applyFolderRail(snap.unreadInbox());
 
         EmailMessage previous = getSelectedEmail();
-        currentEmails = smart == null ? ctx.getEmailService().listFolder(me.id(), activeFolder)
-                : ctx.getEmailService().listFolders(me.id(), smart.rules().getOrDefault(SmartFolder.Field.MAILBOX,
-                        List.of(EmailMessage.FOLDER_INBOX, EmailMessage.FOLDER_SENT)))
-                        .stream().filter(smart::matches).toList();
+        currentEmails = snap.emails();
         listModel.setRowCount(0);
         int selectedIndex = 0;
         for (int index = 0; index < currentEmails.size(); index++) {

@@ -235,42 +235,71 @@ public final class TodoView extends JPanel implements NavigableView {
         return this;
     }
 
+    private record TodoSnapshot(List<SystemTodoItem> systemItems, List<PersonalTodo> personalItems) {
+    }
+
     @Override
     public void refreshData() {
+        loadAsync(false);
+    }
+
+    @Override
+    public void refreshDataInBackground() {
+        loadAsync(true);
+    }
+
+    private void loadAsync(boolean background) {
+        if (!ctx.getSession().isAuthenticated()) {
+            return;
+        }
         I18nManager i18n = ctx.getI18n();
         User me = ctx.getSession().requireCurrentUser();
 
-        var selectedSystem = TableSorting.selectedKeys(sysTable, systemItems, SystemTodoItem::selectionKey);
-        var selectedPersonal = TableSorting.selectedKeys(persTable, personalItems, PersonalTodo::id);
+        AsyncUiRunner.runLatest("async:todo", background ? null : this,
+                () -> new TodoSnapshot(
+                        ctx.getTodoService().buildSystemTodosFor(me, i18n),
+                        ctx.getTodoService().listPersonalTodos(me.id())),
+                snap -> {
+                    if (!ctx.getSession().isAuthenticated()) {
+                        return;
+                    }
+                    var selectedSystem = TableSorting.selectedKeys(sysTable, systemItems, SystemTodoItem::selectionKey);
+                    var selectedPersonal = TableSorting.selectedKeys(persTable, personalItems, PersonalTodo::id);
 
-        systemItems = ctx.getTodoService().buildSystemTodosFor(me, i18n);
-        sysModel.setRowCount(0);
-        for (SystemTodoItem item : systemItems) {
-            sysModel.addRow(new Object[]{
-                    item.priorityBadge(),
-                    item.category(),
-                    item.summary(),
-                    item.detail()
-            });
-        }
-        TableSorting.restoreSelection(sysTable, systemItems, SystemTodoItem::selectionKey, selectedSystem);
+                    systemItems = snap.systemItems();
+                    sysModel.setRowCount(0);
+                    for (SystemTodoItem item : systemItems) {
+                        sysModel.addRow(new Object[]{
+                                item.priorityBadge(),
+                                item.category(),
+                                item.summary(),
+                                item.detail()
+                        });
+                    }
+                    TableSorting.restoreSelection(sysTable, systemItems, SystemTodoItem::selectionKey, selectedSystem);
 
-        personalItems = ctx.getTodoService().listPersonalTodos(me.id());
-        persModel.setRowCount(0);
-        int openPersonal = 0;
-        for (PersonalTodo p : personalItems) {
-            if (!p.completed()) openPersonal++;
-            persModel.addRow(new Object[]{
-                    p.completed() ? "[✓]" : "[ ]",
-                    p.priority(),
-                    p.title(),
-                    p.dueDate() != null ? p.dueDate().toString() : "—"
-            });
-        }
-        TableSorting.restoreSelection(persTable, personalItems, PersonalTodo::id, selectedPersonal);
+                    personalItems = snap.personalItems();
+                    persModel.setRowCount(0);
+                    int openPersonal = 0;
+                    for (PersonalTodo p : personalItems) {
+                        if (!p.completed()) openPersonal++;
+                        persModel.addRow(new Object[]{
+                                p.completed() ? "[✓]" : "[ ]",
+                                p.priority(),
+                                p.title(),
+                                p.dueDate() != null ? p.dueDate().toString() : "—"
+                        });
+                    }
+                    TableSorting.restoreSelection(persTable, personalItems, PersonalTodo::id, selectedPersonal);
 
-        kpiSysValue.setText(String.valueOf(systemItems.size()));
-        kpiPersValue.setText(openPersonal + " / " + personalItems.size());
+                    kpiSysValue.setText(String.valueOf(systemItems.size()));
+                    kpiPersValue.setText(openPersonal + " / " + personalItems.size());
+                },
+                ex -> {
+                    if (!background) {
+                        UiErrors.show(this, ex, i18n);
+                    }
+                });
     }
 
     private void configureColumns() {

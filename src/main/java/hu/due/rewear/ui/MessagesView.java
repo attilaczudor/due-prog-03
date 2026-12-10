@@ -189,7 +189,37 @@ public final class MessagesView extends JPanel implements NavigableView {
         messageInput.addActionListener(e -> handleSendMessage());
     }
 
+    private record ChatSnapshot(
+            List<ChatRoom> rooms,
+            ChatRoom activeRoom,
+            int memberCount,
+            List<ChatMessage> messages) {
+    }
+
     private void selectRoom(ChatRoom room) {
+        this.selectedRoom = room;
+        if (room == null) {
+            renderRoomFeed(null, 0, List.of());
+            return;
+        }
+        if (!ctx.getSession().isAuthenticated()) {
+            return;
+        }
+        long meId = ctx.getSession().requireCurrentUser().id();
+        AsyncUiRunner.runLatest("async:messages_room", null, () -> {
+            ctx.getChatService().markRoomRead(room.id(), meId);
+            int members = ctx.getChatService().listMemberIds(room.id()).size();
+            List<ChatMessage> msgs = ctx.getChatService().listMessages(room.id());
+            return new ChatSnapshot(List.of(), room, members, msgs);
+        }, snap -> {
+            if (!ctx.getSession().isAuthenticated()) {
+                return;
+            }
+            renderRoomFeed(snap.activeRoom(), snap.memberCount(), snap.messages());
+        }, ex -> UiErrors.show(this, ex, ctx.getI18n()));
+    }
+
+    private void renderRoomFeed(ChatRoom room, int memberCount, List<ChatMessage> msgs) {
         this.selectedRoom = room;
         if (room == null) {
             activeRoomTitle.setText("—");
@@ -198,17 +228,12 @@ public final class MessagesView extends JPanel implements NavigableView {
             addMemberBtn.setEnabled(false);
             return;
         }
-        long meId = ctx.getSession().requireCurrentUser().id();
-        ctx.getChatService().markRoomRead(room.id(), meId);
-
         activeRoomTitle.setText(room.name());
-        List<Long> memberIds = ctx.getChatService().listMemberIds(room.id());
         activeRoomTopic.setText((room.topic() != null && !room.topic().isBlank() ? room.topic() + "  |  " : "")
-                + ctx.getI18n().t("chat.members_count", memberIds.size()));
+                + ctx.getI18n().t("chat.members_count", memberCount));
         addMemberBtn.setVisible(ctx.getSession().canManageChatRooms());
         addMemberBtn.setEnabled(ctx.getSession().canManageChatRooms() && !room.isDirect());
 
-        List<ChatMessage> msgs = ctx.getChatService().listMessages(room.id());
         StringBuilder sb = new StringBuilder();
         for (ChatMessage m : msgs) {
             String ts = formatTimestamp(m.createdAt());
@@ -352,54 +377,82 @@ public final class MessagesView extends JPanel implements NavigableView {
     }
 
     private void refreshDataSelecting(long roomIdToSelect) {
-        boolean canManageRooms = ctx.getSession().canManageChatRooms();
-        newRoomBtn.setVisible(canManageRooms);
-        addMemberBtn.setVisible(canManageRooms);
+        refreshDataSelecting(roomIdToSelect, false);
+    }
 
+    private void refreshDataSelecting(long roomIdToSelect, boolean background) {
+        if (!ctx.getSession().isAuthenticated()) {
+            return;
+        }
         long meId = ctx.getSession().requireCurrentUser().id();
-        List<ChatRoom> all = ctx.getChatService().listRoomsForUser(meId);
-        updatingSelection = true;
-        try {
-            roomsModel.clear();
-            dmModel.clear();
-            int roomSelIdx = -1;
-            int dmSelIdx = -1;
-            ChatRoom matched = null;
 
+        AsyncUiRunner.runLatest("async:messages", background ? null : this, () -> {
+            List<ChatRoom> all = ctx.getChatService().listRoomsForUser(meId);
+            ChatRoom matched = null;
             for (ChatRoom r : all) {
-                String lbl = r.name() + (r.unreadCount() > 0 ? "  [" + r.unreadCount() + "]" : "");
-                RoomEntry entry = new RoomEntry(r, lbl);
-                if (r.isDirect()) {
-                    dmModel.addElement(entry);
-                    if (r.id() == roomIdToSelect) {
-                        dmSelIdx = dmModel.size() - 1;
-                        matched = r;
-                    }
-                } else {
-                    roomsModel.addElement(entry);
-                    if (r.id() == roomIdToSelect) {
-                        roomSelIdx = roomsModel.size() - 1;
-                        matched = r;
-                    }
+                if (r.id() == roomIdToSelect) {
+                    matched = r;
+                    break;
                 }
             }
-            if (roomSelIdx >= 0) {
-                roomsList.setSelectedIndex(roomSelIdx);
-                dmList.clearSelection();
-            } else if (dmSelIdx >= 0) {
-                dmList.setSelectedIndex(dmSelIdx);
-                roomsList.clearSelection();
-            } else if (!roomsModel.isEmpty()) {
-                roomsList.setSelectedIndex(0);
-                matched = roomsModel.get(0).room();
-            } else if (!dmModel.isEmpty()) {
-                dmList.setSelectedIndex(0);
-                matched = dmModel.get(0).room();
+            if (matched == null && !all.isEmpty()) {
+                matched = all.stream().filter(r -> !r.isDirect()).findFirst().orElse(all.get(0));
             }
-            selectRoom(matched);
-        } finally {
-            updatingSelection = false;
-        }
+            int memberCount = 0;
+            List<ChatMessage> msgs = List.of();
+            if (matched != null) {
+                ctx.getChatService().markRoomRead(matched.id(), meId);
+                memberCount = ctx.getChatService().listMemberIds(matched.id()).size();
+                msgs = ctx.getChatService().listMessages(matched.id());
+            }
+            return new ChatSnapshot(all, matched, memberCount, msgs);
+        }, snap -> {
+            if (!ctx.getSession().isAuthenticated()) {
+                return;
+            }
+            boolean canManageRooms = ctx.getSession().canManageChatRooms();
+            newRoomBtn.setVisible(canManageRooms);
+            addMemberBtn.setVisible(canManageRooms);
+
+            updatingSelection = true;
+            try {
+                roomsModel.clear();
+                dmModel.clear();
+                int roomSelIdx = -1;
+                int dmSelIdx = -1;
+                long activeId = snap.activeRoom() != null ? snap.activeRoom().id() : -1L;
+
+                for (ChatRoom r : snap.rooms()) {
+                    String lbl = r.name() + (r.unreadCount() > 0 ? "  [" + r.unreadCount() + "]" : "");
+                    RoomEntry entry = new RoomEntry(r, lbl);
+                    if (r.isDirect()) {
+                        dmModel.addElement(entry);
+                        if (r.id() == activeId) {
+                            dmSelIdx = dmModel.size() - 1;
+                        }
+                    } else {
+                        roomsModel.addElement(entry);
+                        if (r.id() == activeId) {
+                            roomSelIdx = roomsModel.size() - 1;
+                        }
+                    }
+                }
+                if (roomSelIdx >= 0) {
+                    roomsList.setSelectedIndex(roomSelIdx);
+                    dmList.clearSelection();
+                } else if (dmSelIdx >= 0) {
+                    dmList.setSelectedIndex(dmSelIdx);
+                    roomsList.clearSelection();
+                }
+                renderRoomFeed(snap.activeRoom(), snap.memberCount(), snap.messages());
+            } finally {
+                updatingSelection = false;
+            }
+        }, ex -> {
+            if (!background) {
+                UiErrors.show(this, ex, ctx.getI18n());
+            }
+        });
     }
 
     @Override
@@ -419,7 +472,12 @@ public final class MessagesView extends JPanel implements NavigableView {
 
     @Override
     public void refreshData() {
-        refreshDataSelecting(selectedRoom != null ? selectedRoom.id() : -1L);
+        refreshDataSelecting(selectedRoom != null ? selectedRoom.id() : -1L, false);
+    }
+
+    @Override
+    public void refreshDataInBackground() {
+        refreshDataSelecting(selectedRoom != null ? selectedRoom.id() : -1L, true);
     }
 
     @Override

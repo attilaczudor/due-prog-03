@@ -375,14 +375,34 @@ public final class HandoverView extends JPanel implements NavigableView {
 
     // ---------------------------------------------------------------- rendering
 
-    @Override
-    public void refreshData() {
+    private record HandoverSnapshot(
+            boolean pinned,
+            ShiftHandover sheet,
+            List<HandoverIssue> openIssues,
+            List<ShiftHandover> recentHistory) {
+    }
+
+    HandoverSnapshot loadSnapshot(boolean pinned, LocalDate requestedDay, ShiftCode requestedShift) {
         // Anything that has sat for two days goes up a tier the moment this screen is read, whether or not
         // anybody remembers to ask for it.
         service.escalateStaleIssues();
-        if (pinnedToASpecificShift) {
-            LocalDate requestedDay;
-            ShiftCode requestedShift;
+        ShiftHandover sheet = pinned
+                ? service.find(requestedDay, requestedShift).orElse(null)
+                : service.latest().orElse(null);
+        List<HandoverIssue> openIssues = service.openIssues();
+        List<ShiftHandover> recentHistory = service.recent(20);
+        return new HandoverSnapshot(pinned, sheet, openIssues, recentHistory);
+    }
+
+    @Override
+    public void refreshData() {
+        if (!ctx.getSession().isAuthenticated()) {
+            return;
+        }
+        boolean pinned = pinnedToASpecificShift;
+        LocalDate requestedDay = null;
+        ShiftCode requestedShift = null;
+        if (pinned) {
             try {
                 requestedDay = parseSelectedDay();
                 requestedShift = parseSelectedShift();
@@ -390,18 +410,30 @@ public final class HandoverView extends JPanel implements NavigableView {
                 feedbackLabel.setText(t("common.warning") + " — " + errorSummary(ex));
                 return;
             }
-            shown = service.find(requestedDay, requestedShift).orElse(null);
-        } else {
-            shown = service.latest().orElse(null);
-            if (shown != null) {
-                dayField.setText(shown.workDay().toString());
-                shiftBox.setSelectedItem(shown.shift());
-            }
+        }
+        final LocalDate dayArg = requestedDay;
+        final ShiftCode shiftArg = requestedShift;
+        AsyncUiRunner.runLatest("async:handover", this,
+                () -> loadSnapshot(pinned, dayArg, shiftArg),
+                snap -> {
+                    if (!ctx.getSession().isAuthenticated()) {
+                        return;
+                    }
+                    applySnapshot(snap);
+                },
+                ex -> feedbackLabel.setText(UiErrors.warning(ex, ctx.getI18n())));
+    }
+
+    private void applySnapshot(HandoverSnapshot snap) {
+        shown = snap.sheet();
+        if (!snap.pinned() && shown != null) {
+            dayField.setText(shown.workDay().toString());
+            shiftBox.setSelectedItem(shown.shift());
         }
         document.setText(sheetText());
         document.setCaretPosition(0);
 
-        issueRows = service.openIssues();
+        issueRows = snap.openIssues();
         var now = BusinessClock.now();
         var today = BusinessClock.today();
         issuesModel.setRowCount(0);
@@ -412,7 +444,7 @@ public final class HandoverView extends JPanel implements NavigableView {
                             : issue.overdue(today) ? t("handover.overdue") : t("handover.open")});
         }
 
-        historyRows = service.recent(20);
+        historyRows = snap.recentHistory();
         historyModel.setRowCount(0);
         for (ShiftHandover row : historyRows) {
             historyModel.addRow(new Object[]{row.workDay().toString(), t("rota.shift." + row.shift().name()),
