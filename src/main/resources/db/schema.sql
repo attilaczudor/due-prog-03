@@ -1,5 +1,5 @@
 -- ReWear WMS (due-prog-03) — SQLite schema
-PRAGMA foreign_keys = ON;
+-- Foreign keys are enabled per connection in DatabaseManager.getConnection() before transactions begin.
 
 -- 0. Portable Workspace Settings
 CREATE TABLE IF NOT EXISTS app_settings (

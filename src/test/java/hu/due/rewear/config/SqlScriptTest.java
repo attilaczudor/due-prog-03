@@ -35,9 +35,10 @@ class SqlScriptTest {
                     .filter(line -> !line.isEmpty() && !line.startsWith("--"))
                     .findFirst().orElse("");
             assertTrue(head.toUpperCase(java.util.Locale.ROOT).startsWith("CREATE")
-                            || head.toUpperCase(java.util.Locale.ROOT).startsWith("INSERT")
-                            || head.toUpperCase(java.util.Locale.ROOT).startsWith("PRAGMA"),
+                            || head.toUpperCase(java.util.Locale.ROOT).startsWith("INSERT"),
                     "Every statement starts with a verb rather than the tail of the one before: " + head);
+            assertFalse(head.toUpperCase(java.util.Locale.ROOT).startsWith("PRAGMA FOREIGN_KEYS"),
+                    "PRAGMA foreign_keys inside a transaction is a no-op and belongs in DatabaseManager.getConnection()");
         }
     }
 

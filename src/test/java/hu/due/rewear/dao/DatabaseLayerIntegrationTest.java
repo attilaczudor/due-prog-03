@@ -166,6 +166,66 @@ class DatabaseLayerIntegrationTest {
     }
 
     @Test
+    void packageSearchTreatsPercentUnderscoreAndBackslashAsLiteralCharacters() {
+        WarehouseLocation loc = locationDao.findAll(true).get(0);
+        User admin = userDao.findByUsername("admin").orElseThrow();
+        long tgId = dictionaryDao.findTargetGroups(true).get(0).id();
+        long gtId = dictionaryDao.findGarmentTypes(true).get(0).id();
+        long qgId = dictionaryDao.findQualityGrades(true).get(0).id();
+        long ptId = dictionaryDao.findPackageTypes(true).get(0).id();
+        LocalDateTime now = BusinessClock.now();
+
+        long pctId = db.executeInTransaction(conn -> packageDao.insert(conn, "2026-12-10-08-00-L-TSH-A-A-10-A1",
+                tgId, gtId, qgId, ptId, loc.id(), BigDecimal.TEN, "A1",
+                PackageStatus.IN_STOCK, "100% cotton batch", admin.id(), now));
+        long underscoreId = db.executeInTransaction(conn -> packageDao.insert(conn, "2026-12-10-08-01-L-TSH-A-A-10-A2",
+                tgId, gtId, qgId, ptId, loc.id(), BigDecimal.TEN, "A2",
+                PackageStatus.IN_STOCK, "rack A_B note", admin.id(), now));
+        long slashId = db.executeInTransaction(conn -> packageDao.insert(conn, "2026-12-10-08-02-L-TSH-A-A-10-A3",
+                tgId, gtId, qgId, ptId, loc.id(), BigDecimal.TEN, "A3",
+                PackageStatus.IN_STOCK, "bin\\shelf tag", admin.id(), now));
+
+        PackageFilter pctFilter = new PackageFilter("100%", null, null, null, null, null, null);
+        List<InventoryPackage> pctMatches = packageDao.findByFilter(pctFilter);
+        assertEquals(List.of(pctId), pctMatches.stream().map(InventoryPackage::id).toList());
+        assertEquals(1L, packageDao.summarise(pctFilter).packages());
+
+        PackageFilter singlePercent = new PackageFilter("%", null, null, null, null, null, null);
+        assertEquals(List.of(pctId), packageDao.findByFilter(singlePercent).stream().map(InventoryPackage::id).toList());
+
+        PackageFilter underscoreFilter = new PackageFilter("_", null, null, null, null, null, null);
+        assertEquals(List.of(underscoreId),
+                packageDao.findByFilter(underscoreFilter).stream().map(InventoryPackage::id).toList());
+
+        PackageFilter slashFilter = new PackageFilter("bin\\shelf", null, null, null, null, null, null);
+        assertEquals(List.of(slashId),
+                packageDao.findByFilter(slashFilter).stream().map(InventoryPackage::id).toList());
+    }
+
+    @Test
+    void yearlyNumberAllocationUsesUniqueIndexCoveringScan() throws Exception {
+        try (var conn = db.getConnection()) {
+            assertUsesCoveringIndex(conn, "SELECT order_number AS number FROM orders", "ORD-2026-", "orders");
+            assertUsesCoveringIndex(conn, "SELECT invoice_number AS number FROM invoices", "INV-OUT-2026-", "invoices");
+        }
+    }
+
+    private static void assertUsesCoveringIndex(java.sql.Connection conn, String query, String prefix, String table)
+            throws Exception {
+        try (var ps = YearlyNumber.prepareQuery(conn, query, prefix, true);
+             var rows = ps.executeQuery()) {
+            var plan = new ArrayList<String>();
+            while (rows.next()) {
+                plan.add(rows.getString("detail"));
+            }
+            assertTrue(plan.stream().anyMatch(step -> step.contains("SEARCH " + table + " USING COVERING INDEX")),
+                    "Expected covering index search for " + table + ": " + plan);
+            assertFalse(plan.stream().anyMatch(step -> step.contains("SCAN " + table)),
+                    "Must not fall back to full table scan on " + table + ": " + plan);
+        }
+    }
+
+    @Test
     void caseInsensitiveQrLookupsUseAnIndexAndRejectRenamesIntoACollision() throws Exception {
         var original = packageDao.findByQrCode("2026-11-12-11-23-L-TSH-A-A-25-3F").orElseThrow();
         String lower = original.qrCode().toLowerCase(Locale.ROOT);
