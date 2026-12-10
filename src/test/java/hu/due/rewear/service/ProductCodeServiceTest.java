@@ -39,12 +39,17 @@ class ProductCodeServiceTest {
     }
 
     @Test
-    void supportsDecimalWeightsAndUserDefinedCodeSegments() {
+    void buildsWholeKilogramWeightsWithUserDefinedCodeSegments() {
         LocalDateTime dt = LocalDateTime.of(2026, 11, 20, 9, 5);
-        String code = service.buildCode(dt, "WTR", "COAT", "CR", "XLBAG", new BigDecimal("18.50"), "0A");
+        String code = service.buildCode(dt, "WTR", "COAT", "CR", "XLBAG", new BigDecimal("18.000"), "0A");
 
-        assertEquals("2026-11-20-09-05-WTR-COAT-CR-XLBAG-18.5-0A", code);
+        assertEquals("2026-11-20-09-05-WTR-COAT-CR-XLBAG-18-0A", code);
         assertTrue(service.isValid(code));
+        assertThrows(IllegalArgumentException.class,
+                () -> service.buildCode(dt, "WTR", "COAT", "CR", "XLBAG", new BigDecimal("18.5"), "0A"),
+                "A new code carries whole kilograms");
+        // Labels printed before whole kilograms still scan.
+        assertTrue(service.isValid("2026-11-20-09-05-WTR-COAT-CR-XLBAG-18.5-0A"));
     }
 
     @Test

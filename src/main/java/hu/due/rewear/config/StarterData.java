@@ -73,8 +73,8 @@ public final class StarterData {
 
         // 6. Package Types (PACKAGETYPE)
         Map<String, Long> packages = new HashMap<>();
-        packages.put("A", dictionaryDao.insertPackageType(conn, "A", "Compressed Bale", "Préselt bála", new BigDecimal("0.50"), new BigDecimal("55")));
-        packages.put("B", dictionaryDao.insertPackageType(conn, "B", "Clear Bag", "Átlátszó zsák", new BigDecimal("0.20"), new BigDecimal("30")));
+        packages.put("A", dictionaryDao.insertPackageType(conn, "A", "Compressed Bale", "Préselt bála", new BigDecimal("0.50"), new BigDecimal("55"), java.util.List.of(45, 55)));
+        packages.put("B", dictionaryDao.insertPackageType(conn, "B", "Clear Bag", "Átlátszó zsák", new BigDecimal("0.20"), new BigDecimal("30"), java.util.List.of(15, 20, 25)));
         packages.put("C", dictionaryDao.insertPackageType(conn, "C", "Cardboard Box", "Kartondoboz", new BigDecimal("1.00"), new BigDecimal("35")));
         packages.put("P", dictionaryDao.insertPackageType(conn, "P", "Pallet", "Raklap", new BigDecimal("15.00"), new BigDecimal("500")));
 

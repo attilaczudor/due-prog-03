@@ -80,6 +80,16 @@ public final class SchemaInitializer {
             // The change log learned to record the person as well as the machine: a disagreement between
             // two machines is settled by asking the two people.
             addColumnIfMissing(conn, "change_log", "user_id", "INTEGER REFERENCES users(id)");
+            // Package weights are whole kilograms, and each packaging type has a few it is usually made up to.
+            if (addColumnIfMissing(conn, "package_types", "common_weights_kg",
+                    "TEXT NOT NULL DEFAULT '' CHECK (common_weights_kg NOT GLOB '*[^0-9,]*')")) {
+                // Once, when the column arrives: the starter bale and clear bag get the weights the maintainer
+                // gave for them. A type renamed or edited since is somebody's own and is left empty.
+                try (Statement stmt = conn.createStatement()) {
+                    stmt.execute("UPDATE package_types SET common_weights_kg = '45,55' WHERE code = 'A' AND name_en = 'Compressed Bale'");
+                    stmt.execute("UPDATE package_types SET common_weights_kg = '15,20,25' WHERE code = 'B' AND name_en = 'Clear Bag'");
+                }
+            }
             try (Statement stmt = conn.createStatement()) {
                 stmt.execute("CREATE INDEX IF NOT EXISTS idx_sorting_pack_worker_day ON sorting_bags(packed_by, pack_day)");
             }
@@ -93,6 +103,7 @@ public final class SchemaInitializer {
             new NavReportForeignKeyMigration(dbManager).upgrade(sql);
             new AssignmentConstraintsMigration(dbManager).upgrade(sql);
             new SchemaConstraintsMigration(dbManager).upgrade(sql);
+            new WholeKilogramMigration(dbManager).upgrade();
             // Last of the migrations, because the ones above write timestamps of their own as they go.
             return new TimestampMigration(dbManager).upgrade();
         });

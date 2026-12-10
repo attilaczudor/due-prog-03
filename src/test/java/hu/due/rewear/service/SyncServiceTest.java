@@ -96,7 +96,7 @@ class SyncServiceTest {
                 dict.findTargetGroups(true).get(0), dict.findGarmentTypes(true).get(0),
                 dict.findQualityGrades(true).get(0), dict.findPackageTypes(true).get(0),
                 ctx.getLocationDao().findByType(LocationType.OPERATOR_STATION, true).get(0),
-                new BigDecimal("18.5"), 1, null, null, manager.id()).get(0).id();
+                new BigDecimal("18"), 1, null, null, manager.id()).get(0).id();
     }
 
     private SyncService.IncomingChange theirChange(String table, long rowId) {
@@ -150,7 +150,7 @@ class SyncServiceTest {
         var first = stocktake.count(session, item.qrCode(), item.weightKg(), false, null);
         sync.recordSync(handheld, log.latestSequence(), 0);
 
-        var recount = stocktake.count(session, item.qrCode(), new BigDecimal("19.75"), false, "New weight");
+        var recount = stocktake.count(session, item.qrCode(), new BigDecimal("20"), false, "New weight");
         assertEquals(first.id(), recount.id());
         var updates = log.forRow("stocktake_counts", recount.id());
         assertEquals(List.of(ChangeLogDao.Operation.INSERT, ChangeLogDao.Operation.UPDATE),

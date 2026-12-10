@@ -129,6 +129,27 @@ public final class UiParse {
         return decimal(cleaned, i18n);
     }
 
+    /**
+     * A package weight as typed: a whole number of kilograms, at least one, written without a decimal point.
+     * Null when the text is blank or is not such a number, so the caller can show its own message.
+     */
+    public static BigDecimal wholeKilogramsOrNull(String raw, I18nManager i18n) {
+        Objects.requireNonNull(i18n, "i18n");
+        String cleaned = normalizeSpaces(raw);
+        if (cleaned.isEmpty()) {
+            return null;
+        }
+        try {
+            BigDecimal value = decimal(cleaned, i18n);
+            if (value.compareTo(BigDecimal.ONE) < 0 || value.stripTrailingZeros().scale() > 0) {
+                return null;
+            }
+            return value.setScale(0, java.math.RoundingMode.UNNECESSARY);
+        } catch (UserFacingException ex) {
+            return null;
+        }
+    }
+
     public static long wholeLong(JTextField field, I18nManager i18n) {
         Objects.requireNonNull(field, "field");
         return wholeLong(field.getText(), i18n);

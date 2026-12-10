@@ -78,7 +78,7 @@ class UiReachableWritesTest {
         User manager = ctx.getUserDao().findByUsername("manager").orElseThrow();
         ctx.getSession().login(manager);
 
-        InventoryPackage pkg = createInStockPackage(ctx, manager.id(), new BigDecimal("12.50"));
+        InventoryPackage pkg = createInStockPackage(ctx, manager.id(), new BigDecimal("12"));
         long customerId = ctx.getCustomerDao().findAll(true).get(0).id();
         OrderService orders = ctx.getOrderService();
         Order order = orders.createOrder(customerId, "C47 currency switch", manager.id());

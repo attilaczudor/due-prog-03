@@ -14,6 +14,8 @@ import hu.due.rewear.util.BusinessClock;
 import hu.due.rewear.util.FormatUtil;
 
 import javax.swing.BorderFactory;
+import javax.swing.ButtonGroup;
+import javax.swing.JRadioButton;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.ImageIcon;
@@ -74,7 +76,11 @@ public final class PackageIntakeView extends JPanel implements NavigableView {
     private final JButton addQualityBtn = new JButton("+");
     private final JButton addPackageTypeBtn = new JButton("+");
 
-    private final JTextField weightField = new JTextField("25", 10);
+    private final JTextField weightField = new JTextField("25", 6);
+    /** The selected package type's common weights as radio buttons, then "Other" with the typed field. */
+    private final JPanel weightChoicePanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+    private final JRadioButton otherWeightRadio = new JRadioButton();
+    private final java.util.List<JRadioButton> presetWeightRadios = new java.util.ArrayList<>();
     private final JSpinner quantitySpinner = new JSpinner(new SpinnerNumberModel(1, 1, 50, 1));
     private final JTextArea notesArea = new JTextArea(3, 24);
     private final JLabel capacityInfoLabel = new JLabel(" ");
@@ -139,7 +145,8 @@ public final class PackageIntakeView extends JPanel implements NavigableView {
         gbc.gridx = 1;
         gbc.gridwidth = 2;
         gbc.weightx = 1.0;
-        form.add(weightField, gbc);
+        weightChoicePanel.setOpaque(false);
+        form.add(weightChoicePanel, gbc);
         gbc.gridwidth = 1;
         row++;
 
@@ -249,7 +256,8 @@ public final class PackageIntakeView extends JPanel implements NavigableView {
         targetCombo.addActionListener(e -> updateLivePreview());
         garmentCombo.addActionListener(e -> updateLivePreview());
         qualityCombo.addActionListener(e -> updateLivePreview());
-        packageTypeCombo.addActionListener(e -> updateLivePreview());
+        packageTypeCombo.addActionListener(e -> rebuildWeightChoices());
+        otherWeightRadio.addActionListener(e -> weightChoiceChanged());
         locationCombo.addActionListener(e -> updateCapacityIndicator());
         quantitySpinner.addChangeListener(e -> updateCapacityIndicator());
 
@@ -471,20 +479,70 @@ public final class PackageIntakeView extends JPanel implements NavigableView {
         }
     }
 
+    /** The chosen common weight, or the typed one under "Other": whole kilograms, at least one; null if neither. */
     private BigDecimal parsePositiveWeight() {
-        String raw = weightField.getText();
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        try {
-            BigDecimal val = UiParse.decimal(raw, ctx.getI18n());
-            if (val.compareTo(BigDecimal.ZERO) <= 0 || val.scale() > 2) {
-                return null;
+        for (JRadioButton preset : presetWeightRadios) {
+            if (preset.isSelected()) {
+                return BigDecimal.valueOf((Integer) preset.getClientProperty(PRESET_KG));
             }
-            return val;
-        } catch (IllegalArgumentException e) {
-            return null;
         }
+        return UiParse.wholeKilogramsOrNull(weightField.getText(), ctx.getI18n());
+    }
+
+    private static final String PRESET_KG = "rewear.presetKg";
+
+    /**
+     * Offers the selected package type's common weights. A weight chosen before is kept when the new type
+     * offers it too; otherwise the first common weight is chosen, or "Other" when the type has none.
+     */
+    private void rebuildWeightChoices() {
+        Integer previous = null;
+        for (JRadioButton preset : presetWeightRadios) {
+            if (preset.isSelected()) {
+                previous = (Integer) preset.getClientProperty(PRESET_KG);
+            }
+        }
+        PackageType type = selectedPackageType();
+        java.util.List<Integer> common = type != null ? type.commonWeightsKg() : java.util.List.of();
+
+        weightChoicePanel.removeAll();
+        presetWeightRadios.clear();
+        ButtonGroup group = new ButtonGroup();
+        String kg = ctx.getI18n().t("common.kg");
+        JRadioButton chosen = null;
+        for (Integer weight : common) {
+            JRadioButton preset = new JRadioButton(weight + " " + kg);
+            preset.setOpaque(false);
+            preset.putClientProperty(PRESET_KG, weight);
+            preset.getAccessibleContext().setAccessibleName(ctx.getI18n().t("intake.weight_kg") + " " + weight + " " + kg);
+            preset.addActionListener(e -> weightChoiceChanged());
+            group.add(preset);
+            presetWeightRadios.add(preset);
+            weightChoicePanel.add(preset);
+            if (chosen == null || weight.equals(previous)) {
+                chosen = preset;
+            }
+        }
+        otherWeightRadio.setText(ctx.getI18n().t("intake.weight_other"));
+        otherWeightRadio.setOpaque(false);
+        group.add(otherWeightRadio);
+        weightChoicePanel.add(otherWeightRadio);
+        weightChoicePanel.add(weightField);
+        (chosen != null ? chosen : otherWeightRadio).setSelected(true);
+        weightField.setEnabled(otherWeightRadio.isSelected());
+        weightChoicePanel.revalidate();
+        weightChoicePanel.repaint();
+        updateLivePreview();
+        updateCapacityIndicator();
+    }
+
+    private void weightChoiceChanged() {
+        weightField.setEnabled(otherWeightRadio.isSelected());
+        if (otherWeightRadio.isSelected()) {
+            weightField.requestFocusInWindow();
+        }
+        updateLivePreview();
+        updateCapacityIndicator();
     }
 
     @SuppressWarnings("unchecked")
@@ -553,6 +611,7 @@ public final class PackageIntakeView extends JPanel implements NavigableView {
         qualityLabel.setText(i18n.t("intake.quality_grade") + ":");
         packageTypeLabel.setText(i18n.t("intake.package_type") + ":");
         weightLabel.setText(i18n.t("intake.weight_kg") + ":");
+        rebuildWeightChoices();
         locationLabel.setText(i18n.t("intake.location") + ":");
         quantityLabel.setText(i18n.t("intake.quantity") + ":");
         notesLabel.setText(i18n.t("common.notes") + ":");

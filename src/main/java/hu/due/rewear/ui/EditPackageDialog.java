@@ -363,12 +363,7 @@ public final class EditPackageDialog extends JDialog {
     private BigDecimal parsePositiveWeight() {
         String raw = weightField.getText();
         if (raw == null || raw.isBlank()) return null;
-        try {
-            BigDecimal val = UiParse.decimal(raw, ctx.getI18n());
-            return (val.compareTo(BigDecimal.ZERO) > 0 && val.scale() <= 2) ? val : null;
-        } catch (IllegalArgumentException e) {
-            return null;
-        }
+        return UiParse.wholeKilogramsOrNull(raw, ctx.getI18n());
     }
 
     @SuppressWarnings("unchecked")

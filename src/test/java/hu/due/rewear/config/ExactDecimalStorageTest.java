@@ -269,10 +269,9 @@ class ExactDecimalStorageTest {
     void aWeightIsStoredWithTheDigitsItWasGiven() throws SQLException {
         AppContext ctx = openApp("mass.db");
         long userId = ctx.getUserDao().findByUsername("manager").orElseThrow().id();
-        // A scale reading to the gram: 10.050 kg. The trailing zero is part of the record — it says the
-        // reading was taken to three decimals — and a double cannot carry it, since 10.050 and 10.05 are
-        // the same number once the value has been through a double.
-        BigDecimal awkward = new BigDecimal("10.050");
+        // Package weights are whole kilograms since pass 89, so the weight here is whole; it must still go in
+        // and come back as exactly the text it was, never through a double.
+        BigDecimal awkward = new BigDecimal("10");
         long packageId;
         try (Connection conn = ctx.getDatabaseManager().getConnection()) {
             packageId = ctx.getPackageDao().insert(conn, "EXACT-KG-1",
@@ -290,7 +289,7 @@ class ExactDecimalStorageTest {
                      "SELECT typeof(weight_kg), weight_kg FROM inventory_packages WHERE id=" + packageId)) {
             rs.next();
             assertEquals("text", rs.getString(1));
-            assertEquals("10.050", rs.getString(2), "The digits on disk are the digits that were weighed");
+            assertEquals("10", rs.getString(2), "The digits on disk are the digits that were weighed");
         }
     }
 
@@ -327,7 +326,9 @@ class ExactDecimalStorageTest {
             try (ResultSet rs = st.executeQuery(
                     "SELECT weight_kg FROM inventory_packages WHERE id = " + overPrecise)) {
                 rs.next();
-                assertEquals("0.3333", rs.getString(1), "A weight is capped at four decimals, not left at fifteen");
+                // Capped at four decimals by the exact-decimal conversion, then brought to whole kilograms,
+                // at least one, by the whole-kilogram conversion that follows it.
+                assertEquals("1", rs.getString(1), "A weight is not left at fifteen decimals");
             }
         }
         var after = ctx.getPackageDao().findByFilter(

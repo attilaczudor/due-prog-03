@@ -275,7 +275,7 @@ class TimestampConventionTest {
                 dict.findTargetGroups(true).get(0), dict.findGarmentTypes(true).get(0),
                 dict.findQualityGrades(true).get(0), dict.findPackageTypes(true).get(0),
                 evening.getLocationDao().findByType(hu.due.rewear.model.LocationType.OPERATOR_STATION, true).get(0),
-                new java.math.BigDecimal("12.5"), 1, null, null, operator.id());
+                new java.math.BigDecimal("12"), 1, null, null, operator.id());
 
         assertEquals(before + 1, evening.getPackageDao().countCreatedOnDate(LocalDate.of(2026, 11, 26)),
                 "A package made at half past eleven belongs to the day the operator was working");

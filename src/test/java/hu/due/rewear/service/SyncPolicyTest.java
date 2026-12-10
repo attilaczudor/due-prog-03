@@ -73,7 +73,7 @@ class SyncPolicyTest {
                 dict.findTargetGroups(true).get(0), dict.findGarmentTypes(true).get(0),
                 dict.findQualityGrades(true).get(0), dict.findPackageTypes(true).get(0),
                 locations.findByType(LocationType.OPERATOR_STATION, true).get(0),
-                new BigDecimal("18.5"), 1, null, null, manager.id()).get(0);
+                new BigDecimal("18"), 1, null, null, manager.id()).get(0);
         ctx.getInventoryService().relocatePackage(pkg.id(), shelf.id(), "Put away", manager.id());
         long stocktake = ctx.getStocktakeService().open(null, shelf.id(), null).id();
         ctx.getStocktakeService().count(stocktake, pkg.qrCode(), pkg.weightKg(), false, null);

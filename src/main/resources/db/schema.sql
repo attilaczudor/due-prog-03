@@ -102,7 +102,9 @@ CREATE TABLE IF NOT EXISTS package_types (
         CHECK (CAST(tare_weight_kg AS TEXT) GLOB '[0-9]*' AND CAST(tare_weight_kg AS TEXT) NOT GLOB '*[^0-9.]*' AND CAST(tare_weight_kg AS TEXT) NOT GLOB '*.*.*' AND CAST(tare_weight_kg AS TEXT) NOT GLOB '*.'),
     max_weight_kg TEXT NOT NULL DEFAULT '100'
         CHECK (CAST(max_weight_kg AS TEXT) GLOB '[0-9]*' AND CAST(max_weight_kg AS TEXT) NOT GLOB '*[^0-9.]*' AND CAST(max_weight_kg AS TEXT) NOT GLOB '*.*.*' AND CAST(max_weight_kg AS TEXT) NOT GLOB '*.'),
-    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1))
+    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    -- Whole-kilogram weights a package of this type is usually made up to, offered first at intake: "15,20,25".
+    common_weights_kg TEXT NOT NULL DEFAULT '' CHECK (common_weights_kg NOT GLOB '*[^0-9,]*')
 );
 
 -- 7. Warehouse Storage Locations (Operator Stations, Storage Shelves, Dispatch/Connection Zones)
