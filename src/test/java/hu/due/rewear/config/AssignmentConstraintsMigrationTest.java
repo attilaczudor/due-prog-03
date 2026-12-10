@@ -41,7 +41,7 @@ class AssignmentConstraintsMigrationTest {
         assertEquals(rootPages, tablePages(restored));
         try (var conn = restored.getConnection(); var stmt = conn.createStatement()) {
             assertConstraints(conn);
-            assertEquals(2, scalar(stmt, "SELECT MAX(version) FROM schema_versions"));
+            assertEquals(SchemaVersion.CURRENT, scalar(stmt, "SELECT MAX(version) FROM schema_versions"));
             assertEquals(2, SchemaVersion.history(conn).size());
             assertNotNull(SchemaVersion.history(conn).get(1).appliedAt());
             assertEquals(1, scalar(stmt, """
