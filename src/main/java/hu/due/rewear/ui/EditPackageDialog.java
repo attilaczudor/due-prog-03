@@ -364,9 +364,9 @@ public final class EditPackageDialog extends JDialog {
         String raw = weightField.getText();
         if (raw == null || raw.isBlank()) return null;
         try {
-            BigDecimal val = new BigDecimal(raw.trim().replace(',', '.'));
+            BigDecimal val = UiParse.decimal(raw, ctx.getI18n());
             return (val.compareTo(BigDecimal.ZERO) > 0 && val.scale() <= 2) ? val : null;
-        } catch (NumberFormatException e) {
+        } catch (IllegalArgumentException e) {
             return null;
         }
     }

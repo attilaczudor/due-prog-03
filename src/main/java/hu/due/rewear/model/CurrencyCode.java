@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
  * Supported operating currencies for pricing, customer orders, invoices, expenses, and P&L reporting.
@@ -15,6 +16,10 @@ public enum CurrencyCode {
     HUF(0);
 
     public static final BigDecimal DEFAULT_EUR_HUF_RATE = new BigDecimal("400.00");
+
+    private static final Pattern ASCII_DIGITS = Pattern.compile("\\d+");
+    private static final Pattern GROUPED_DOT = Pattern.compile("\\d{1,3}(?:\\.\\d{3})+");
+    private static final Pattern GROUPED_COMMA = Pattern.compile("\\d{1,3}(?:,\\d{3})+");
 
     private final int scale;
 
@@ -85,12 +90,90 @@ public enum CurrencyCode {
         return target.round(safe.divide(rate, 4, RoundingMode.HALF_UP));
     }
 
-    /** Parses user-typed decimal amounts forgiving spaces and Hungarian commas (e.g. "1 850,50"). */
+    /**
+     * Parses user-typed decimal amounts forgiving spaces (including NBSP and narrow NBSP), Unicode minus,
+     * and European or US thousands grouping (e.g. {@code "1 850,50"}, {@code "1.250,50"}, {@code "1,250.50"}).
+     */
     public static BigDecimal parseAmount(String raw) {
         if (raw == null || raw.isBlank()) {
             throw new IllegalArgumentException("Amount is required.");
         }
-        String cleaned = raw.trim().replace(" ", "").replace("\u00A0", "").replace(',', '.');
-        return new BigDecimal(cleaned);
+        String cleaned = raw.trim()
+                .replace('\u2212', '-')
+                .replace(" ", "")
+                .replace("\u00A0", "")
+                .replace("\u202F", "")
+                .replace("\u2009", "");
+        if (cleaned.isEmpty()) {
+            throw new IllegalArgumentException("Amount is required.");
+        }
+        String sign = "";
+        String body = cleaned;
+        if (cleaned.charAt(0) == '+' || cleaned.charAt(0) == '-') {
+            sign = cleaned.charAt(0) == '-' ? "-" : "";
+            body = cleaned.substring(1);
+        }
+        if (body.isEmpty()) {
+            throw new IllegalArgumentException("Invalid number: " + raw);
+        }
+
+        int firstDot = body.indexOf('.');
+        int lastDot = body.lastIndexOf('.');
+        int firstComma = body.indexOf(',');
+        int lastComma = body.lastIndexOf(',');
+        boolean hasDot = firstDot >= 0;
+        boolean hasComma = firstComma >= 0;
+
+        String normalized;
+        if (hasDot && hasComma) {
+            boolean dotIsDecimal = lastDot > lastComma;
+            int decIdx = dotIsDecimal ? lastDot : lastComma;
+            int firstDecIdx = dotIsDecimal ? firstDot : firstComma;
+            if (firstDecIdx != decIdx) {
+                throw new IllegalArgumentException("Invalid number: " + raw);
+            }
+            String intPart = body.substring(0, decIdx);
+            String fracPart = body.substring(decIdx + 1);
+            Pattern expectedGrouping = dotIsDecimal ? GROUPED_COMMA : GROUPED_DOT;
+            if (!expectedGrouping.matcher(intPart).matches() || !ASCII_DIGITS.matcher(fracPart).matches()) {
+                throw new IllegalArgumentException("Invalid number: " + raw);
+            }
+            String groupSep = dotIsDecimal ? "," : ".";
+            normalized = intPart.replace(groupSep, "") + "." + fracPart;
+        } else if (hasComma) {
+            if (firstComma == lastComma) {
+                String intPart = body.substring(0, firstComma);
+                String fracPart = body.substring(firstComma + 1);
+                if (!ASCII_DIGITS.matcher(intPart).matches() || !ASCII_DIGITS.matcher(fracPart).matches()) {
+                    throw new IllegalArgumentException("Invalid number: " + raw);
+                }
+                normalized = intPart + "." + fracPart;
+            } else {
+                if (!GROUPED_COMMA.matcher(body).matches()) {
+                    throw new IllegalArgumentException("Invalid number: " + raw);
+                }
+                normalized = body.replace(",", "");
+            }
+        } else if (hasDot) {
+            if (firstDot == lastDot) {
+                String intPart = body.substring(0, firstDot);
+                String fracPart = body.substring(firstDot + 1);
+                if (!ASCII_DIGITS.matcher(intPart).matches() || !ASCII_DIGITS.matcher(fracPart).matches()) {
+                    throw new IllegalArgumentException("Invalid number: " + raw);
+                }
+                normalized = body;
+            } else {
+                if (!GROUPED_DOT.matcher(body).matches()) {
+                    throw new IllegalArgumentException("Invalid number: " + raw);
+                }
+                normalized = body.replace(".", "");
+            }
+        } else {
+            if (!ASCII_DIGITS.matcher(body).matches()) {
+                throw new IllegalArgumentException("Invalid number: " + raw);
+            }
+            normalized = body;
+        }
+        return new BigDecimal(sign + normalized);
     }
 }

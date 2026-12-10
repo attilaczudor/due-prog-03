@@ -477,12 +477,12 @@ public final class PackageIntakeView extends JPanel implements NavigableView {
             return null;
         }
         try {
-            BigDecimal val = new BigDecimal(raw.trim().replace(',', '.'));
+            BigDecimal val = UiParse.decimal(raw, ctx.getI18n());
             if (val.compareTo(BigDecimal.ZERO) <= 0 || val.scale() > 2) {
                 return null;
             }
             return val;
-        } catch (NumberFormatException e) {
+        } catch (IllegalArgumentException e) {
             return null;
         }
     }

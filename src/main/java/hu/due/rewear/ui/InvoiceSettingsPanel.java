@@ -4,7 +4,6 @@ import hu.due.rewear.config.AppContext;
 import hu.due.rewear.config.ThemeManager;
 import hu.due.rewear.dao.FinanceConfigDao.ReferencedCodeException;
 import hu.due.rewear.model.CompanyProfile;
-import hu.due.rewear.model.CurrencyCode;
 import hu.due.rewear.model.CurrencyDef;
 import hu.due.rewear.model.TaxType;
 
@@ -252,7 +251,7 @@ final class InvoiceSettingsPanel extends JPanel {
         if (existing != null && ctx.getFinanceConfigDao().isTaxTypeReferenced(existing.code())) code.setEditable(false);
         editRecord(form, code, t("invoice.settings.taxes"), () -> {
             requireNames(en, hu);
-            var value = CurrencyCode.parseAmount(rate.getText());
+            var value = UiParse.decimal(rate, ctx.getI18n());
             var scope = scopeCodes.get(scopes.getSelectedIndex());
             if (existing == null) ctx.getFinanceConfigDao().insertTaxType(code.getText(), en.getText(), hu.getText(), value, scope);
             else ctx.getFinanceConfigDao().updateTaxType(existing.id(), code.getText(), en.getText(), hu.getText(), value, scope, active.isSelected());

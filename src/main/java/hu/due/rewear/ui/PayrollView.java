@@ -257,9 +257,9 @@ final class PayrollView extends JPanel implements NavigableView {
     private static String percentValue(int points) { return BigDecimal.valueOf(points, 2).stripTrailingZeros().toPlainString(); }
     private static String money(Long amount) { return amount == null ? "—" : amount + " HUF"; }
     private static String kg(long grams) { return SortingService.kg(grams).toPlainString(); }
-    private static LocalDate readDate(JTextField input) { return LocalDate.parse(input.getText().strip()); }
-    private static long readHuf(JTextField input) { return Long.parseLong(input.getText().strip().replace(" ", "")); }
-    private static BigDecimal readDecimal(JTextField input) { return new BigDecimal(input.getText().strip().replace(',', '.')); }
+    private LocalDate readDate(JTextField input) { return UiParse.date(input, ctx.getI18n()); }
+    private long readHuf(JTextField input) { return UiParse.wholeLong(input, ctx.getI18n()); }
+    private BigDecimal readDecimal(JTextField input) { return UiParse.decimal(input, ctx.getI18n()); }
 
     private static <T> void select(JComboBox<Option<T>> box, T value) {
         for (int i = 0; i < box.getItemCount(); i++) {

@@ -195,7 +195,7 @@ public final class LocationsView extends JPanel implements NavigableView {
             String aisle = aisleField.getText().trim();
             String shelf = shelfField.getText().trim();
             LocationType locType = (LocationType) typeCombo.getSelectedItem();
-            BigDecimal cap = new BigDecimal(capField.getText().trim().replace(',', '.'));
+            BigDecimal cap = UiParse.decimal(capField, i18n);
             if (code.isEmpty() || zone.isEmpty() || aisle.isEmpty() || shelf.isEmpty() || cap.compareTo(BigDecimal.ZERO) <= 0) {
                 throw new IllegalArgumentException(i18n.t("validation.location_fields_required"));
             }

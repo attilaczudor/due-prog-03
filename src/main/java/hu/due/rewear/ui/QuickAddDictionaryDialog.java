@@ -159,24 +159,24 @@ public final class QuickAddDictionaryDialog extends JDialog {
             createdId = switch (kind) {
                 case TARGET_GROUP -> ctx.getDictionaryDao().insertTargetGroup(code, nameEn, nameHu);
                 case GARMENT_TYPE -> {
-                    BigDecimal eur = CurrencyCode.EUR.round(CurrencyCode.parseAmount(priceEurField.getText()));
-                    BigDecimal huf = CurrencyCode.HUF.round(CurrencyCode.parseAmount(priceHufField.getText()));
+                    BigDecimal eur = CurrencyCode.EUR.round(UiParse.decimal(priceEurField, i18n));
+                    BigDecimal huf = CurrencyCode.HUF.round(UiParse.decimal(priceHufField, i18n));
                     if (eur.compareTo(BigDecimal.ZERO) < 0 || huf.compareTo(BigDecimal.ZERO) < 0) {
                         throw new IllegalArgumentException(i18n.t("validation.prices_non_negative"));
                     }
                     yield ctx.getDictionaryDao().insertGarmentType(code, nameEn, nameHu, eur, huf);
                 }
                 case QUALITY_GRADE -> {
-                    BigDecimal eur = CurrencyCode.EUR.round(CurrencyCode.parseAmount(priceEurField.getText()));
-                    BigDecimal huf = CurrencyCode.HUF.round(CurrencyCode.parseAmount(priceHufField.getText()));
+                    BigDecimal eur = CurrencyCode.EUR.round(UiParse.decimal(priceEurField, i18n));
+                    BigDecimal huf = CurrencyCode.HUF.round(UiParse.decimal(priceHufField, i18n));
                     if (eur.compareTo(BigDecimal.ZERO) < 0 || huf.compareTo(BigDecimal.ZERO) < 0) {
                         throw new IllegalArgumentException(i18n.t("validation.prices_non_negative"));
                     }
                     yield ctx.getDictionaryDao().insertQualityGrade(code, nameEn, nameHu, eur, huf);
                 }
                 case PACKAGE_TYPE -> {
-                    BigDecimal tare = new BigDecimal(tareField.getText().trim().replace(',', '.'));
-                    BigDecimal maxW = new BigDecimal(maxWeightField.getText().trim().replace(',', '.'));
+                    BigDecimal tare = UiParse.decimal(tareField, i18n);
+                    BigDecimal maxW = UiParse.decimal(maxWeightField, i18n);
                     if (tare.compareTo(BigDecimal.ZERO) < 0 || maxW.compareTo(BigDecimal.ZERO) <= 0) {
                         throw new IllegalArgumentException(i18n.t("validation.invalid_package_weights"));
                     }

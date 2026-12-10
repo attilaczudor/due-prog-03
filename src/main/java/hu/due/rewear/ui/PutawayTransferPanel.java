@@ -122,9 +122,9 @@ final class PutawayTransferPanel extends JPanel {
         Peer peer = Objects.requireNonNull((Peer) peers.getSelectedItem());
         long position;
         try {
-            position = Long.parseLong(after.getText().strip());
-            if (position < 0) throw new NumberFormatException();
-        } catch (NumberFormatException ex) {
+            position = UiParse.wholeLong(after, i18n);
+            if (position < 0) throw new IllegalArgumentException();
+        } catch (IllegalArgumentException ex) {
             status.setText(i18n.t("transport.transfer.position_invalid"));
             return;
         }

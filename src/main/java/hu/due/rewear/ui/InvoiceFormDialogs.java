@@ -205,8 +205,8 @@ final class InvoiceFormDialogs {
                     continue;
                 }
                 if (desc.isEmpty()) throw new IllegalArgumentException(i18n.t("invoice.entry.line_description"));
-                BigDecimal qty = CurrencyCode.parseAmount(qtyStr);
-                BigDecimal price = CurrencyCode.parseAmount(priceStr);
+                BigDecimal qty = UiParse.decimal(qtyStr, i18n);
+                BigDecimal price = UiParse.decimal(priceStr, i18n);
                 if (price.compareTo(BigDecimal.ZERO) < 0) {
                     throw new IllegalArgumentException(i18n.t("validation.prices_non_negative"));
                 }
@@ -605,8 +605,7 @@ final class InvoiceFormDialogs {
                     if (partnerName.getText().isBlank()) throw new IllegalArgumentException(i18n.t("invoice.entry.partner_required"));
                     if (!country().matches("[A-Z]{2}")) throw new IllegalArgumentException(i18n.t("invoice.entry.country_invalid"));
                     List<InvoiceService.InvoiceLineInput> lines = totalOnly.isSelected() ? List.of() : manualLines.parseLines(i18n);
-                    BigDecimal net = totalOnly.isSelected() && !totalNet.getText().isBlank()
-                            ? CurrencyCode.parseAmount(totalNet.getText()) : null;
+                    BigDecimal net = totalOnly.isSelected() ? UiParse.optionalDecimal(totalNet, i18n) : null;
                     if (lines.isEmpty() && (net == null || net.signum() < 0)) {
                         throw new IllegalArgumentException(i18n.t("invoice.entry.total_required"));
                     }

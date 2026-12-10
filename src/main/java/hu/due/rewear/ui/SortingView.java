@@ -176,7 +176,7 @@ final class SortingView extends JPanel implements NavigableView {
             workDate.getAccessibleContext().setAccessibleName(t("sorting.work_day"));
             dayActions.add(workDate);
             addAction(dayActions, "sorting.show_day", false, () -> {
-                LocalDate requested = LocalDate.parse(workDate.getText().strip());
+                LocalDate requested = UiParse.date(workDate, ctx.getI18n());
                 if (!requested.equals(day)) daily.table.clearSelection();
                 day = requested;
             });
@@ -193,8 +193,9 @@ final class SortingView extends JPanel implements NavigableView {
     }
 
     private void showDowntime() {
+        var i18n = ctx.getI18n();
         downScope = new hu.due.rewear.dao.DowntimeDao.Scope(
-                LocalDate.parse(downFrom.getText().strip()), LocalDate.parse(downTo.getText().strip()),
+                UiParse.date(downFrom, i18n), UiParse.date(downTo, i18n),
                 null, null);
     }
 
@@ -380,12 +381,8 @@ final class SortingView extends JPanel implements NavigableView {
         return value == 0 ? null : value;
     }
 
-    private static java.time.LocalDateTime stamp(String text) {
-        try {
-            return java.time.LocalDateTime.parse(text.strip().replace(' ', 'T'));
-        } catch (java.time.format.DateTimeParseException ex) {
-            throw new IllegalArgumentException("Use the form 2026-11-26 14:05 for a time.");
-        }
+    private java.time.LocalDateTime stamp(String text) {
+        return UiParse.dateTime(text, ctx.getI18n());
     }
 
     static String formatStamp(java.time.LocalDateTime value) {
@@ -564,9 +561,10 @@ final class SortingView extends JPanel implements NavigableView {
     }
 
     private void showYield() {
+        var i18n = ctx.getI18n();
         yieldScope = hu.due.rewear.dao.GradeYieldDao.Scope.all()
-                .withPeriod(LocalDate.parse(yieldFrom.getText().strip()),
-                        LocalDate.parse(yieldTo.getText().strip()));
+                .withPeriod(UiParse.date(yieldFrom, i18n),
+                        UiParse.date(yieldTo, i18n));
     }
 
     /** Narrows the cascade to one bought lot, which is where a purchase price is judged. */
@@ -599,8 +597,9 @@ final class SortingView extends JPanel implements NavigableView {
         activate.setOpaque(false);
         if (form("yield.capture_baseline", "yield.baseline_name", name, "yield.from", from, "yield.to", to,
                 "yield.baseline_notes", notes, "yield.baseline_activate", activate)) {
+            var i18n = ctx.getI18n();
             ctx.getGradeYieldService().captureBaseline(name.getText(),
-                    LocalDate.parse(from.getText().strip()), LocalDate.parse(to.getText().strip()),
+                    UiParse.date(from, i18n), UiParse.date(to, i18n),
                     notes.getText(), activate.isSelected());
         }
     }
@@ -906,8 +905,8 @@ final class SortingView extends JPanel implements NavigableView {
         return BigDecimal.valueOf(basisPoints, 2).stripTrailingZeros().toPlainString() + "%";
     }
 
-    private static BigDecimal decimal(JTextField field) {
-        return new BigDecimal(field.getText().strip().replace(',', '.'));
+    private BigDecimal decimal(JTextField field) {
+        return UiParse.decimal(field, ctx.getI18n());
     }
 
     private static JComboBox<Choice<Long>> choices(List<Choice<Long>> items) {
