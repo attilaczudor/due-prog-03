@@ -40,7 +40,9 @@ public final class SchemaInitializer {
         String sql = loadSchemaSql();
         boolean[] alreadyConstrained = new boolean[1];
         dbManager.runInTransaction(conn -> {
-            alreadyConstrained[0] = anyTableExists(conn) && AssignmentConstraintsMigration.validateLegacy(conn, sql);
+            alreadyConstrained[0] = anyTableExists(conn)
+                    && AssignmentConstraintsMigration.validateLegacy(conn, sql)
+                    && SchemaConstraintsMigration.isCanonical(conn);
             addLegacySyncConflictSource(conn);
             try (Statement stmt = conn.createStatement()) {
                 for (String statement : SqlScript.statements(sql)) {
@@ -90,6 +92,7 @@ public final class SchemaInitializer {
             new ExactDecimalMigration(dbManager).upgrade(sql);
             new NavReportForeignKeyMigration(dbManager).upgrade(sql);
             new AssignmentConstraintsMigration(dbManager).upgrade(sql);
+            new SchemaConstraintsMigration(dbManager).upgrade(sql);
             // Last of the migrations, because the ones above write timestamps of their own as they go.
             return new TimestampMigration(dbManager).upgrade();
         });
@@ -98,6 +101,7 @@ public final class SchemaInitializer {
         new DowntimeReasonStarterList(dbManager).ensure();
         dbManager.runInTransaction(conn -> {
             installPackageQrGuards(conn);
+            installOrderInvoiceGuards(conn);
             SchemaVersion.record(conn, alreadyConstrained[0]);
             // This installation registers itself before the triggers go on, so that the first change
             // anybody makes already says which machine it was made on.
@@ -128,6 +132,52 @@ public final class SchemaInitializer {
                         SELECT 1 FROM inventory_packages WHERE qr_code = NEW.qr_code COLLATE NOCASE AND id <> OLD.id
                     )
                     BEGIN SELECT RAISE(ABORT, 'The package QR code is already registered'); END
+                    """);
+        }
+    }
+
+    private static void installOrderInvoiceGuards(Connection conn) throws SQLException {
+        // Enforces at most one active (uncredited, non-cancelled) outgoing sales invoice per order,
+        // matching InvoiceDao.findActiveForOrder even when a PAID original was reversed by a credit note.
+        try (Statement stmt = conn.createStatement()) {
+            stmt.execute("""
+                    CREATE TRIGGER IF NOT EXISTS guard_single_active_order_invoice_insert
+                    BEFORE INSERT ON invoices
+                    WHEN NEW.order_id IS NOT NULL AND NEW.direction = 'OUTGOING'
+                         AND NEW.category <> 'CREDIT_NOTE' AND NEW.status <> 'CANCELLED'
+                         AND EXISTS (
+                             SELECT 1 FROM invoices existing
+                             WHERE existing.order_id = NEW.order_id
+                               AND existing.direction = 'OUTGOING'
+                               AND existing.category <> 'CREDIT_NOTE'
+                               AND existing.status <> 'CANCELLED'
+                               AND NOT EXISTS (
+                                   SELECT 1 FROM invoices credit
+                                   WHERE credit.category = 'CREDIT_NOTE'
+                                     AND credit.credit_for_invoice_id = existing.id
+                               )
+                         )
+                    BEGIN SELECT RAISE(ABORT, 'Order already has an active sales invoice'); END
+                    """);
+            stmt.execute("""
+                    CREATE TRIGGER IF NOT EXISTS guard_single_active_order_invoice_update
+                    BEFORE UPDATE OF order_id, direction, category, status ON invoices
+                    WHEN NEW.order_id IS NOT NULL AND NEW.direction = 'OUTGOING'
+                         AND NEW.category <> 'CREDIT_NOTE' AND NEW.status <> 'CANCELLED'
+                         AND EXISTS (
+                             SELECT 1 FROM invoices existing
+                             WHERE existing.order_id = NEW.order_id
+                               AND existing.id <> OLD.id
+                               AND existing.direction = 'OUTGOING'
+                               AND existing.category <> 'CREDIT_NOTE'
+                               AND existing.status <> 'CANCELLED'
+                               AND NOT EXISTS (
+                                   SELECT 1 FROM invoices credit
+                                   WHERE credit.category = 'CREDIT_NOTE'
+                                     AND credit.credit_for_invoice_id = existing.id
+                               )
+                         )
+                    BEGIN SELECT RAISE(ABORT, 'Order already has an active sales invoice'); END
                     """);
         }
     }

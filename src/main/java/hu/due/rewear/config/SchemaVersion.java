@@ -38,11 +38,11 @@ public final class SchemaVersion {
      * <p>Bump this whenever a change to {@code schema.sql} or to the upgrade steps changes what another
      * program would have to understand, and say what changed in {@link #NOTE}.
      */
-    public static final int CURRENT = 2;
+    public static final int CURRENT = 3;
 
     /** What this version is, in one line, for somebody reading the table rather than the code. */
     public static final String NOTE =
-            "Assignment and partner-type constraints verified. Moments stored as UTC instants and business dates as local dates.";
+            "Single-active unique indexes, flag/event/decimal CHECK constraints, and assignment constraints verified. Moments stored as UTC instants and business dates as local dates.";
 
     /** One row of the table: a version this database reached, and when it did. */
     public record Reached(int version, String note, LocalDateTime appliedAt, LocalDateTime recordedAt) {

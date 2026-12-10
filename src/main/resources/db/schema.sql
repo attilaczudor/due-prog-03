@@ -72,8 +72,10 @@ CREATE TABLE IF NOT EXISTS garment_types (
     code TEXT NOT NULL UNIQUE,
     name_en TEXT NOT NULL,
     name_hu TEXT NOT NULL,
-    price_eur_per_kg TEXT NOT NULL DEFAULT '0',
-    price_huf_per_kg TEXT NOT NULL DEFAULT '0',
+    price_eur_per_kg TEXT NOT NULL DEFAULT '0'
+        CHECK (CAST(price_eur_per_kg AS TEXT) GLOB '[0-9]*' AND CAST(price_eur_per_kg AS TEXT) NOT GLOB '*[^0-9.]*' AND CAST(price_eur_per_kg AS TEXT) NOT GLOB '*.*.*' AND CAST(price_eur_per_kg AS TEXT) NOT GLOB '*.'),
+    price_huf_per_kg TEXT NOT NULL DEFAULT '0'
+        CHECK (CAST(price_huf_per_kg AS TEXT) GLOB '[0-9]*' AND CAST(price_huf_per_kg AS TEXT) NOT GLOB '*[^0-9.]*' AND CAST(price_huf_per_kg AS TEXT) NOT GLOB '*.*.*' AND CAST(price_huf_per_kg AS TEXT) NOT GLOB '*.'),
     active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1))
 );
 
@@ -83,8 +85,10 @@ CREATE TABLE IF NOT EXISTS quality_grades (
     code TEXT NOT NULL UNIQUE,
     name_en TEXT NOT NULL,
     name_hu TEXT NOT NULL,
-    default_price_per_kg TEXT NOT NULL DEFAULT '0',
-    default_price_huf_per_kg TEXT NOT NULL DEFAULT '0',
+    default_price_per_kg TEXT NOT NULL DEFAULT '0'
+        CHECK (CAST(default_price_per_kg AS TEXT) GLOB '[0-9]*' AND CAST(default_price_per_kg AS TEXT) NOT GLOB '*[^0-9.]*' AND CAST(default_price_per_kg AS TEXT) NOT GLOB '*.*.*' AND CAST(default_price_per_kg AS TEXT) NOT GLOB '*.'),
+    default_price_huf_per_kg TEXT NOT NULL DEFAULT '0'
+        CHECK (CAST(default_price_huf_per_kg AS TEXT) GLOB '[0-9]*' AND CAST(default_price_huf_per_kg AS TEXT) NOT GLOB '*[^0-9.]*' AND CAST(default_price_huf_per_kg AS TEXT) NOT GLOB '*.*.*' AND CAST(default_price_huf_per_kg AS TEXT) NOT GLOB '*.'),
     active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1))
 );
 
@@ -94,8 +98,10 @@ CREATE TABLE IF NOT EXISTS package_types (
     code TEXT NOT NULL UNIQUE,
     name_en TEXT NOT NULL,
     name_hu TEXT NOT NULL,
-    tare_weight_kg TEXT NOT NULL DEFAULT '0',
-    max_weight_kg TEXT NOT NULL DEFAULT '100',
+    tare_weight_kg TEXT NOT NULL DEFAULT '0'
+        CHECK (CAST(tare_weight_kg AS TEXT) GLOB '[0-9]*' AND CAST(tare_weight_kg AS TEXT) NOT GLOB '*[^0-9.]*' AND CAST(tare_weight_kg AS TEXT) NOT GLOB '*.*.*' AND CAST(tare_weight_kg AS TEXT) NOT GLOB '*.'),
+    max_weight_kg TEXT NOT NULL DEFAULT '100'
+        CHECK (CAST(max_weight_kg AS TEXT) GLOB '[0-9]*' AND CAST(max_weight_kg AS TEXT) NOT GLOB '*[^0-9.]*' AND CAST(max_weight_kg AS TEXT) NOT GLOB '*.*.*' AND CAST(max_weight_kg AS TEXT) NOT GLOB '*.'),
     active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1))
 );
 
@@ -108,7 +114,8 @@ CREATE TABLE IF NOT EXISTS warehouse_locations (
     shelf TEXT NOT NULL,
     location_type TEXT NOT NULL DEFAULT 'STORAGE'
         CHECK (location_type IN ('OPERATOR_STATION', 'STORAGE', 'DISPATCH_ZONE')),
-    max_capacity_kg TEXT NOT NULL,
+    max_capacity_kg TEXT NOT NULL
+        CHECK (CAST(max_capacity_kg AS TEXT) GLOB '[0-9]*' AND CAST(max_capacity_kg AS TEXT) NOT GLOB '*[^0-9.]*' AND CAST(max_capacity_kg AS TEXT) NOT GLOB '*.*.*' AND CAST(max_capacity_kg AS TEXT) NOT GLOB '*.'),
     active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1))
 );
 
@@ -127,7 +134,8 @@ CREATE TABLE IF NOT EXISTS inventory_packages (
     quality_grade_id INTEGER NOT NULL,
     package_type_id INTEGER NOT NULL,
     location_id INTEGER NOT NULL,
-    weight_kg TEXT NOT NULL,
+    weight_kg TEXT NOT NULL
+        CHECK (CAST(weight_kg AS TEXT) GLOB '[0-9]*' AND CAST(weight_kg AS TEXT) NOT GLOB '*[^0-9.]*' AND CAST(weight_kg AS TEXT) NOT GLOB '*.*.*' AND CAST(weight_kg AS TEXT) NOT GLOB '*.'),
     hex_suffix TEXT NOT NULL CHECK (length(hex_suffix) = 2),
     status TEXT NOT NULL DEFAULT 'IN_STOCK'
         CHECK (status IN ('IN_STOCK', 'RESERVED', 'QUARANTINED', 'SHIPPED', 'DISCARDED')),
@@ -167,8 +175,10 @@ CREATE TABLE IF NOT EXISTS orders (
     status TEXT NOT NULL DEFAULT 'DRAFT'
         CHECK (status IN ('DRAFT', 'PACKING', 'SHIPPED', 'CANCELLED')),
     currency TEXT NOT NULL DEFAULT 'EUR',
-    total_weight_kg TEXT NOT NULL DEFAULT '0',
-    total_price TEXT NOT NULL DEFAULT '0',
+    total_weight_kg TEXT NOT NULL DEFAULT '0'
+        CHECK (CAST(total_weight_kg AS TEXT) GLOB '[0-9]*' AND CAST(total_weight_kg AS TEXT) NOT GLOB '*[^0-9.]*' AND CAST(total_weight_kg AS TEXT) NOT GLOB '*.*.*' AND CAST(total_weight_kg AS TEXT) NOT GLOB '*.'),
+    total_price TEXT NOT NULL DEFAULT '0'
+        CHECK (CAST(total_price AS TEXT) GLOB '[0-9]*' AND CAST(total_price AS TEXT) NOT GLOB '*[^0-9.]*' AND CAST(total_price AS TEXT) NOT GLOB '*.*.*' AND CAST(total_price AS TEXT) NOT GLOB '*.'),
     notes TEXT,
     created_by INTEGER NOT NULL,
     assigned_forklift_id INTEGER,
@@ -188,8 +198,10 @@ CREATE TABLE IF NOT EXISTS order_items (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     order_id INTEGER NOT NULL,
     package_id INTEGER NOT NULL,
-    price_per_kg TEXT NOT NULL,
-    line_total TEXT NOT NULL,
+    price_per_kg TEXT NOT NULL
+        CHECK (CAST(price_per_kg AS TEXT) GLOB '[0-9]*' AND CAST(price_per_kg AS TEXT) NOT GLOB '*[^0-9.]*' AND CAST(price_per_kg AS TEXT) NOT GLOB '*.*.*' AND CAST(price_per_kg AS TEXT) NOT GLOB '*.'),
+    line_total TEXT NOT NULL
+        CHECK (CAST(line_total AS TEXT) GLOB '[0-9]*' AND CAST(line_total AS TEXT) NOT GLOB '*[^0-9.]*' AND CAST(line_total AS TEXT) NOT GLOB '*.*.*' AND CAST(line_total AS TEXT) NOT GLOB '*.'),
     handover_scanned INTEGER NOT NULL DEFAULT 0 CHECK (handover_scanned IN (0, 1)),
     UNIQUE (order_id, package_id),
     FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
@@ -223,7 +235,8 @@ CREATE TABLE IF NOT EXISTS bank_accounts (
     bic TEXT NOT NULL DEFAULT '',
     currency TEXT NOT NULL,
     opening_date TEXT NOT NULL,
-    opening_balance TEXT NOT NULL,
+    opening_balance TEXT NOT NULL
+        CHECK ((CAST(opening_balance AS TEXT) GLOB '[0-9]*' OR CAST(opening_balance AS TEXT) GLOB '-[0-9]*') AND ltrim(CAST(opening_balance AS TEXT), '-') NOT GLOB '*[^0-9.]*' AND CAST(opening_balance AS TEXT) NOT GLOB '*.*.*' AND CAST(opening_balance AS TEXT) NOT GLOB '*.' AND CAST(opening_balance AS TEXT) NOT GLOB '--*'),
     demo INTEGER NOT NULL DEFAULT 0 CHECK (demo IN (0, 1)),
     UNIQUE(bank_name, account_reference, currency),
     FOREIGN KEY (currency) REFERENCES currencies(code)
@@ -233,7 +246,8 @@ CREATE TABLE IF NOT EXISTS bank_transactions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     account_id INTEGER NOT NULL,
     booking_date TEXT NOT NULL,
-    amount TEXT NOT NULL,
+    amount TEXT NOT NULL
+        CHECK ((CAST(amount AS TEXT) GLOB '[0-9]*' OR CAST(amount AS TEXT) GLOB '-[0-9]*') AND ltrim(CAST(amount AS TEXT), '-') NOT GLOB '*[^0-9.]*' AND CAST(amount AS TEXT) NOT GLOB '*.*.*' AND CAST(amount AS TEXT) NOT GLOB '*.' AND CAST(amount AS TEXT) NOT GLOB '--*'),
     counterparty TEXT NOT NULL DEFAULT '',
     reference TEXT NOT NULL,
     FOREIGN KEY (account_id) REFERENCES bank_accounts(id)
@@ -258,11 +272,14 @@ CREATE TABLE IF NOT EXISTS invoices (
     issue_date TEXT NOT NULL,
     due_date TEXT NOT NULL,
     paid_date TEXT,
-    net_amount TEXT NOT NULL DEFAULT '0',
+    net_amount TEXT NOT NULL DEFAULT '0'
+        CHECK ((CAST(net_amount AS TEXT) GLOB '[0-9]*' OR CAST(net_amount AS TEXT) GLOB '-[0-9]*') AND ltrim(CAST(net_amount AS TEXT), '-') NOT GLOB '*[^0-9.]*' AND CAST(net_amount AS TEXT) NOT GLOB '*.*.*' AND CAST(net_amount AS TEXT) NOT GLOB '*.' AND CAST(net_amount AS TEXT) NOT GLOB '--*'),
     vat_rate REAL NOT NULL DEFAULT 27 CHECK (vat_rate >= 0),
     tax_type_code TEXT,
-    vat_amount TEXT NOT NULL DEFAULT '0',
-    gross_amount TEXT NOT NULL DEFAULT '0',
+    vat_amount TEXT NOT NULL DEFAULT '0'
+        CHECK ((CAST(vat_amount AS TEXT) GLOB '[0-9]*' OR CAST(vat_amount AS TEXT) GLOB '-[0-9]*') AND ltrim(CAST(vat_amount AS TEXT), '-') NOT GLOB '*[^0-9.]*' AND CAST(vat_amount AS TEXT) NOT GLOB '*.*.*' AND CAST(vat_amount AS TEXT) NOT GLOB '*.' AND CAST(vat_amount AS TEXT) NOT GLOB '--*'),
+    gross_amount TEXT NOT NULL DEFAULT '0'
+        CHECK ((CAST(gross_amount AS TEXT) GLOB '[0-9]*' OR CAST(gross_amount AS TEXT) GLOB '-[0-9]*') AND ltrim(CAST(gross_amount AS TEXT), '-') NOT GLOB '*[^0-9.]*' AND CAST(gross_amount AS TEXT) NOT GLOB '*.*.*' AND CAST(gross_amount AS TEXT) NOT GLOB '*.' AND CAST(gross_amount AS TEXT) NOT GLOB '--*'),
     currency TEXT NOT NULL DEFAULT 'EUR',
     exchange_rate REAL NOT NULL DEFAULT 400.0 CHECK (exchange_rate > 0),
     attachment_path TEXT,
@@ -280,10 +297,13 @@ CREATE TABLE IF NOT EXISTS invoice_items (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     invoice_id INTEGER NOT NULL,
     description TEXT NOT NULL,
-    quantity TEXT NOT NULL,
+    quantity TEXT NOT NULL
+        CHECK ((CAST(quantity AS TEXT) GLOB '[0-9]*' OR CAST(quantity AS TEXT) GLOB '-[0-9]*') AND ltrim(CAST(quantity AS TEXT), '-') NOT GLOB '*[^0-9.]*' AND CAST(quantity AS TEXT) NOT GLOB '*.*.*' AND CAST(quantity AS TEXT) NOT GLOB '*.' AND CAST(quantity AS TEXT) NOT GLOB '--*'),
     unit TEXT NOT NULL DEFAULT 'kg',
-    unit_price TEXT NOT NULL,
-    line_net TEXT NOT NULL,
+    unit_price TEXT NOT NULL
+        CHECK ((CAST(unit_price AS TEXT) GLOB '[0-9]*' OR CAST(unit_price AS TEXT) GLOB '-[0-9]*') AND ltrim(CAST(unit_price AS TEXT), '-') NOT GLOB '*[^0-9.]*' AND CAST(unit_price AS TEXT) NOT GLOB '*.*.*' AND CAST(unit_price AS TEXT) NOT GLOB '*.' AND CAST(unit_price AS TEXT) NOT GLOB '--*'),
+    line_net TEXT NOT NULL
+        CHECK ((CAST(line_net AS TEXT) GLOB '[0-9]*' OR CAST(line_net AS TEXT) GLOB '-[0-9]*') AND ltrim(CAST(line_net AS TEXT), '-') NOT GLOB '*[^0-9.]*' AND CAST(line_net AS TEXT) NOT GLOB '*.*.*' AND CAST(line_net AS TEXT) NOT GLOB '*.' AND CAST(line_net AS TEXT) NOT GLOB '--*'),
     FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE
 );
 
@@ -291,9 +311,12 @@ CREATE TABLE IF NOT EXISTS invoice_items (
 CREATE TABLE IF NOT EXISTS invoice_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     invoice_id INTEGER NOT NULL,
-    event_type TEXT NOT NULL,
-    from_status TEXT,
-    to_status TEXT,
+    event_type TEXT NOT NULL
+        CHECK (event_type IN ('ISSUED', 'PAID', 'PAYMENT_WITHDRAWN', 'CREDIT_NOTE_ISSUED', 'CREDIT_NOTE_FOR')),
+    from_status TEXT
+        CHECK (from_status IS NULL OR from_status IN ('DRAFT', 'ISSUED', 'PAID', 'OVERDUE', 'CANCELLED')),
+    to_status TEXT
+        CHECK (to_status IS NULL OR to_status IN ('DRAFT', 'ISSUED', 'PAID', 'OVERDUE', 'CANCELLED')),
     note TEXT,
     user_id INTEGER,
     created_at TEXT NOT NULL,
@@ -434,6 +457,10 @@ CREATE INDEX IF NOT EXISTS idx_movements_package ON stock_movements(package_id);
 CREATE INDEX IF NOT EXISTS idx_invoices_direction ON invoices(direction);
 CREATE INDEX IF NOT EXISTS idx_invoices_status ON invoices(status);
 CREATE INDEX IF NOT EXISTS idx_invoices_order ON invoices(order_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_invoices_single_credit_note ON invoices(credit_for_invoice_id)
+    WHERE category = 'CREDIT_NOTE' AND credit_for_invoice_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_invoices_single_open_order ON invoices(order_id)
+    WHERE order_id IS NOT NULL AND direction = 'OUTGOING' AND category <> 'CREDIT_NOTE' AND status IN ('DRAFT', 'ISSUED', 'OVERDUE');
 CREATE INDEX IF NOT EXISTS idx_invoices_customer ON invoices(customer_id);
 CREATE INDEX IF NOT EXISTS idx_invoice_items_invoice ON invoice_items(invoice_id);
 CREATE INDEX IF NOT EXISTS idx_movements_created_at ON stock_movements(created_at);
@@ -451,7 +478,7 @@ CREATE INDEX IF NOT EXISTS idx_user_todos_user ON user_todos(user_id, completed)
 CREATE TABLE IF NOT EXISTS role_module_permissions (
     role_id     INTEGER NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
     module_code TEXT    NOT NULL,
-    enabled     INTEGER NOT NULL DEFAULT 1,
+    enabled     INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
     updated_at  TEXT    NOT NULL,
     PRIMARY KEY (role_id, module_code)
 );
@@ -639,8 +666,10 @@ CREATE TABLE IF NOT EXISTS nav_invoice_reports (
 CREATE TABLE IF NOT EXISTS nav_report_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     report_id INTEGER NOT NULL REFERENCES nav_invoice_reports(id) ON DELETE CASCADE,
-    from_state TEXT,
-    to_state TEXT NOT NULL,
+    from_state TEXT
+        CHECK (from_state IS NULL OR from_state IN ('PENDING', 'SUBMITTED', 'DONE', 'WARN', 'ERROR', 'ABORTED', 'ANNUL_REQUESTED')),
+    to_state TEXT NOT NULL
+        CHECK (to_state IN ('PENDING', 'SUBMITTED', 'DONE', 'WARN', 'ERROR', 'ABORTED', 'ANNUL_REQUESTED')),
     detail TEXT,
     created_by INTEGER REFERENCES users(id),
     created_at TEXT NOT NULL
@@ -648,6 +677,8 @@ CREATE TABLE IF NOT EXISTS nav_report_events (
 
 CREATE INDEX IF NOT EXISTS idx_nav_reports_invoice ON nav_invoice_reports(invoice_id);
 CREATE INDEX IF NOT EXISTS idx_nav_reports_state ON nav_invoice_reports(state, next_attempt_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_nav_reports_single_live ON nav_invoice_reports(invoice_id, operation)
+    WHERE state NOT IN ('ERROR', 'ABORTED');
 CREATE INDEX IF NOT EXISTS idx_nav_report_events_report ON nav_report_events(report_id, id);
 
 -- 48. Purchase lots: where unsorted material came from, and what it legally is
@@ -666,10 +697,13 @@ CREATE TABLE IF NOT EXISTS purchase_lots (
         ('HOUSEHOLD_COLLECTION', 'DIRECT_HANDOVER', 'COMMERCIAL_PURCHASE', 'IMPORT', 'OWN_COLLECTION')),
     customs_code TEXT,
     customs_description TEXT,
-    purchase_price_per_kg TEXT NOT NULL DEFAULT '0',
+    purchase_price_per_kg TEXT NOT NULL DEFAULT '0'
+        CHECK (CAST(purchase_price_per_kg AS TEXT) GLOB '[0-9]*' AND CAST(purchase_price_per_kg AS TEXT) NOT GLOB '*[^0-9.]*' AND CAST(purchase_price_per_kg AS TEXT) NOT GLOB '*.*.*' AND CAST(purchase_price_per_kg AS TEXT) NOT GLOB '*.'),
     currency TEXT NOT NULL DEFAULT 'EUR',
-    gross_weight_kg TEXT NOT NULL,
-    net_weight_kg TEXT NOT NULL,
+    gross_weight_kg TEXT NOT NULL
+        CHECK (CAST(gross_weight_kg AS TEXT) GLOB '[0-9]*' AND CAST(gross_weight_kg AS TEXT) NOT GLOB '*[^0-9.]*' AND CAST(gross_weight_kg AS TEXT) NOT GLOB '*.*.*' AND CAST(gross_weight_kg AS TEXT) NOT GLOB '*.'),
+    net_weight_kg TEXT NOT NULL
+        CHECK (CAST(net_weight_kg AS TEXT) GLOB '[0-9]*' AND CAST(net_weight_kg AS TEXT) NOT GLOB '*[^0-9.]*' AND CAST(net_weight_kg AS TEXT) NOT GLOB '*.*.*' AND CAST(net_weight_kg AS TEXT) NOT GLOB '*.'),
     legal_status TEXT NOT NULL DEFAULT 'UNASSESSED'
         CHECK (legal_status IN ('UNASSESSED', 'WASTE', 'FIT_FOR_REUSE')),
     assessed_by INTEGER REFERENCES users(id),
@@ -687,7 +721,8 @@ CREATE TABLE IF NOT EXISTS purchase_lots (
 CREATE TABLE IF NOT EXISTS purchase_lot_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     lot_id INTEGER NOT NULL REFERENCES purchase_lots(id) ON DELETE CASCADE,
-    event_type TEXT NOT NULL,
+    event_type TEXT NOT NULL
+        CHECK (event_type IN ('RECEIVED', 'UPDATED', 'ASSESSED', 'TAKEN_INTO_STOCK')),
     detail TEXT,
     created_by INTEGER REFERENCES users(id),
     created_at TEXT NOT NULL
@@ -728,6 +763,8 @@ CREATE TABLE IF NOT EXISTS grade_yield_baseline_shares (
 );
 
 CREATE INDEX IF NOT EXISTS idx_yield_baseline_active ON grade_yield_baselines(active, period_to);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_yield_baseline_single_active ON grade_yield_baselines(active) WHERE active = 1;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_yield_baseline_shares_unique ON grade_yield_baseline_shares(baseline_id, IFNULL(quality_grade_id, 0));
 
 -- Downtime and non-productive time. Two things make this record worth keeping. The first is that a bonus
 -- paid on kilograms is only defensible if the time somebody spent waiting for material is separable from the

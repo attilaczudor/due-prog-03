@@ -50,6 +50,8 @@ class NavReportForeignKeyMigrationTest {
                 assertTrue(rows.next());
                 assertEquals("idx_nav_reports_invoice", rows.getString(1));
                 assertTrue(rows.next());
+                assertEquals("idx_nav_reports_single_live", rows.getString(1));
+                assertTrue(rows.next());
                 assertEquals("idx_nav_reports_state", rows.getString(1));
                 assertFalse(rows.next());
             }
