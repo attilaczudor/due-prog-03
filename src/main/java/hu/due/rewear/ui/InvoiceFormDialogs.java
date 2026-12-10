@@ -552,7 +552,7 @@ final class InvoiceFormDialogs {
 
         private void chooseReceipt() {
             var chooser = new JFileChooser();
-            chooser.setFileFilter(new FileNameExtensionFilter("PDF / PNG / JPEG", "pdf", "png", "jpeg", "jpg"));
+            chooser.setFileFilter(new FileNameExtensionFilter(i18n.t("file.filter.receipt"), "pdf", "png", "jpeg", "jpg"));
             if (chooser.showOpenDialog(owner) == JFileChooser.APPROVE_OPTION) setReceipt(chooser.getSelectedFile().toPath());
         }
 

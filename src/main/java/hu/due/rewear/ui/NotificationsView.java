@@ -139,7 +139,7 @@ public final class NotificationsView extends JPanel implements NavigableView {
             if (!n.read()) unread++;
             notifModel.addRow(new Object[]{
                     n.read() ? "✓" : "●",
-                    AppNotification.CAT_SORTING.equals(n.category()) ? ctx.getI18n().t("nav.sorting") : n.category(),
+                    localizeCategory(n.category(), ctx.getI18n()),
                     n.title(),
                     n.message(),
                     n.createdAt() != null ? DT_FMT.format(n.createdAt()) : ""
@@ -147,6 +147,21 @@ public final class NotificationsView extends JPanel implements NavigableView {
         }
         TableSorting.restoreSelection(notifTable, notifications, AppNotification::id, selected);
         summaryLabel.setText(ctx.getI18n().t("todo.kpi.notifications").toUpperCase(Locale.ROOT) + ": " + unread);
+    }
+
+    static String localizeCategory(String category, I18nManager i18n) {
+        if (category == null || category.isBlank()) {
+            return "";
+        }
+        return switch (category) {
+            case AppNotification.CAT_SORTING -> i18n.t("notifications.category.SORTING");
+            case AppNotification.CAT_PUTAWAY -> i18n.t("notifications.category.PUTAWAY");
+            case AppNotification.CAT_ORDER_STAGING -> i18n.t("notifications.category.ORDER_STAGING");
+            case AppNotification.CAT_ORDER_READY -> i18n.t("notifications.category.ORDER_READY");
+            case AppNotification.CAT_INVOICE -> i18n.t("notifications.category.INVOICE");
+            case AppNotification.CAT_SYSTEM -> i18n.t("notifications.category.SYSTEM");
+            default -> category;
+        };
     }
 
     private void configureColumns() {

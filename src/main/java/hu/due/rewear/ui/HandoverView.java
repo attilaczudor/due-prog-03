@@ -12,10 +12,12 @@ import hu.due.rewear.service.ShiftHandoverService.NewIssue;
 import hu.due.rewear.util.BusinessClock;
 
 import javax.swing.BorderFactory;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -24,6 +26,7 @@ import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.table.DefaultTableModel;
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridBagConstraints;
@@ -33,6 +36,7 @@ import java.awt.Insets;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * The shift handover sheet, and everything still open across the shifts behind it.
@@ -49,7 +53,7 @@ public final class HandoverView extends JPanel implements NavigableView {
     private final ShiftHandoverService service;
 
     private final JTextField dayField = new JTextField(10);
-    private final JComboBox<String> shiftBox = new JComboBox<>();
+    private final JComboBox<ShiftCode> shiftBox = new JComboBox<>();
     private final JButton showBtn = new JButton();
     private final JButton latestBtn = new JButton();
     private final JButton writeBtn = new JButton();
@@ -80,10 +84,18 @@ public final class HandoverView extends JPanel implements NavigableView {
         dayField.setText(slot.workDay().toString());
         for (ShiftCode code : ShiftCode.values()) {
             if (code.working()) {
-                shiftBox.addItem(code.name());
+                shiftBox.addItem(code);
             }
         }
-        shiftBox.setSelectedItem(slot.shift().name());
+        shiftBox.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                          boolean isSelected, boolean cellHasFocus) {
+                Object display = value instanceof ShiftCode sc ? t("rota.shift." + sc.name()) : value;
+                return super.getListCellRendererComponent(list, display, index, isSelected, cellHasFocus);
+            }
+        });
+        shiftBox.setSelectedItem(slot.shift());
 
         JPanel bar = new JPanel(new WrapLayout(FlowLayout.LEFT, 6, 4));
         bar.setOpaque(false);
@@ -196,7 +208,7 @@ public final class HandoverView extends JPanel implements NavigableView {
     }
 
     private ShiftCode parseSelectedShift() {
-        return ShiftCode.valueOf((String) shiftBox.getSelectedItem());
+        return Objects.requireNonNull((ShiftCode) shiftBox.getSelectedItem());
     }
 
     private static String errorSummary(RuntimeException ex) {
@@ -206,8 +218,13 @@ public final class HandoverView extends JPanel implements NavigableView {
 
     void pinShiftForTest(String dayText, String shiftName) {
         dayField.setText(dayText);
-        shiftBox.setSelectedItem(shiftName);
+        shiftBox.setSelectedItem(ShiftCode.valueOf(shiftName));
         pinnedToASpecificShift = true;
+    }
+
+    String selectedShiftLabelForTest() {
+        ShiftCode selected = (ShiftCode) shiftBox.getSelectedItem();
+        return selected == null ? "" : t("rota.shift." + selected.name());
     }
 
     String feedbackText() {
@@ -227,7 +244,7 @@ public final class HandoverView extends JPanel implements NavigableView {
     /** Writes the shift up: four fields, the one thing that matters, and whatever is being left behind. */
     private void write() {
         LocalDate day = parseSelectedDay();
-        ShiftCode shift = ShiftCode.valueOf((String) shiftBox.getSelectedItem());
+        ShiftCode shift = parseSelectedShift();
         var figures = service.figuresFor(new ShiftHandoverService.ShiftSlot(day, shift));
 
         var equipment = area();
@@ -278,7 +295,7 @@ public final class HandoverView extends JPanel implements NavigableView {
             return;
         }
         dayField.setText(target.get().workDay().toString());
-        shiftBox.setSelectedItem(target.get().shift().name());
+        shiftBox.setSelectedItem(target.get().shift());
         pinnedToASpecificShift = true;
         feedbackLabel.setText(" ");
         refreshData();
@@ -383,7 +400,7 @@ public final class HandoverView extends JPanel implements NavigableView {
             shown = service.latest().orElse(null);
             if (shown != null) {
                 dayField.setText(shown.workDay().toString());
-                shiftBox.setSelectedItem(shown.shift().name());
+                shiftBox.setSelectedItem(shown.shift());
             }
         }
         document.setText(sheetText());
@@ -495,6 +512,7 @@ public final class HandoverView extends JPanel implements NavigableView {
         resolveBtn.setText(t("handover.resolve"));
         dayField.getAccessibleContext().setAccessibleName(t("sorting.work_day"));
         shiftBox.getAccessibleContext().setAccessibleName(t("rota.shift"));
+        shiftBox.repaint();
         issuesModel.setColumnIdentifiers(new Object[]{t("sorting.work_day"), t("handover.issue"),
                 t("handover.owner"), t("handover.due"), t("handover.hours_open"), t("common.status")});
         historyModel.setColumnIdentifiers(new Object[]{t("sorting.work_day"), t("rota.shift"),

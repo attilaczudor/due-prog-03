@@ -242,7 +242,7 @@ public final class SetupWizardDialog extends JDialog {
     private void restoreBackup() {
         I18nManager i18n = ctx.getI18n();
         JFileChooser chooser = new JFileChooser();
-        chooser.setFileFilter(new FileNameExtensionFilter("ReWear backup (*.zip, *.db)", "zip", "db"));
+        chooser.setFileFilter(new FileNameExtensionFilter(i18n.t("file.filter.backup_all"), "zip", "db"));
         if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
             return;
         }

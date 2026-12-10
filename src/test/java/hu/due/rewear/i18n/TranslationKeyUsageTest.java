@@ -101,6 +101,9 @@ class TranslationKeyUsageTest {
         checkEnumPrefix(known, missing, "location.type.", hu.due.rewear.model.LocationType.values(), false);
         checkEnumPrefix(known, missing, "partners.type.", hu.due.rewear.model.PartnerType.values(), false);
         checkEnumPrefix(known, missing, "rota.shift.", hu.due.rewear.model.RotaShift.ShiftCode.values(), false);
+        checkEnumPrefix(known, missing, "downtime.group.", hu.due.rewear.model.LossGroup.values(), true);
+        checkEnumPrefix(known, missing, "purchase.channel.", hu.due.rewear.model.CollectionChannel.values(), true);
+        checkEnumPrefix(known, missing, "purchase.status.", hu.due.rewear.model.LotLegalStatus.values(), true);
         checkEnumPrefix(known, missing, "nav.state.", hu.due.rewear.model.NavReportState.values(), true);
         checkEnumPrefix(known, missing, "startup.", hu.due.rewear.config.AppContext.StartupStep.values(), true);
 

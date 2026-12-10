@@ -207,7 +207,7 @@ orders.delivery_note.signature_sender,Warehouse Dispatch Signature,Raktári kiad
 orders.delivery_note.signature_receiver,Customer / Carrier Signature,Átvevő / Fuvarozó aláírása
 admin.title,Administration & Maintenance,Adminisztráció és Karbantartás
 admin.tab.users,Users,Felhasználók
-admin.tab.audit,Log,Log
+admin.tab.audit,Log,Napló
 admin.tab.database,Database,Adatbázis
 admin.tab.translations,Translations,Fordítások
 admin.user.full_name,Full Name,Teljes név
@@ -1197,3 +1197,29 @@ transport.review.saved,Decision recorded.,A döntés rögzítve.
 transport.review.changed,The record or local stock changed. Review the current details again.,A rekord vagy a helyi készlet megváltozott. Ellenőrizd újra az aktuális adatokat.
 transport.review.unavailable,The package or shelf is currently ineligible for a putaway correction.,A csomag vagy a polchely jelenleg nem alkalmas a betárolás helyesbítésére.
 transport.review.save_failed,Could not record the decision.,A döntés rögzítése sikertelen.
+purchase.channel.household_collection,Household collection,Lakossági gyűjtés
+purchase.channel.direct_handover,Direct handover,Közvetlen átadás
+purchase.channel.commercial_purchase,Commercial purchase,Kereskedelmi beszerzés
+purchase.channel.import,Import,Import
+purchase.channel.own_collection,Own collection,Saját gyűjtés
+scanner.status.unregistered,Unregistered,Nem regisztrált
+email.status.delivered,Delivered,Kézbesítve
+email.status.delivered_internal,Delivered (internal),Kézbesítve (belső)
+email.status.draft,Draft,Piszkozat
+email.status.simulated_smtp,Simulated (external SMTP),Szimulált (külső SMTP)
+email.status.simulated_imap,Simulated (external IMAP),Szimulált (külső IMAP)
+email.status.received_imap,Received ({0}),Beérkezett ({0})
+notifications.category.SORTING,Sorting,Válogatás
+notifications.category.PUTAWAY,Putaway,Betárolás
+notifications.category.ORDER_STAGING,Order Staging,Összekészítés
+notifications.category.ORDER_READY,Order Ready,Kiadásra kész
+notifications.category.INVOICE,Invoices,Számlázás
+notifications.category.SYSTEM,System,Rendszer
+admin.db.file_info,File: {0} ({1} KB),Fájl: {0} ({1} KB)
+file.filter.images,"Images (*.png, *.jpg, *.jpeg)","Képek (*.png, *.jpg, *.jpeg)"
+file.filter.receipt,"Receipt (PDF, PNG, JPG)","Bizonylat (PDF, PNG, JPG)"
+file.filter.csv,CSV Files (*.csv),CSV fájlok (*.csv)
+file.filter.backup_zip,ReWear backup (*.zip),ReWear mentés (*.zip)
+file.filter.backup_all,"ReWear backup (*.zip, *.db)","ReWear mentés (*.zip, *.db)"
+file.filter.pdf,PDF Documents (*.pdf),PDF dokumentumok (*.pdf)
+file.filter.png,PNG Image (*.png),PNG kép (*.png)

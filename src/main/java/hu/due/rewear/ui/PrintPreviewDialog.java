@@ -404,7 +404,7 @@ public final class PrintPreviewDialog extends JDialog {
         I18nManager i18n = ctx.getI18n();
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle(i18n.t("print.button.pdf"));
-        chooser.setFileFilter(new FileNameExtensionFilter("PDF Documents (*.pdf)", "pdf"));
+        chooser.setFileFilter(new FileNameExtensionFilter(i18n.t("file.filter.pdf"), "pdf"));
         String defaultName = packages.size() == 1
                 ? "label-" + packages.get(0).qrCode() + ".pdf"
                 : "labels-batch-" + packages.size() + ".pdf";
@@ -436,7 +436,7 @@ public final class PrintPreviewDialog extends JDialog {
 
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle(i18n.t("print.button.png"));
-        chooser.setFileFilter(new FileNameExtensionFilter("PNG Image (*.png)", "png"));
+        chooser.setFileFilter(new FileNameExtensionFilter(i18n.t("file.filter.png"), "png"));
         chooser.setSelectedFile(new File("qr-" + pkg.qrCode() + ".png"));
 
         if (chooser.showSaveDialog(this) == JFileChooser.APPROVE_OPTION) {
