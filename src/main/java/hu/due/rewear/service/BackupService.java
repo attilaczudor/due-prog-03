@@ -3,6 +3,7 @@ package hu.due.rewear.service;
 import hu.due.rewear.config.AssignmentConstraintsMigration;
 import hu.due.rewear.config.DatabaseManager;
 import hu.due.rewear.dao.SettingsDao;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.util.BusinessClock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -63,7 +64,8 @@ public final class BackupService {
      */
     private void requireRestoreRights() {
         if (session != null && session.isAuthenticated() && !session.isSuperAdmin()) {
-            throw new IllegalStateException("Only the super administrator may restore a backup.");
+            throw UserFacingException.invalidState("error.access_denied",
+                    "Only the super administrator may restore a backup.");
         }
     }
 
@@ -74,7 +76,8 @@ public final class BackupService {
         Path absTarget = destinationPath.toAbsolutePath().normalize();
         Path activeDatabase = db.getDatabasePath().normalize();
         if (absTarget.equals(activeDatabase) || (Files.exists(absTarget) && Files.isSameFile(absTarget, activeDatabase))) {
-            throw new IllegalArgumentException("Backup destination cannot overwrite the active database file.");
+            throw UserFacingException.invalidInput("error.backup.overwrite_live",
+                    "Backup destination cannot overwrite the active database file.");
         }
         if (absTarget.getParent() != null) {
             Files.createDirectories(absTarget.getParent());
@@ -170,11 +173,13 @@ public final class BackupService {
         Path dataDir = dataDirectory();
         for (String folder : BackupBundle.FOLDERS) {
             if (absTarget.startsWith(dataDir.resolve(folder))) {
-                throw new IllegalArgumentException("A backup cannot be saved inside the " + folder + " folder it contains.");
+                throw UserFacingException.invalidInput("error.backup.inside_included_folder",
+                        "A backup cannot be saved inside the " + folder + " folder it contains.", folder);
             }
         }
         if (absTarget.equals(db.getDatabasePath().toAbsolutePath().normalize())) {
-            throw new IllegalArgumentException("Backup destination cannot overwrite the active database file.");
+            throw UserFacingException.invalidInput("error.backup.overwrite_live",
+                    "Backup destination cannot overwrite the active database file.");
         }
         Files.createDirectories(absTarget.getParent());
         Path staging = createOwnerOnlyTempDirectory(absTarget.getParent(), ".rewear-backup-");
@@ -205,7 +210,7 @@ public final class BackupService {
         requireRestoreRights();
         Path absBundle = bundle.toAbsolutePath().normalize();
         if (!Files.isRegularFile(absBundle)) {
-            throw new IOException("Backup file does not exist: " + absBundle);
+            throw UserFacingException.io("error.backup.file_missing", "Backup file does not exist: " + absBundle);
         }
         Path dataDir = dataDirectory();
         Path staging = Files.createTempDirectory(dataDir, ".rewear-restore-");
@@ -216,7 +221,8 @@ public final class BackupService {
             try {
                 extracted = BackupBundle.extract(absBundle, staging);
             } catch (java.util.zip.ZipException e) {
-                throw new IOException("Not a valid backup bundle: " + e.getMessage(), e);
+                throw UserFacingException.io("error.backup.invalid_bundle",
+                        "Not a valid backup bundle: " + e.getMessage(), e);
             }
             validateSqliteBackup(extracted.database());
 
@@ -314,11 +320,12 @@ public final class BackupService {
         requireRestoreRights();
         Path absSource = sourceBackup.toAbsolutePath().normalize();
         if (!Files.isRegularFile(absSource)) {
-            throw new IOException("Backup file does not exist: " + absSource);
+            throw UserFacingException.io("error.backup.file_missing", "Backup file does not exist: " + absSource);
         }
         Path activeDb = db.getDatabasePath();
         if (absSource.equals(activeDb.normalize()) || Files.isSameFile(absSource, activeDb)) {
-            throw new IllegalArgumentException("The live database cannot be restored onto itself.");
+            throw UserFacingException.invalidInput("error.backup.restore_live_self",
+                    "The live database cannot be restored onto itself.");
         }
         validateSqliteBackup(absSource);
 
@@ -356,11 +363,13 @@ public final class BackupService {
         try (InputStream is = Files.newInputStream(candidate)) {
             int read = is.read(header);
             if (read < 16) {
-                throw new IOException("File is too small to be a valid SQLite database.");
+                throw UserFacingException.io("error.backup.invalid_sqlite",
+                        "File is too small to be a valid SQLite database.");
             }
             for (int i = 0; i < 16; i++) {
                 if (header[i] != SQLITE_MAGIC[i]) {
-                    throw new IOException("Selected file is not a valid SQLite 3 database.");
+                    throw UserFacingException.io("error.backup.invalid_sqlite",
+                            "Selected file is not a valid SQLite 3 database.");
                 }
             }
         }
@@ -381,7 +390,8 @@ public final class BackupService {
                 }
             }
             if (found < requiredTables.size()) {
-                throw new IOException("Backup file is missing required ReWear WMS tables.");
+                throw UserFacingException.io("error.backup.missing_tables",
+                        "Backup file is missing required ReWear WMS tables.");
             }
             // The header and table names live on the first pages, so a file damaged anywhere else
             // would pass the checks above. Only a full integrity scan notices that.
@@ -389,7 +399,8 @@ public final class BackupService {
                  ResultSet rs = stmt.executeQuery("PRAGMA integrity_check")) {
                 boolean intact = rs.next() && "ok".equalsIgnoreCase(rs.getString(1)) && !rs.next();
                 if (!intact) {
-                    throw new IOException("Backup file is damaged (SQLite integrity check failed).");
+                    throw UserFacingException.io("error.backup.damaged",
+                            "Backup file is damaged (SQLite integrity check failed).");
                 }
             }
             AssignmentConstraintsMigration.validateBackup(conn);

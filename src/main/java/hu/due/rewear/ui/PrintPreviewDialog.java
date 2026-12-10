@@ -148,8 +148,7 @@ public final class PrintPreviewDialog extends JDialog {
             rebuildPrintable();
             return true;
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(),
-                    ctx.getI18n().t("common.error"), JOptionPane.ERROR_MESSAGE);
+            UiErrors.show(this, ex, ctx.getI18n());
             return false;
         }
     }
@@ -379,7 +378,7 @@ public final class PrintPreviewDialog extends JDialog {
             try {
                 job.setPrintService(opt.service());
             } catch (PrinterException ex) {
-                JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+                UiErrors.show(this, ex, i18n);
                 return;
             }
         }
@@ -395,7 +394,7 @@ public final class PrintPreviewDialog extends JDialog {
                 JOptionPane.showMessageDialog(this, i18n.t("print.success"),
                         i18n.t("common.success"), JOptionPane.INFORMATION_MESSAGE);
             } catch (PrinterException ex) {
-                JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+                UiErrors.show(this, ex, i18n);
             }
         }
     }
@@ -424,8 +423,7 @@ public final class PrintPreviewDialog extends JDialog {
                     },
                     saved -> JOptionPane.showMessageDialog(this, i18n.t("print.exported", saved.toAbsolutePath()),
                             i18n.t("common.success"), JOptionPane.INFORMATION_MESSAGE),
-                    ex -> JOptionPane.showMessageDialog(this, ex.getMessage(),
-                            i18n.t("common.error"), JOptionPane.ERROR_MESSAGE));
+                    ex -> UiErrors.show(this, ex, i18n));
         }
     }
 
@@ -449,7 +447,7 @@ public final class PrintPreviewDialog extends JDialog {
                 JOptionPane.showMessageDialog(this, i18n.t("print.exported", target.toAbsolutePath()),
                         i18n.t("common.success"), JOptionPane.INFORMATION_MESSAGE);
             } catch (Exception ex) {
-                JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+                UiErrors.show(this, ex, i18n);
             }
         }
     }

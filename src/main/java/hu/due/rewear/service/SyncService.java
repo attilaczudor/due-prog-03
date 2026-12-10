@@ -5,6 +5,7 @@ import hu.due.rewear.config.DeviceRegistry;
 import hu.due.rewear.config.SyncPolicy;
 import hu.due.rewear.dao.ChangeLogDao;
 import hu.due.rewear.dao.SyncConflictDao;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.SyncConflict;
 import hu.due.rewear.model.User;
 import org.slf4j.Logger;
@@ -147,10 +148,12 @@ public final class SyncService {
         User actor = requireSupervisor();
         String text = resolution == null ? "" : resolution.strip();
         if (text.isEmpty() || text.length() > 500) {
-            throw new IllegalArgumentException("Say in a sentence what was decided, and who you asked.");
+            throw UserFacingException.invalidInput("error.sync.decision_required",
+                    "Say in a sentence what was decided, and who you asked.");
         }
         if (conflicts.resolve(conflictId, actor.id(), text) != 1) {
-            throw new IllegalStateException("That disagreement has already been settled.");
+            throw UserFacingException.invalidState("error.sync.already_settled",
+                    "That disagreement has already been settled.");
         }
     }
 
@@ -174,7 +177,8 @@ public final class SyncService {
     private User requireSupervisor() {
         User actor = session.requireCurrentUser();
         if (!actor.roleCode().runsProduction()) {
-            throw new IllegalStateException("Only the production leadership may settle a sync disagreement.");
+            throw UserFacingException.invalidState("error.access_denied",
+                    "Only the production leadership may settle a sync disagreement.");
         }
         return actor;
     }

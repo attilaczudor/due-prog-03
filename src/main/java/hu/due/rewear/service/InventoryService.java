@@ -5,6 +5,7 @@ import hu.due.rewear.dao.DaoException;
 import hu.due.rewear.dao.InventoryPackageDao;
 import hu.due.rewear.dao.StockMovementDao;
 import hu.due.rewear.i18n.I18nManager;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.GarmentType;
 import hu.due.rewear.model.InventoryPackage;
 import hu.due.rewear.model.LocationType;
@@ -49,7 +50,8 @@ public final class InventoryService {
      */
     static void requireGrams(BigDecimal weightKg) {
         if (weightKg.stripTrailingZeros().scale() > 3) {
-            throw new IllegalArgumentException("Weight is kept to the gram: at most three decimals.");
+            throw UserFacingException.invalidInput("error.inventory.weight_precision",
+                    "Weight is kept to the gram: at most three decimals.");
         }
     }
 
@@ -91,14 +93,16 @@ public final class InventoryService {
         Objects.requireNonNull(packageType, "packageType");
         Objects.requireNonNull(location, "location");
         if (actorRole == RoleCode.OPERATOR && location.locationType() != LocationType.OPERATOR_STATION) {
-            throw new IllegalArgumentException("Operators can only place new packages at an OPERATOR_STATION.");
+            throw UserFacingException.invalidInput("error.inventory.operator_station_only",
+                    "Operators can only place new packages at an OPERATOR_STATION.");
         }
         if (weightKg == null || weightKg.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("Weight must be positive.");
+            throw UserFacingException.invalidInput("error.inventory.weight_positive", "Weight must be positive.");
         }
         requireGrams(weightKg);
         if (quantity < 1 || quantity > 50) {
-            throw new IllegalArgumentException("Batch quantity must be between 1 and 50.");
+            throw UserFacingException.invalidInput("error.inventory.batch_quantity_range",
+                    "Batch quantity must be between 1 and 50.");
         }
 
         LocalDateTime now = BusinessClock.now().withSecond(0).withNano(0);
@@ -151,11 +155,13 @@ public final class InventoryService {
                                                           long userId,
                                                           RoleCode actorRole) {
         if (previews == null || previews.isEmpty()) {
-            throw new IllegalArgumentException("At least one preview package is required.");
+            throw UserFacingException.invalidInput("error.inventory.preview_required",
+                    "At least one preview package is required.");
         }
         Objects.requireNonNull(location, "location");
         if (actorRole == RoleCode.OPERATOR && location.locationType() != LocationType.OPERATOR_STATION) {
-            throw new IllegalArgumentException("Operators can only place new packages at an OPERATOR_STATION.");
+            throw UserFacingException.invalidInput("error.inventory.operator_station_only",
+                    "Operators can only place new packages at an OPERATOR_STATION.");
         }
         List<Long> createdIds = db.executeInImmediateTransaction(conn -> insertPreviewedPackages(conn, previews, location, userId));
         return finishIntake(createdIds, location, userId);
@@ -231,11 +237,12 @@ public final class InventoryService {
         Objects.requireNonNull(packageType, "packageType");
         Objects.requireNonNull(location, "location");
         if (weightKg == null || weightKg.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("Weight must be positive.");
+            throw UserFacingException.invalidInput("error.inventory.weight_positive", "Weight must be positive.");
         }
         requireGrams(weightKg);
         if (quantity < 1 || quantity > 50) {
-            throw new IllegalArgumentException("Batch quantity must be between 1 and 50.");
+            throw UserFacingException.invalidInput("error.inventory.batch_quantity_range",
+                    "Batch quantity must be between 1 and 50.");
         }
 
         LocalDateTime now = BusinessClock.now().withSecond(0).withNano(0);
@@ -341,7 +348,9 @@ public final class InventoryService {
             InventoryPackage pkg = packageDao.findById(conn, packageId)
                     .orElseThrow(() -> new IllegalArgumentException("Package not found: " + packageId));
             if (pkg.status() == PackageStatus.SHIPPED || pkg.status() == PackageStatus.DISCARDED) {
-                throw new IllegalStateException("Cannot relocate package with status: " + pkg.status());
+                throw UserFacingException.invalidState("error.inventory.cannot_relocate_status",
+                        "Cannot relocate package with status: " + pkg.status(),
+                        UserFacingException.key("status.package." + pkg.status().name()));
             }
             packageDao.updateLocation(conn, packageId, newLocationId, now);
             movementDao.insert(
@@ -379,8 +388,9 @@ public final class InventoryService {
             InventoryPackage pkg = packageDao.findById(conn, packageId)
                     .orElseThrow(() -> new IllegalArgumentException("Package not found: " + packageId));
             if (pkg.status() == PackageStatus.SHIPPED || pkg.status() == PackageStatus.DISCARDED) {
-                throw new IllegalStateException("Cannot relocate package " + pkg.qrCode()
-                        + " with status: " + pkg.status());
+                throw UserFacingException.invalidState("error.inventory.cannot_relocate_status",
+                        "Cannot relocate package " + pkg.qrCode() + " with status: " + pkg.status(),
+                        UserFacingException.key("status.package." + pkg.status().name()));
             }
             if (pkg.locationId() == newLocationId) {
                 continue;
@@ -421,7 +431,8 @@ public final class InventoryService {
                 return pkg;
             }
             if (pkg.status() != PackageStatus.IN_STOCK) {
-                throw new IllegalStateException("Release the package from its order before discarding it.");
+                throw UserFacingException.invalidState("error.inventory.release_order_before_discard",
+                        "Release the package from its order before discarding it.");
             }
             packageDao.updateStatus(conn, packageId, PackageStatus.DISCARDED, now);
             movementDao.insert(
@@ -461,7 +472,7 @@ public final class InventoryService {
         Objects.requireNonNull(location, "location");
         Objects.requireNonNull(expectedStatus, "expectedStatus");
         if (weightKg == null || weightKg.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("Weight must be positive.");
+            throw UserFacingException.invalidInput("error.inventory.weight_positive", "Weight must be positive.");
         }
         requireGrams(weightKg);
 
@@ -472,13 +483,15 @@ public final class InventoryService {
             InventoryPackage existing = packageDao.findById(conn, packageId)
                     .orElseThrow(() -> new IllegalArgumentException("Package not found: " + packageId));
             if (expectedStatus != existing.status()) {
-                throw new IllegalStateException(I18nManager.getInstance().t("inventory.edit.status_workflow"));
+                throw UserFacingException.invalidState("inventory.edit.status_workflow",
+                        I18nManager.getInstance().t("inventory.edit.status_workflow"));
             }
             boolean allocated = existing.status() == PackageStatus.RESERVED || existing.status() == PackageStatus.SHIPPED;
             if (allocated && (weightKg.compareTo(existing.weightKg()) != 0
                     || targetGroup.id() != existing.targetGroupId() || garmentType.id() != existing.garmentTypeId()
                     || qualityGrade.id() != existing.qualityGradeId() || packageType.id() != existing.packageTypeId())) {
-                throw new IllegalStateException("Release the package from its order before changing its label or weight.");
+                throw UserFacingException.invalidState("error.inventory.release_order_before_edit",
+                        "Release the package from its order before changing its label or weight.");
             }
 
             LocalDateTime entryTime = existing.createdAt() != null ? existing.createdAt() : now;

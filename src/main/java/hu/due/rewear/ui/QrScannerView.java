@@ -300,8 +300,7 @@ public final class QrScannerView extends JPanel implements NavigableView {
                         return true;
                     }
                 } catch (Exception ex) {
-                    JOptionPane.showMessageDialog(QrScannerView.this, ex.getMessage(),
-                            ctx.getI18n().t("common.error"), JOptionPane.ERROR_MESSAGE);
+                    UiErrors.show(QrScannerView.this, ex, ctx.getI18n());
                 }
                 return false;
             }
@@ -335,8 +334,7 @@ public final class QrScannerView extends JPanel implements NavigableView {
             ScannerService.ScanResult result = ctx.getScannerService().scanImageFile(file.toPath());
             displayScanResult(result);
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(),
-                    ctx.getI18n().t("common.error"), JOptionPane.ERROR_MESSAGE);
+            UiErrors.show(this, ex, ctx.getI18n());
         }
     }
 
@@ -521,7 +519,7 @@ public final class QrScannerView extends JPanel implements NavigableView {
             );
             displayScanResult(ctx.getScannerService().scanCode(pkg.qrCode()));
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+            UiErrors.show(this, ex, i18n);
         }
     }
 
@@ -540,7 +538,7 @@ public final class QrScannerView extends JPanel implements NavigableView {
             JOptionPane.showMessageDialog(this, i18n.t("scanner.verify.done"),
                     i18n.t("common.success"), JOptionPane.INFORMATION_MESSAGE);
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+            UiErrors.show(this, ex, i18n);
         }
     }
 
@@ -593,7 +591,7 @@ public final class QrScannerView extends JPanel implements NavigableView {
             JOptionPane.showMessageDialog(this, i18n.t("scanner.order.added", order.orderNumber()),
                     i18n.t("common.success"), JOptionPane.INFORMATION_MESSAGE);
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+            UiErrors.show(this, ex, i18n);
         }
     }
 

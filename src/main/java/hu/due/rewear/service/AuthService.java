@@ -1,6 +1,7 @@
 package hu.due.rewear.service;
 
 import hu.due.rewear.dao.UserDao;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.Role;
 import hu.due.rewear.model.RoleCode;
 import hu.due.rewear.model.User;
@@ -75,7 +76,8 @@ public final class AuthService {
 
     public String hashPassword(String plainPassword) {
         if (plainPassword == null || plainPassword.length() < 6) {
-            throw new IllegalArgumentException("Password must be at least 6 characters long.");
+            throw UserFacingException.invalidInput("profile.error.password_short",
+                    "Password must be at least 6 characters long.");
         }
         return BCrypt.hashpw(plainPassword, BCrypt.gensalt(10));
     }
@@ -95,16 +97,16 @@ public final class AuthService {
         // The service decides who may create accounts, not the screen: an account is the key to every other
         // check in the application, and the Admin module can be granted to roles that should not hand them out.
         if (!session.canManageUsersAndMaintenance()) {
-            throw new IllegalArgumentException("ADMIN_USER_EDIT_DENIED");
+            throw UserFacingException.invalidInput("admin.user.edit_denied", "ADMIN_USER_EDIT_DENIED");
         }
         if (isSuperAdminRole(roleId) && !session.isSuperAdmin()) {
-            throw new IllegalArgumentException("ADMIN_USER_EDIT_DENIED");
+            throw UserFacingException.invalidInput("admin.user.edit_denied", "ADMIN_USER_EDIT_DENIED");
         }
         if (username == null || username.isBlank()) {
-            throw new IllegalArgumentException("Username is required.");
+            throw UserFacingException.invalidInput("error.auth.username_required", "Username is required.");
         }
         if (fullName == null || fullName.isBlank()) {
-            throw new IllegalArgumentException("Full name is required.");
+            throw UserFacingException.invalidInput("error.auth.full_name_required", "Full name is required.");
         }
         return userDao.insert(username.trim(), hashPassword(plainPassword), fullName.trim(), roleId, active);
     }
@@ -119,10 +121,10 @@ public final class AuthService {
             if (!session.canManageUsersAndMaintenance()
                     || (!session.isSuperAdmin() && (protectedAccount || email != null))
                     || (!protectedAccount && role.code() == RoleCode.SUPER_ADMIN)) {
-                throw new IllegalArgumentException("ADMIN_USER_EDIT_DENIED");
+                throw UserFacingException.invalidInput("admin.user.edit_denied", "ADMIN_USER_EDIT_DENIED");
             }
             if (actor.id() == userId && !active) {
-                throw new IllegalArgumentException("ADMIN_USER_CANNOT_DISABLE_SELF");
+                throw UserFacingException.invalidInput("admin.user.cannot_disable_self", "ADMIN_USER_CANNOT_DISABLE_SELF");
             }
             long roleId = protectedAccount ? target.roleId() : role.id();
             boolean enabled = protectedAccount ? target.active() : active;
@@ -158,12 +160,13 @@ public final class AuthService {
                                  String phone, byte[] avatarPng, Long newRoleId,
                                  String currentPassword, String newPassword) {
         if (session.requireCurrentUser().id() != userId) {
-            throw new IllegalArgumentException("Only your own profile can be updated here.");
+            throw UserFacingException.invalidInput("error.auth.own_profile_only",
+                    "Only your own profile can be updated here.");
         }
         String ln = lastName == null ? "" : lastName.trim();
         String fn = firstName == null ? "" : firstName.trim();
         if (ln.isEmpty() || fn.isEmpty()) {
-            throw new IllegalArgumentException("NAME_REQUIRED");
+            throw UserFacingException.invalidInput("profile.error.name_required", "NAME_REQUIRED");
         }
         User existing = userDao.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found: " + userId));
@@ -175,11 +178,11 @@ public final class AuthService {
                 cleaned = cleaned.substring(1).trim();
             }
             if (!cleaned.matches("[A-Za-z0-9._-]{3,32}")) {
-                throw new IllegalArgumentException("INVALID_HANDLE");
+                throw UserFacingException.invalidInput("profile.error.handle_invalid", "INVALID_HANDLE");
             }
             Optional<User> clash = userDao.findByUsername(cleaned);
             if (clash.isPresent() && clash.get().id() != userId) {
-                throw new IllegalArgumentException("HANDLE_TAKEN");
+                throw UserFacingException.invalidInput("profile.error.handle_taken", "HANDLE_TAKEN");
             }
             normalizedHandle = cleaned;
         }
@@ -190,21 +193,22 @@ public final class AuthService {
                 : (newRoleId != null && session.isAdmin() ? newRoleId : null);
         if (effectiveRoleId != null && isSuperAdminRole(effectiveRoleId)) {
             // An administrator editing their own profile may not make themselves the one account above them.
-            throw new IllegalArgumentException("ADMIN_USER_EDIT_DENIED");
+            throw UserFacingException.invalidInput("admin.user.edit_denied", "ADMIN_USER_EDIT_DENIED");
         }
         String newPasswordHash = null;
         if (newPassword != null) {
             if (currentPassword == null || !BCrypt.checkpw(currentPassword, existing.passwordHash())) {
-                throw new IllegalArgumentException("WRONG_PASSWORD");
+                throw UserFacingException.invalidInput("profile.error.password_wrong", "WRONG_PASSWORD");
             }
             newPasswordHash = hashPassword(newPassword);
         }
         if (!userDao.updateAccountSettings(userId, normalizedHandle, ln, fn, phone, avatarPng, effectiveRoleId,
                 existing.passwordHash(), newPasswordHash)) {
             if (newPasswordHash != null) {
-                throw new IllegalArgumentException("WRONG_PASSWORD");
+                throw UserFacingException.invalidInput("profile.error.password_wrong", "WRONG_PASSWORD");
             }
-            throw new IllegalStateException("Profile is no longer available.");
+            throw UserFacingException.invalidState("error.auth.profile_unavailable",
+                    "Profile is no longer available.");
         }
         User updated = userDao.findById(userId)
                 .orElseThrow(() -> new IllegalStateException("Updated user not found: " + userId));

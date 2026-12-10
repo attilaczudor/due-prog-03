@@ -226,8 +226,7 @@ public final class AdminModulesPanel extends JPanel {
                 }
                 fireTableCellUpdated(rowIndex, columnIndex);
             } catch (Exception ex) {
-                JOptionPane.showMessageDialog(AdminModulesPanel.this, ex.getMessage(),
-                        ctx.getI18n().t("common.error"), JOptionPane.ERROR_MESSAGE);
+                UiErrors.show(AdminModulesPanel.this, ex, ctx.getI18n());
             }
         }
     }

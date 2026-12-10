@@ -1,6 +1,7 @@
 package hu.due.rewear.ui;
 
 import hu.due.rewear.i18n.I18nManager;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.CurrencyCode;
 
 import javax.swing.JTextField;
@@ -49,12 +50,12 @@ public final class UiParse {
         Objects.requireNonNull(i18n, "i18n");
         String cleaned = normalizeSpaces(raw);
         if (cleaned.isEmpty()) {
-            throw new IllegalArgumentException(i18n.t("validation.date_invalid"));
+            throw UserFacingException.invalidInput("validation.date_invalid", i18n.t("validation.date_invalid"));
         }
         try {
             return parseStrictDate(cleaned);
         } catch (DateTimeParseException | IllegalArgumentException ex) {
-            throw new IllegalArgumentException(i18n.t("validation.date_invalid"));
+            throw UserFacingException.invalidInput("validation.date_invalid", i18n.t("validation.date_invalid"));
         }
     }
 
@@ -81,18 +82,21 @@ public final class UiParse {
         Objects.requireNonNull(i18n, "i18n");
         String cleaned = normalizeSpaces(raw);
         if (cleaned.isEmpty()) {
-            throw new IllegalArgumentException(i18n.t("validation.datetime_invalid"));
+            throw UserFacingException.invalidInput("validation.datetime_invalid",
+                    i18n.t("validation.datetime_invalid"));
         }
         Matcher matcher = DATE_TIME_SPLIT.matcher(cleaned);
         if (!matcher.matches()) {
-            throw new IllegalArgumentException(i18n.t("validation.datetime_invalid"));
+            throw UserFacingException.invalidInput("validation.datetime_invalid",
+                    i18n.t("validation.datetime_invalid"));
         }
         try {
             LocalDate datePart = parseStrictDate(matcher.group(1).strip());
             LocalTime timePart = LocalTime.parse(matcher.group(2), WALL_TIME);
             return LocalDateTime.of(datePart, timePart);
         } catch (DateTimeParseException | IllegalArgumentException ex) {
-            throw new IllegalArgumentException(i18n.t("validation.datetime_invalid"));
+            throw UserFacingException.invalidInput("validation.datetime_invalid",
+                    i18n.t("validation.datetime_invalid"));
         }
     }
 
@@ -106,7 +110,8 @@ public final class UiParse {
         try {
             return CurrencyCode.parseAmount(raw);
         } catch (IllegalArgumentException ex) {
-            throw new IllegalArgumentException(i18n.t("validation.decimal_invalid"));
+            throw UserFacingException.invalidInput("validation.decimal_invalid",
+                    i18n.t("validation.decimal_invalid"));
         }
     }
 
@@ -135,7 +140,8 @@ public final class UiParse {
                 .replace('\u2212', '-')
                 .replace(" ", "");
         if (cleaned.isEmpty()) {
-            throw new IllegalArgumentException(i18n.t("validation.integer_invalid"));
+            throw UserFacingException.invalidInput("validation.integer_invalid",
+                    i18n.t("validation.integer_invalid"));
         }
         String sign = "";
         String body = cleaned;
@@ -151,12 +157,14 @@ public final class UiParse {
         } else if (GROUPED_COMMA.matcher(body).matches()) {
             normalized = body.replace(",", "");
         } else {
-            throw new IllegalArgumentException(i18n.t("validation.integer_invalid"));
+            throw UserFacingException.invalidInput("validation.integer_invalid",
+                    i18n.t("validation.integer_invalid"));
         }
         try {
             return Long.parseLong(sign + normalized);
         } catch (NumberFormatException ex) {
-            throw new IllegalArgumentException(i18n.t("validation.integer_invalid"));
+            throw UserFacingException.invalidInput("validation.integer_invalid",
+                    i18n.t("validation.integer_invalid"));
         }
     }
 
@@ -180,13 +188,13 @@ public final class UiParse {
         if (normalized.indexOf('.') >= 0) {
             String dotted = DOT_SPACES.matcher(normalized).replaceAll(".");
             if (dotted.endsWith("..")) {
-                throw new IllegalArgumentException("Trailing double dot");
+                throw UserFacingException.invalidInput("validation.date_invalid", "Trailing double dot");
             }
             if (dotted.endsWith(".")) {
                 dotted = dotted.substring(0, dotted.length() - 1);
             }
             return LocalDate.parse(dotted, DOTTED_DATE);
         }
-        throw new IllegalArgumentException("Unsupported date format");
+        throw UserFacingException.invalidInput("validation.date_invalid", "Unsupported date format");
     }
 }

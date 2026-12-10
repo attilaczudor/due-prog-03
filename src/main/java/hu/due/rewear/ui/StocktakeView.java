@@ -3,6 +3,7 @@ package hu.due.rewear.ui;
 import hu.due.rewear.config.AppContext;
 import hu.due.rewear.config.ThemeManager;
 import hu.due.rewear.dao.InventoryPackageDao.AmbiguousQrCodeException;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.InventoryPackage;
 import hu.due.rewear.model.LocationType;
 import hu.due.rewear.model.Stocktake.Count;
@@ -162,9 +163,8 @@ public final class StocktakeView extends JPanel implements NavigableView {
         return feedbackLabel.getText();
     }
 
-    private static String errorSummary(RuntimeException ex) {
-        String msg = ex.getMessage();
-        return msg == null || msg.isBlank() ? ex.getClass().getSimpleName() : msg;
+    private String errorSummary(RuntimeException ex) {
+        return UiErrors.format(ex, ctx.getI18n());
     }
 
     private void startSession() {
@@ -204,7 +204,7 @@ public final class StocktakeView extends JPanel implements NavigableView {
 
     private void countScanned() {
         if (current == null) {
-            throw new IllegalStateException(t("stocktake.none_open"));
+            throw UserFacingException.invalidState("stocktake.none_open", t("stocktake.none_open"));
         }
         String code = scanField.getText().strip();
         if (code.isEmpty()) {
@@ -221,7 +221,7 @@ public final class StocktakeView extends JPanel implements NavigableView {
 
     private void closeSession() {
         if (current == null) {
-            throw new IllegalStateException(t("stocktake.none_open"));
+            throw UserFacingException.invalidState("stocktake.none_open", t("stocktake.none_open"));
         }
         if (JOptionPane.showConfirmDialog(this, t("stocktake.close_confirm"), t("common.confirm"),
                 JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) {
@@ -235,7 +235,7 @@ public final class StocktakeView extends JPanel implements NavigableView {
 
     private void cancelSession() {
         if (current == null) {
-            throw new IllegalStateException(t("stocktake.none_open"));
+            throw UserFacingException.invalidState("stocktake.none_open", t("stocktake.none_open"));
         }
         if (JOptionPane.showConfirmDialog(this, t("stocktake.cancel_confirm"), t("common.confirm"),
                 JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) {
@@ -247,7 +247,7 @@ public final class StocktakeView extends JPanel implements NavigableView {
     private void decideQuarantine(boolean writeOff) {
         int row = TableSorting.selectedModelRow(quarantineTable);
         if (row < 0 || row >= quarantineRows.size()) {
-            throw new IllegalStateException(t("stocktake.select_quarantined"));
+            throw UserFacingException.invalidState("stocktake.select_quarantined", t("stocktake.select_quarantined"));
         }
         InventoryPackage item = quarantineRows.get(row);
         String reason = JOptionPane.showInputDialog(this,

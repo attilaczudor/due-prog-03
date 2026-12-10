@@ -3,6 +3,7 @@ package hu.due.rewear.service;
 import hu.due.rewear.config.DatabaseManager;
 import hu.due.rewear.dao.ChatDao;
 import hu.due.rewear.dao.UserDao;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.ChatMessage;
 import hu.due.rewear.model.ChatRoom;
 import hu.due.rewear.model.RoleCode;
@@ -62,11 +63,11 @@ public final class ChatService {
         if (creator.roleCode() != RoleCode.SUPER_ADMIN
                 && creator.roleCode() != RoleCode.ADMIN
                 && creator.roleCode() != RoleCode.MANAGER) {
-            throw new IllegalArgumentException(
+            throw UserFacingException.invalidInput("error.access_denied",
                     "Only Super Admin, Admin, and Manager can create chat rooms.");
         }
         if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("Room name is required.");
+            throw UserFacingException.invalidInput("error.chat.room_name_required", "Room name is required.");
         }
         String cleanName = name.trim();
         if (!cleanName.startsWith("#")) {
@@ -99,7 +100,8 @@ public final class ChatService {
     /** Returns an existing 1-on-1 direct message room between {@code me} and {@code other}, or creates one. */
     public long getOrCreateDirectMessage(User me, User other) {
         if (me == null || other == null || me.id() == other.id()) {
-            throw new IllegalArgumentException("Select another teammate for a direct message.");
+            throw UserFacingException.invalidInput("error.chat.dm_other_teammate",
+                    "Select another teammate for a direct message.");
         }
         Optional<Long> existing = chatDao.findDirectRoomBetween(me.id(), other.id());
         if (existing.isPresent()) {
@@ -121,7 +123,7 @@ public final class ChatService {
 
     public long sendMessage(long roomId, long senderId, String body) {
         if (body == null || body.isBlank()) {
-            throw new IllegalArgumentException("Message text cannot be empty.");
+            throw UserFacingException.invalidInput("error.chat.message_empty", "Message text cannot be empty.");
         }
         LocalDateTime now = BusinessClock.now();
         return db.executeInTransaction(conn -> {

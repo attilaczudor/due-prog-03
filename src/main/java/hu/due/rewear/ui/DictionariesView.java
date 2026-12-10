@@ -2,6 +2,7 @@ package hu.due.rewear.ui;
 
 import hu.due.rewear.config.AppContext;
 import hu.due.rewear.i18n.I18nManager;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.CurrencyCode;
 import hu.due.rewear.model.GarmentType;
 import hu.due.rewear.model.PackageType;
@@ -299,7 +300,7 @@ public final class DictionariesView extends JPanel implements NavigableView {
             BigDecimal priceEur = CurrencyCode.EUR.round(UiParse.decimal(eurF, i18n));
             BigDecimal priceHuf = CurrencyCode.HUF.round(UiParse.decimal(hufF, i18n));
             if (priceEur.compareTo(BigDecimal.ZERO) < 0 || priceHuf.compareTo(BigDecimal.ZERO) < 0) {
-                throw new IllegalArgumentException(i18n.t("validation.prices_non_negative"));
+                throw UserFacingException.of("validation.prices_non_negative");
             }
             if (existing == null) {
                 ctx.getDictionaryDao().insertGarmentType(code, requireText(enF), requireText(huF), priceEur, priceHuf);
@@ -345,7 +346,7 @@ public final class DictionariesView extends JPanel implements NavigableView {
             BigDecimal priceEur = CurrencyCode.EUR.round(UiParse.decimal(eurF, i18n));
             BigDecimal priceHuf = CurrencyCode.HUF.round(UiParse.decimal(hufF, i18n));
             if (priceEur.compareTo(BigDecimal.ZERO) < 0 || priceHuf.compareTo(BigDecimal.ZERO) < 0) {
-                throw new IllegalArgumentException(i18n.t("validation.prices_non_negative"));
+                throw UserFacingException.of("validation.prices_non_negative");
             }
             if (existing == null) {
                 ctx.getDictionaryDao().insertQualityGrade(code, requireText(enF), requireText(huF), priceEur, priceHuf);
@@ -402,7 +403,7 @@ public final class DictionariesView extends JPanel implements NavigableView {
             BigDecimal tare = UiParse.decimal(tareF, i18n);
             BigDecimal maxW = UiParse.decimal(maxF, i18n);
             if (tare.compareTo(BigDecimal.ZERO) < 0 || maxW.compareTo(BigDecimal.ZERO) <= 0) {
-                throw new IllegalArgumentException(i18n.t("validation.invalid_package_weights"));
+                throw UserFacingException.of("validation.invalid_package_weights");
             }
             if (existing == null) {
                 ctx.getDictionaryDao().insertPackageType(code, requireText(enF), requireText(huF), tare, maxW);
@@ -443,7 +444,7 @@ public final class DictionariesView extends JPanel implements NavigableView {
     private String validateCode(String raw) {
         String code = ctx.getProductCodeService().normalizeCodeSegment(raw);
         if (!ctx.getProductCodeService().isValidCodeSegment(code)) {
-            throw new IllegalArgumentException(ctx.getI18n().t("dictionaries.code_hint"));
+            throw UserFacingException.of("dictionaries.code_hint");
         }
         return code;
     }
@@ -451,7 +452,7 @@ public final class DictionariesView extends JPanel implements NavigableView {
     private String requireText(JTextField field) {
         String text = field.getText().trim();
         if (text.isEmpty()) {
-            throw new IllegalArgumentException(ctx.getI18n().t("validation.names_bilingual_required"));
+            throw UserFacingException.of("validation.names_bilingual_required");
         }
         return text;
     }

@@ -254,7 +254,7 @@ public final class TransportView extends JPanel implements NavigableView {
             scanFeedbackLabel.setText(i18n.t("scanner.status.ambiguous"));
             scanCollectField.selectAll();
         } catch (Exception ex) {
-            scanFeedbackLabel.setText(i18n.t("common.warning") + " — " + ex.getMessage());
+            scanFeedbackLabel.setText(UiErrors.warning(ex, i18n));
             scanCollectField.selectAll();
         } finally {
             scanCollectField.requestFocusInWindow();
@@ -361,7 +361,7 @@ public final class TransportView extends JPanel implements NavigableView {
                     i18n.t("transport.moved_success", moved, choice.location().code()),
                     i18n.t("common.success"), JOptionPane.INFORMATION_MESSAGE);
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+            UiErrors.show(this, ex, i18n);
         }
     }
 
@@ -400,7 +400,7 @@ public final class TransportView extends JPanel implements NavigableView {
                     i18n.t("transport.moved_success", moved, choice.location().code()),
                     i18n.t("common.success"), JOptionPane.INFORMATION_MESSAGE);
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+            UiErrors.show(this, ex, i18n);
         }
     }
 

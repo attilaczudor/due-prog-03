@@ -322,7 +322,7 @@ public final class EditPackageDialog extends JDialog {
         } catch (Exception ex) {
             liveCodeLabel.setText("—");
             qrImageLabel.setIcon(null);
-            codeChangedHint.setText(ex.getMessage());
+            codeChangedHint.setText(UiErrors.format(ex, ctx.getI18n()));
         }
     }
 
@@ -356,7 +356,7 @@ public final class EditPackageDialog extends JDialog {
             }
             dispose();
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+            UiErrors.show(this, ex, i18n);
         }
     }
 

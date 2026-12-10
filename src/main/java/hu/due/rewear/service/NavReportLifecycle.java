@@ -1,5 +1,6 @@
 package hu.due.rewear.service;
 
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.NavReportState;
 
 import java.util.EnumMap;
@@ -45,7 +46,10 @@ public final class NavReportLifecycle {
 
     public static void require(NavReportState from, NavReportState to) {
         if (!allows(from, to)) {
-            throw new IllegalStateException("A NAV report cannot move from " + from + " to " + to);
+            throw UserFacingException.invalidState("error.nav.invalid_transition",
+                    "A NAV report cannot move from " + from + " to " + to,
+                    UserFacingException.key("nav.state." + from.name().toLowerCase(java.util.Locale.ROOT)),
+                    UserFacingException.key("nav.state." + to.name().toLowerCase(java.util.Locale.ROOT)));
         }
     }
 }

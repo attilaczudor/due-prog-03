@@ -2,6 +2,8 @@ package hu.due.rewear.ui;
 
 import hu.due.rewear.config.ThemeManager;
 
+import hu.due.rewear.i18n.UserFacingException;
+
 import javax.imageio.ImageIO;
 import javax.swing.Icon;
 import javax.swing.JComponent;
@@ -102,7 +104,7 @@ public final class AvatarBadge extends JComponent {
     public static byte[] encodeAvatarPng(File imageFile) throws IOException {
         BufferedImage src = ImageIO.read(imageFile);
         if (src == null) {
-            throw new IOException("Unsupported or unreadable image format.");
+            throw UserFacingException.io("error.image_unreadable", "Unsupported or unreadable image format.");
         }
         int size = Math.min(src.getWidth(), src.getHeight());
         int sx = (src.getWidth() - size) / 2;

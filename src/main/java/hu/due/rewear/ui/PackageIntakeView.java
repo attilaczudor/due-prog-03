@@ -334,7 +334,7 @@ public final class PackageIntakeView extends JPanel implements NavigableView {
                 refreshData();
             }
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+            UiErrors.show(this, ex, i18n);
         }
     }
 
@@ -442,7 +442,7 @@ public final class PackageIntakeView extends JPanel implements NavigableView {
         } catch (Exception ex) {
             generatedCodeValue.setText("—");
             qrImageLabel.setIcon(null);
-            decodedSummaryLabel.setText(ex.getMessage());
+            decodedSummaryLabel.setText(UiErrors.format(ex, ctx.getI18n()));
         }
     }
 

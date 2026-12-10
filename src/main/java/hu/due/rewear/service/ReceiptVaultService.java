@@ -1,6 +1,7 @@
 package hu.due.rewear.service;
 
 import hu.due.rewear.dao.InvoiceDao;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.Invoice;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,13 +41,14 @@ public final class ReceiptVaultService {
 
     String storeReceipt(Invoice invoice, Path source) throws IOException {
         if (!Files.isRegularFile(source) || !Files.isReadable(source) || Files.size(source) == 0) {
-            throw new IOException("Receipt must be a readable, non-empty file.");
+            throw UserFacingException.io("error.invoice.receipt_unreadable",
+                    "Receipt must be a readable, non-empty file.");
         }
         String name = source.getFileName().toString();
         int dot = name.lastIndexOf('.');
         String extension = dot < 0 ? "" : name.substring(dot).toLowerCase(Locale.ROOT);
         if (!java.util.Set.of(".pdf", ".png", ".jpg", ".jpeg").contains(extension)) {
-            throw new IOException("Choose a PDF, PNG, or JPEG receipt.");
+            throw UserFacingException.io("error.invoice.receipt_format", "Choose a PDF, PNG, or JPEG receipt.");
         }
         return InvoiceFiles.store(receiptsDir, invoice, extension, dest -> {
             Files.copy(source, dest, StandardCopyOption.REPLACE_EXISTING);
@@ -57,7 +59,8 @@ public final class ReceiptVaultService {
             };
             try (var input = Files.newInputStream(dest)) {
                 if (!java.util.Arrays.equals(input.readNBytes(expected.length), expected)) {
-                    throw new IOException("Receipt contents do not match the selected file format.");
+                    throw UserFacingException.io("error.invoice.receipt_mismatch",
+                            "Receipt contents do not match the selected file format.");
                 }
             }
         });
@@ -73,7 +76,8 @@ public final class ReceiptVaultService {
         String storedFileName = storeReceipt(inv, sourceFile);
         try {
             if (!invoiceDao.replaceAttachmentPath(invoiceId, inv.attachmentPath(), storedFileName)) {
-                throw new IOException("The invoice receipt changed. Reload the invoice and try again.");
+                throw UserFacingException.io("error.invoice.receipt_changed",
+                        "The invoice receipt changed. Reload the invoice and try again.");
             }
         } catch (IOException | RuntimeException ex) {
             deleteStoredReceipt(storedFileName);
@@ -96,7 +100,8 @@ public final class ReceiptVaultService {
                 .orElseThrow(() -> new IllegalArgumentException("Invoice not found: " + invoiceId));
         Optional<Path> existing = resolveAttachment(inv);
         if (!invoiceDao.replaceAttachmentPath(invoiceId, inv.attachmentPath(), null)) {
-            throw new IOException("The invoice receipt changed. Reload the invoice and try again.");
+            throw UserFacingException.io("error.invoice.receipt_changed",
+                    "The invoice receipt changed. Reload the invoice and try again.");
         }
         existing.ifPresent(this::deleteUnlinkedReceipt);
         LOG.info("Removed receipt attachment from invoice {}", inv.invoiceNumber());

@@ -4,6 +4,7 @@ import hu.due.rewear.config.AppContext;
 import hu.due.rewear.config.SchemaInitializer;
 import hu.due.rewear.config.TimestampUpgradeReport;
 import hu.due.rewear.i18n.I18nManager;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.service.BackupService;
 import hu.due.rewear.service.OnboardingService.CompanySetup;
 
@@ -256,7 +257,7 @@ public final class SetupWizardDialog extends JDialog {
             var timestamps = new SchemaInitializer(ctx.getDatabaseManager()).initialize();
             ctx.getOnboardingService().recordModeOfExistingDatabase();
             if (ctx.getOnboardingService().needsSetup()) {
-                throw new IllegalStateException(i18n.t("setup.restore.empty"));
+                throw UserFacingException.invalidState("setup.restore.empty", i18n.t("setup.restore.empty"));
             }
             return timestamps;
         });
@@ -284,8 +285,7 @@ public final class SetupWizardDialog extends JDialog {
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
                 } catch (ExecutionException ex) {
-                    Throwable cause = ex.getCause() == null ? ex : ex.getCause();
-                    warn(cause.getMessage() == null ? cause.toString() : cause.getMessage());
+                    warn(UiErrors.format(ex, ctx.getI18n()));
                 }
             }
         }.execute();

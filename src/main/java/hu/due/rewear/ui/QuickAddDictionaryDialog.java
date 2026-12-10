@@ -2,6 +2,7 @@ package hu.due.rewear.ui;
 
 import hu.due.rewear.config.AppContext;
 import hu.due.rewear.i18n.I18nManager;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.CurrencyCode;
 
 import javax.swing.BorderFactory;
@@ -162,7 +163,7 @@ public final class QuickAddDictionaryDialog extends JDialog {
                     BigDecimal eur = CurrencyCode.EUR.round(UiParse.decimal(priceEurField, i18n));
                     BigDecimal huf = CurrencyCode.HUF.round(UiParse.decimal(priceHufField, i18n));
                     if (eur.compareTo(BigDecimal.ZERO) < 0 || huf.compareTo(BigDecimal.ZERO) < 0) {
-                        throw new IllegalArgumentException(i18n.t("validation.prices_non_negative"));
+                        throw UserFacingException.of("validation.prices_non_negative");
                     }
                     yield ctx.getDictionaryDao().insertGarmentType(code, nameEn, nameHu, eur, huf);
                 }
@@ -170,7 +171,7 @@ public final class QuickAddDictionaryDialog extends JDialog {
                     BigDecimal eur = CurrencyCode.EUR.round(UiParse.decimal(priceEurField, i18n));
                     BigDecimal huf = CurrencyCode.HUF.round(UiParse.decimal(priceHufField, i18n));
                     if (eur.compareTo(BigDecimal.ZERO) < 0 || huf.compareTo(BigDecimal.ZERO) < 0) {
-                        throw new IllegalArgumentException(i18n.t("validation.prices_non_negative"));
+                        throw UserFacingException.of("validation.prices_non_negative");
                     }
                     yield ctx.getDictionaryDao().insertQualityGrade(code, nameEn, nameHu, eur, huf);
                 }
@@ -178,14 +179,14 @@ public final class QuickAddDictionaryDialog extends JDialog {
                     BigDecimal tare = UiParse.decimal(tareField, i18n);
                     BigDecimal maxW = UiParse.decimal(maxWeightField, i18n);
                     if (tare.compareTo(BigDecimal.ZERO) < 0 || maxW.compareTo(BigDecimal.ZERO) <= 0) {
-                        throw new IllegalArgumentException(i18n.t("validation.invalid_package_weights"));
+                        throw UserFacingException.of("validation.invalid_package_weights");
                     }
                     yield ctx.getDictionaryDao().insertPackageType(code, nameEn, nameHu, tare, maxW);
                 }
             };
             dispose();
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+            UiErrors.show(this, ex, i18n);
         }
     }
 }

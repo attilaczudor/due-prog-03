@@ -1,6 +1,7 @@
 package hu.due.rewear.service;
 
 import hu.due.rewear.dao.RoleModulePermissionDao;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.AppModule;
 import hu.due.rewear.model.RoleCode;
 import org.slf4j.Logger;
@@ -100,7 +101,8 @@ public final class RoleModuleService {
 
     private void requireSuperAdmin() {
         if (!session.isSuperAdmin()) {
-            throw new SecurityException("Only SUPER_ADMIN may modify role module permissions.");
+            throw UserFacingException.accessDenied("error.access_denied",
+                    "Only SUPER_ADMIN may modify role module permissions.");
         }
     }
 

@@ -4,6 +4,7 @@ import hu.due.rewear.config.DatabaseManager;
 import hu.due.rewear.dao.DaoException;
 import hu.due.rewear.dao.InventoryPackageDao;
 import hu.due.rewear.dao.WarehouseLocationDao;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.AppNotification;
 import hu.due.rewear.model.InventoryPackage;
 import hu.due.rewear.model.LocationType;
@@ -193,11 +194,13 @@ public final class TransportService {
             InventoryPackage pkg = packageDao.findById(conn, packageId)
                     .orElseThrow(() -> new IllegalArgumentException("Package not found: " + packageId));
             if (pkg.status() != PackageStatus.IN_STOCK) {
-                throw new IllegalStateException("This package is not awaiting putaway.");
+                throw UserFacingException.invalidState("error.transport.not_awaiting_putaway",
+                        "This package is not awaiting putaway.");
             }
             locationDao.findById(conn, pkg.locationId())
                     .filter(location -> location.active() && location.locationType() == LocationType.OPERATOR_STATION)
-                    .orElseThrow(() -> new IllegalStateException("The package is not at an operator station."));
+                    .orElseThrow(() -> UserFacingException.invalidState("error.transport.not_awaiting_putaway",
+                            "The package is not at an operator station."));
         }
         return inventoryService.relocatePackages(conn, packageIds, target.id(),
                 "Forklift putaway -> " + target.code(), driverUserId);
@@ -214,17 +217,19 @@ public final class TransportService {
     public StagingTask scanAndCollectForOrder(String rawQrCode, Long fallbackDispatchLocationId,
                                              long driverUserId, boolean enforceAssignedDriver) {
         if (rawQrCode == null || rawQrCode.isBlank()) {
-            throw new IllegalArgumentException("Scan or enter a package QR code.");
+            throw UserFacingException.invalidInput("error.order.scan_qr_required", "Scan or enter a package QR code.");
         }
         String qr = rawQrCode.trim();
         Long driverFilter = enforceAssignedDriver ? driverUserId : null;
         Map<Long, StagingTask> readyOrders = new LinkedHashMap<>();
         StagingTask result = db.executeInImmediateTransaction(conn -> {
-            long packageId = packageDao.findByQrCode(conn, qr).orElseThrow(() -> new IllegalArgumentException(
-                    "Package " + qr + " must match one eligible open order.")).id();
+            long packageId = packageDao.findByQrCode(conn, qr).orElseThrow(() -> UserFacingException.invalidInput(
+                    "error.transport.no_matching_order",
+                    "Package " + qr + " must match one eligible open order.", qr)).id();
             List<StagingTask> matches = queryStaging(conn, driverFilter, " AND ip.id = ?", packageId);
             if (matches.size() != 1) {
-                throw new IllegalArgumentException("Package " + qr + " must match one eligible open order.");
+                throw UserFacingException.invalidInput("error.transport.no_matching_order",
+                        "Package " + qr + " must match one eligible open order.", qr);
             }
             StagingTask task = matches.get(0);
             Long dockId = task.targetDispatchLocationId() != null
@@ -257,7 +262,8 @@ public final class TransportService {
                 }
                 List<StagingTask> matches = queryStaging(conn, driverFilter, " AND ip.id = ?", packageId);
                 if (matches.size() != 1) {
-                    throw new IllegalArgumentException("Package " + packageId + " must match one eligible open order.");
+                    throw UserFacingException.invalidInput("error.transport.no_matching_order",
+                            "Package " + packageId + " must match one eligible open order.", packageId);
                 }
                 count += stagePackage(conn, matches.get(0), targetDispatchLocationId, driverUserId, readyOrders);
             }
@@ -270,8 +276,9 @@ public final class TransportService {
     private int stagePackage(Connection conn, StagingTask task, long dockId, long driverUserId,
                              Map<Long, StagingTask> readyOrders) throws SQLException {
         if (task.targetDispatchLocationId() != null && task.targetDispatchLocationId() != dockId) {
-            throw new IllegalArgumentException("Order " + task.orderNumber() + " is assigned to "
-                    + task.targetDispatchLocationCode() + ".");
+            throw UserFacingException.invalidInput("error.transport.assigned_other_driver",
+                    "Order " + task.orderNumber() + " is assigned to " + task.targetDispatchLocationCode() + ".",
+                    task.orderNumber(), task.targetDispatchLocationCode());
         }
         try (var ps = conn.prepareStatement("""
                 SELECT 1 FROM orders o JOIN users u ON u.id=? JOIN roles r ON r.id=u.role_id
@@ -281,13 +288,17 @@ public final class TransportService {
             ps.setLong(1, driverUserId);
             ps.setLong(2, task.orderId());
             try (var rows = ps.executeQuery()) {
-                if (rows.next()) throw new IllegalStateException("This scheduled order belongs to another warehouse driver.");
+                if (rows.next()) {
+                    throw UserFacingException.invalidState("error.transport.belongs_other_driver",
+                            "This scheduled order belongs to another warehouse driver.");
+                }
             }
         }
         WarehouseLocation dock = requireActiveLocation(conn, dockId, LocationType.DISPATCH_ZONE);
         if (task.currentLocationId() != dock.id()
                 && dock.usedWeightKg().add(task.weightKg()).compareTo(dock.maxCapacityKg()) > 0) {
-            throw new IllegalStateException("Dispatch zone " + dock.code() + " has insufficient capacity.");
+            throw UserFacingException.invalidState("error.transport.dock_capacity",
+                    "Dispatch zone " + dock.code() + " has insufficient capacity.", dock.code());
         }
         int moved = inventoryService.relocatePackages(conn, List.of(task.packageId()), dock.id(),
                 "Forklift order collection -> " + dock.code(), driverUserId);
@@ -338,7 +349,8 @@ public final class TransportService {
             if (rs.next()) {
                 return rs.getLong(1);
             }
-            throw new IllegalStateException("No active dispatch zone is configured.");
+            throw UserFacingException.invalidState("error.transport.no_active_dock",
+                    "No active dispatch zone is configured.");
         }
     }
 

@@ -293,7 +293,7 @@ public final class RotaView extends JPanel implements NavigableView {
         try {
             workers = rota.plannableWorkers();
         } catch (RuntimeException ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), t("common.error"), JOptionPane.ERROR_MESSAGE);
+            UiErrors.show(this, ex, i18n);
             return;
         }
         JComboBox<Choice> worker = new JComboBox<>();

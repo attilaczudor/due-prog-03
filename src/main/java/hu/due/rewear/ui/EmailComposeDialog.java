@@ -124,7 +124,7 @@ final class EmailComposeDialog {
                     ctx.getEmailService().saveDraft(sender, to, cc, subjField.getText(), bodyArea.getText(), path);
                 }
             } catch (RuntimeException ex) {
-                JOptionPane.showMessageDialog(owner, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+                UiErrors.show(owner, ex, i18n);
                 continue;
             }
             onSaved.run();
@@ -146,7 +146,7 @@ final class EmailComposeDialog {
                 return;
             }
         } catch (IOException | SecurityException ex) {
-            JOptionPane.showMessageDialog(owner, folder + "\n" + ex.getMessage(),
+            JOptionPane.showMessageDialog(owner, folder + "\n" + UiErrors.format(ex, i18n),
                     i18n.t("docpreview.email.location"), JOptionPane.WARNING_MESSAGE);
             return;
         }

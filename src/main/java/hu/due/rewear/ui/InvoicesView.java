@@ -633,8 +633,7 @@ public final class InvoicesView extends JPanel implements NavigableView {
                         i18n.t("invoice.reminder.btn"), JOptionPane.INFORMATION_MESSAGE);
             }
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(owner, ex.getMessage(),
-                    i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+            UiErrors.show(owner, ex, i18n);
         }
     }
 
@@ -777,8 +776,12 @@ public final class InvoicesView extends JPanel implements NavigableView {
 
     private void showInvoiceActionError(Window owner, Exception error) {
         var i18n = ctx.getI18n();
-        String message = error instanceof SecurityException ? i18n.t("invoice.action_denied") : error.getMessage();
-        JOptionPane.showMessageDialog(owner, message, i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+        if (error instanceof SecurityException) {
+            JOptionPane.showMessageDialog(owner, i18n.t("invoice.action_denied"),
+                    i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        UiErrors.show(owner, error, i18n);
     }
 
     private void openInvoicePreview(Window owner, Invoice inv) {
@@ -817,8 +820,7 @@ public final class InvoicesView extends JPanel implements NavigableView {
                     },
                     saved -> JOptionPane.showMessageDialog(this, i18n.t("print.exported", saved.toAbsolutePath()),
                             i18n.t("common.success"), JOptionPane.INFORMATION_MESSAGE),
-                    ex -> JOptionPane.showMessageDialog(this, ex.getMessage(),
-                            i18n.t("common.error"), JOptionPane.ERROR_MESSAGE));
+                    ex -> UiErrors.show(this, ex, i18n));
         }
     }
 

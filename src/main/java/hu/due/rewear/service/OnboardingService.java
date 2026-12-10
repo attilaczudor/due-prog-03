@@ -9,6 +9,7 @@ import hu.due.rewear.dao.RoleDao;
 import hu.due.rewear.dao.SettingsDao;
 import hu.due.rewear.dao.UserDao;
 import hu.due.rewear.dao.WarehouseLocationDao;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.RoleCode;
 import hu.due.rewear.model.User;
 import hu.due.rewear.util.BusinessClock;
@@ -146,7 +147,8 @@ public final class OnboardingService {
                 try (PreparedStatement count = conn.prepareStatement("SELECT COUNT(*) FROM users");
                      var rs = count.executeQuery()) {
                     if (rs.next() && rs.getLong(1) > 0) {
-                        throw new IllegalStateException("This installation is already set up.");
+                        throw UserFacingException.invalidState("error.auth.already_setup",
+                                "This installation is already set up.");
                     }
                 }
                 long roleId = roleDao.ensure(conn, RoleCode.SUPER_ADMIN, "Super Administrator");
@@ -186,43 +188,51 @@ public final class OnboardingService {
     private Checked check(CompanySetup s, char[] password) {
         String company = trim(s.companyName());
         if (company.isEmpty()) {
-            throw new IllegalArgumentException("Company name is required.");
+            throw UserFacingException.invalidInput("validation.company_required", "Company name is required.");
         }
         if (company.length() > 120) {
-            throw new IllegalArgumentException("Company name is too long (120 characters at most).");
+            throw UserFacingException.invalidInput("error.auth.company_too_long",
+                    "Company name is too long (120 characters at most).");
         }
         String fullName = (trim(s.lastName()) + " " + trim(s.firstName())).trim();
         if (fullName.isEmpty()) {
-            throw new IllegalArgumentException("Enter the administrator's name.");
+            throw UserFacingException.invalidInput("error.auth.admin_name_required",
+                    "Enter the administrator's name.");
         }
         String username = trim(s.username());
         if (!USERNAME.matcher(username).matches()) {
-            throw new IllegalArgumentException(
+            throw UserFacingException.invalidInput("error.auth.username_format",
                     "Username must be 3-32 characters: letters, digits, dot, dash or underscore.");
         }
         String email = trim(s.email());
         if (!email.isEmpty() && !EMAIL.matcher(email).matches()) {
-            throw new IllegalArgumentException("That e-mail address does not look valid.");
+            throw UserFacingException.invalidInput("error.auth.email_invalid",
+                    "That e-mail address does not look valid.");
         }
         String plain = new String(password);
         if (plain.length() < MIN_PASSWORD_LENGTH) {
-            throw new IllegalArgumentException("Password must be at least " + MIN_PASSWORD_LENGTH + " characters long.");
+            throw UserFacingException.invalidInput("error.auth.password_min_length",
+                    "Password must be at least " + MIN_PASSWORD_LENGTH + " characters long.", MIN_PASSWORD_LENGTH);
         }
         if (plain.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
-            throw new IllegalArgumentException("Password is too long (72 bytes at most).");
+            throw UserFacingException.invalidInput("error.auth.password_too_long",
+                    "Password is too long (72 bytes at most).");
         }
         if (isForbiddenPassword(plain)) {
-            throw new IllegalArgumentException("That password is too common or is a published demo password.");
+            throw UserFacingException.invalidInput("error.auth.password_common",
+                    "That password is too common or is a published demo password.");
         }
         if (plain.toLowerCase(Locale.ROOT).contains(username.toLowerCase(Locale.ROOT))) {
-            throw new IllegalArgumentException("The password must not contain the username.");
+            throw UserFacingException.invalidInput("error.auth.password_contains_username",
+                    "The password must not contain the username.");
         }
         return new Checked(company, fullName, username, email);
     }
 
     private void requireFreshInstallation() {
         if (!needsSetup()) {
-            throw new IllegalStateException("This installation is already set up.");
+            throw UserFacingException.invalidState("error.auth.already_setup",
+                    "This installation is already set up.");
         }
     }
 

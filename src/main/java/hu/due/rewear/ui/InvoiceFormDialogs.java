@@ -3,6 +3,7 @@ package hu.due.rewear.ui;
 import hu.due.rewear.config.AppContext;
 import hu.due.rewear.config.ThemeManager;
 import hu.due.rewear.i18n.I18nManager;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.CurrencyCode;
 import hu.due.rewear.model.CurrencyDef;
 import hu.due.rewear.model.Customer;
@@ -204,11 +205,11 @@ final class InvoiceFormDialogs {
                 if (desc.isEmpty() && (priceStr.isEmpty() || "0".equals(priceStr))) {
                     continue;
                 }
-                if (desc.isEmpty()) throw new IllegalArgumentException(i18n.t("invoice.entry.line_description"));
+                if (desc.isEmpty()) throw UserFacingException.of("invoice.entry.line_description");
                 BigDecimal qty = UiParse.decimal(qtyStr, i18n);
                 BigDecimal price = UiParse.decimal(priceStr, i18n);
                 if (price.compareTo(BigDecimal.ZERO) < 0) {
-                    throw new IllegalArgumentException(i18n.t("validation.prices_non_negative"));
+                    throw UserFacingException.of("validation.prices_non_negative");
                 }
                 result.add(new InvoiceService.InvoiceLineInput(desc, qty, unit.isEmpty() ? "db" : unit, price));
             }
@@ -486,7 +487,7 @@ final class InvoiceFormDialogs {
                 existing = null;
                 orderLines.model.setRowCount(0);
                 refreshMode();
-                JOptionPane.showMessageDialog(owner, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+                UiErrors.show(owner, ex, i18n);
             }
         }
 
@@ -597,17 +598,17 @@ final class InvoiceFormDialogs {
                     if (orderMode() && existing != null) return Optional.of(existing);
                     long user = ctx.getSession().requireCurrentUser().id();
                     if (orderMode() && (reviewed == null || reviewed.items().isEmpty())) {
-                        throw new IllegalArgumentException(i18n.t("invoice.entry.order_required"));
+                        throw UserFacingException.of("invoice.entry.order_required");
                     }
                     TaxType tax = selectedTax();
-                    if (tax == null) throw new IllegalArgumentException(i18n.t("invoice.entry.tax_required"));
+                    if (tax == null) throw UserFacingException.of("invoice.entry.tax_required");
                     if (orderMode()) return Optional.of(ctx.getInvoiceService().saveReviewedOrder(reviewed, tax, user));
-                    if (partnerName.getText().isBlank()) throw new IllegalArgumentException(i18n.t("invoice.entry.partner_required"));
-                    if (!country().matches("[A-Z]{2}")) throw new IllegalArgumentException(i18n.t("invoice.entry.country_invalid"));
+                    if (partnerName.getText().isBlank()) throw UserFacingException.of("invoice.entry.partner_required");
+                    if (!country().matches("[A-Z]{2}")) throw UserFacingException.of("invoice.entry.country_invalid");
                     List<InvoiceService.InvoiceLineInput> lines = totalOnly.isSelected() ? List.of() : manualLines.parseLines(i18n);
                     BigDecimal net = totalOnly.isSelected() ? UiParse.optionalDecimal(totalNet, i18n) : null;
                     if (lines.isEmpty() && (net == null || net.signum() < 0)) {
-                        throw new IllegalArgumentException(i18n.t("invoice.entry.total_required"));
+                        throw UserFacingException.of("invoice.entry.total_required");
                     }
                     var partner = confirmPartner();
                     if (partner == null) continue;
@@ -628,7 +629,7 @@ final class InvoiceFormDialogs {
                     JOptionPane.showMessageDialog(owner, i18n.t("invoice.action_denied"),
                             i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
                 } catch (Exception ex) {
-                    JOptionPane.showMessageDialog(owner, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+                    UiErrors.show(owner, ex, i18n);
                 }
             }
             return Optional.empty();
@@ -639,7 +640,7 @@ final class InvoiceFormDialogs {
             if (partner == null) {
                 List<Customer> matches = ctx.getCustomerDao().findByTaxNumber(taxNumber.getText());
                 if (matches.size() > 1 || matches.stream().anyMatch(customer -> !customer.active())) {
-                    throw new IllegalArgumentException(i18n.t("invoice.entry.tax_match_multiple"));
+                    throw UserFacingException.of("invoice.entry.tax_match_multiple");
                 }
                 if (matches.size() == 1) {
                     Customer matched = matches.get(0);

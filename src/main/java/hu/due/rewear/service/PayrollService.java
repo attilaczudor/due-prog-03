@@ -1,6 +1,7 @@
 package hu.due.rewear.service;
 
 import hu.due.rewear.config.DatabaseManager;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.AppModule;
 import hu.due.rewear.model.RoleCode;
 import hu.due.rewear.util.BusinessClock;
@@ -109,7 +110,8 @@ public final class PayrollService {
     public void addDepartment(String name, Long sortingTeam) {
         actor();
         if (name == null || name.isBlank() || name.strip().length() > 80) {
-            throw new IllegalArgumentException("Enter a department name of up to 80 characters.");
+            throw UserFacingException.invalidInput("error.payroll.department_length",
+                    "Enter a department name of up to 80 characters.");
         }
         db.runInTransaction(conn -> update(conn, "INSERT INTO payroll_departments(name,sorting_team_id) VALUES (?,?)",
                 name.strip(), sortingTeam));
@@ -150,12 +152,15 @@ public final class PayrollService {
                     UPDATE payroll_shifts SET worker_id=?,work_day=?,department_id=?,role_code=?,
                       shift_basis_points=?,approved_bonus=?,saved_by=? WHERE id=?
                     """, worker, date.toString(), department, role.name(), share, approvedBonus ? 1 : 0, actor, shift) != 1) {
-                throw new IllegalStateException("Shift no longer exists.");
+                throw UserFacingException.invalidState("error.payroll.shift_missing", "Shift no longer exists.");
             }
             int total = query(conn, """
                     SELECT COALESCE(SUM(shift_basis_points),0) FROM payroll_shifts WHERE worker_id=? AND work_day=?
                     """, r -> r.getInt(1), worker, date.toString()).get(0);
-            if (total > 10_000) throw new IllegalArgumentException("A worker's shifts can total at most 100% in one day.");
+            if (total > 10_000) {
+                throw UserFacingException.invalidInput("error.payroll.day_total_exceeded",
+                        "A worker's shifts can total at most 100% in one day.");
+            }
         });
     }
 
@@ -186,12 +191,17 @@ public final class PayrollService {
     }
 
     private long actor() {
-        if (!session.canAccessModule(AppModule.PAYROLL)) throw new SecurityException("Payroll access is required.");
+        if (!session.canAccessModule(AppModule.PAYROLL)) {
+            throw UserFacingException.accessDenied("error.access_denied", "Payroll access is required.");
+        }
         return session.requireCurrentUser().id();
     }
 
     private static void validateMoney(long huf) {
-        if (huf < 0 || huf > 1_000_000_000L) throw new IllegalArgumentException("Enter a gross amount from 0 to 1,000,000,000 HUF.");
+        if (huf < 0 || huf > 1_000_000_000L) {
+            throw UserFacingException.invalidInput("error.payroll.gross_range",
+                    "Enter a gross amount from 0 to 1,000,000,000 HUF.");
+        }
     }
 
     private static int points(BigDecimal pct, boolean allowZero) {
@@ -199,7 +209,8 @@ public final class PayrollService {
             int value = pct.movePointRight(2).intValueExact();
             if (value >= (allowZero ? 0 : 1) && value <= 10000) return value;
         } catch (ArithmeticException ignored) { }
-        throw new IllegalArgumentException("Enter a percentage up to 100 with at most two decimal places.");
+        throw UserFacingException.invalidInput("error.payroll.percent_range",
+                "Enter a percentage up to 100 with at most two decimal places.");
     }
 
     private static long portion(long huf, int points) {

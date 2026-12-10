@@ -3,6 +3,7 @@ package hu.due.rewear.ui;
 import hu.due.rewear.config.AppContext;
 import hu.due.rewear.config.ThemeManager;
 import hu.due.rewear.i18n.I18nManager;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.CountryDirectory;
 import hu.due.rewear.model.CurrencyDef;
 import hu.due.rewear.model.Customer;
@@ -218,7 +219,7 @@ public final class CustomersView extends JPanel implements NavigableView {
         if (UiFormDialog.run(this, form, title, i18n, () -> {
             String company = nameF.getText().trim();
             if (company.isEmpty()) {
-                throw new IllegalArgumentException(i18n.t("validation.company_required"));
+                throw UserFacingException.of("validation.company_required");
             }
             PartnerType chosenType = typeCombo.getSelectedItem() instanceof TypeOption to ? to.type() : PartnerType.CUSTOMER;
             String chosenCountry = countryCombo.getSelectedItem() instanceof CountryItem ci ? ci.code() : "HU";

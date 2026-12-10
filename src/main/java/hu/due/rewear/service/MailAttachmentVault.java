@@ -1,5 +1,6 @@
 package hu.due.rewear.service;
 
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.util.BusinessClock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -109,20 +110,24 @@ public final class MailAttachmentVault {
      */
     public String store(Path source) throws IOException {
         if (source == null || !Files.isRegularFile(source) || !Files.isReadable(source)) {
-            throw new IllegalArgumentException("The attachment must be a readable file.");
+            throw UserFacingException.invalidInput("error.email.attachment_unreadable",
+                    "The attachment must be a readable file.");
         }
         String name = source.getFileName().toString();
         String extension = extensionOf(name);
         byte[] signature = ALLOWED.get(extension);
         if (signature == null) {
-            throw new IllegalArgumentException("Attachments must be " + allowedTypesDescription() + " files.");
+            throw UserFacingException.invalidInput("error.email.attachment_type",
+                    "Attachments must be " + allowedTypesDescription() + " files.", allowedTypesDescription());
         }
         long size = Files.size(source);
         if (size == 0) {
-            throw new IllegalArgumentException("The attachment is empty.");
+            throw UserFacingException.invalidInput("error.email.attachment_empty", "The attachment is empty.");
         }
         if (size > maxBytes) {
-            throw new IllegalArgumentException("The attachment is larger than " + (maxBytes / (1024 * 1024)) + " MB.");
+            long mb = maxBytes / (1024 * 1024);
+            throw UserFacingException.invalidInput("error.email.attachment_too_large",
+                    "The attachment is larger than " + mb + " MB.", mb);
         }
 
         String month = today.get().format(YEAR_MONTH);
@@ -247,7 +252,8 @@ public final class MailAttachmentVault {
         }
         try (InputStream in = Files.newInputStream(file)) {
             if (!Arrays.equals(in.readNBytes(signature.length), signature)) {
-                throw new IllegalArgumentException("The attachment's contents do not match its file type.");
+                throw UserFacingException.invalidInput("error.email.attachment_mismatch",
+                        "The attachment's contents do not match its file type.");
             }
         }
     }

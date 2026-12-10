@@ -2,6 +2,7 @@ package hu.due.rewear.ui;
 
 import hu.due.rewear.config.AppContext;
 import hu.due.rewear.config.ThemeManager;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.NavReport;
 import hu.due.rewear.model.NavReportState;
 import hu.due.rewear.model.NavSettings;
@@ -255,7 +256,7 @@ final class NavIntegrationPanel extends JPanel {
             ctx.getSettingsDao().saveNavSettings(new NavSettings(values));
             status.setText(readiness());
         } catch (RuntimeException ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), t("common.error"), JOptionPane.ERROR_MESSAGE);
+            UiErrors.show(this, ex, ctx.getI18n());
         }
     }
 
@@ -275,13 +276,13 @@ final class NavIntegrationPanel extends JPanel {
         for (var field : List.of(Field.SOFTWARE_ID, Field.SOFTWARE_NAME, Field.SOFTWARE_VERSION,
                 Field.DEVELOPER, Field.DEVELOPER_CONTACT)) {
             if (values.get(field).isBlank()) {
-                throw new IllegalArgumentException(t("nav.required", t("nav." + field.key())));
+                throw UserFacingException.of("nav.required", UserFacingException.key("nav." + field.key()));
             }
         }
         if (switchingOn) {
             for (var field : List.of(Field.TAX_NUMBER, Field.LOGIN)) {
                 if (values.get(field).isBlank()) {
-                    throw new IllegalArgumentException(t("nav.required", t("nav." + field.key())));
+                    throw UserFacingException.of("nav.required", UserFacingException.key("nav." + field.key()));
                 }
             }
         }
@@ -294,7 +295,7 @@ final class NavIntegrationPanel extends JPanel {
 
     private void check(boolean valid, String key) {
         if (!valid) {
-            throw new IllegalArgumentException(t(key));
+            throw UserFacingException.of(key);
         }
     }
 
@@ -305,10 +306,10 @@ final class NavIntegrationPanel extends JPanel {
         try {
             var credentials = new NavCredentials(new String(pass), new String(sign), new String(exchange));
             if (!credentials.isComplete()) {
-                throw new IllegalArgumentException(t("nav.credentials_required"));
+                throw UserFacingException.of("nav.credentials_required");
             }
             if (!credentials.hasUsableExchangeKey()) {
-                throw new IllegalArgumentException(t("nav.exchange_key_length"));
+                throw UserFacingException.of("nav.exchange_key_length");
             }
             ctx.getNavCredentialStore().save(credentials);
             password.setText("");
@@ -316,7 +317,7 @@ final class NavIntegrationPanel extends JPanel {
             exchangeKey.setText("");
             status.setText(t("nav.credentials_saved", ctx.getNavCredentialStore().file().toString()));
         } catch (RuntimeException ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), t("common.error"), JOptionPane.ERROR_MESSAGE);
+            UiErrors.show(this, ex, ctx.getI18n());
         } finally {
             // The characters are wiped rather than left for the garbage collector to get round to.
             Arrays.fill(pass, '\0');
@@ -384,8 +385,11 @@ final class NavIntegrationPanel extends JPanel {
     }
 
     private void showActionError(Throwable error) {
-        String message = error instanceof SecurityException ? t("nav.action_denied") : error.getMessage();
-        JOptionPane.showMessageDialog(this, message, t("common.error"), JOptionPane.ERROR_MESSAGE);
+        if (error instanceof SecurityException) {
+            JOptionPane.showMessageDialog(this, t("nav.action_denied"), t("common.error"), JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        UiErrors.show(this, error, ctx.getI18n());
     }
 
     private void showHistory() {

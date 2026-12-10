@@ -1,6 +1,7 @@
 package hu.due.rewear.ui;
 
 import hu.due.rewear.config.AppContext;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.RoleCode;
 import hu.due.rewear.service.PayrollService;
 import hu.due.rewear.service.PayrollService.Department;
@@ -105,7 +106,7 @@ final class PayrollView extends JPanel implements NavigableView {
                 run.run();
                 refreshData();
             } catch (RuntimeException ex) {
-                JOptionPane.showMessageDialog(this, ex.getMessage(), t("common.error"), JOptionPane.ERROR_MESSAGE);
+                UiErrors.show(this, ex, ctx.getI18n());
             }
         });
     }
@@ -267,7 +268,7 @@ final class PayrollView extends JPanel implements NavigableView {
     }
 
     private static <T> T choice(JComboBox<Option<T>> box) {
-        if (box.getSelectedIndex() < 0) throw new IllegalArgumentException("Select an available option.");
+        if (box.getSelectedIndex() < 0) throw UserFacingException.of("error.select_option");
         return box.getItemAt(box.getSelectedIndex()).value();
     }
 

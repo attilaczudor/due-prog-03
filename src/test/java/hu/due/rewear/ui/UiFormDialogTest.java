@@ -1,5 +1,7 @@
 package hu.due.rewear.ui;
 
+import hu.due.rewear.i18n.I18nManager;
+import hu.due.rewear.i18n.UserFacingException;
 import org.junit.jupiter.api.Test;
 
 import javax.swing.JTextField;
@@ -24,6 +26,8 @@ class UiFormDialogTest {
 
     @Test
     void runLoopRetriesAfterValidationErrorPreservingFieldInputUntilSuccess() {
+        I18nManager i18n = new I18nManager();
+        i18n.setLanguage("hu");
         JTextField companyField = new JTextField("");
         JTextField emailField = new JTextField("buyer@example.com");
         List<String> errors = new ArrayList<>();
@@ -42,20 +46,23 @@ class UiFormDialogTest {
                 },
                 () -> {
                     if (companyField.getText().isBlank()) {
-                        throw new IllegalArgumentException("Company name is required.");
+                        throw UserFacingException.of("validation.company_required");
                     }
                     saved.add(companyField.getText() + " <" + emailField.getText() + ">");
                 },
+                i18n,
                 errors::add);
 
         assertTrue(outcome);
         assertEquals(2, prompts.get());
-        assertEquals(List.of("Company name is required."), errors);
+        assertEquals(List.of(i18n.t("validation.company_required")), errors);
         assertEquals(List.of("Danube Textiles Kft. <buyer@example.com>"), saved);
     }
 
     @Test
     void runLoopStopsAndReturnsFalseWhenUserCancelsAfterAnError() {
+        I18nManager i18n = new I18nManager();
+        i18n.setLanguage("en");
         List<String> errors = new ArrayList<>();
         AtomicInteger prompts = new AtomicInteger();
         AtomicInteger attempts = new AtomicInteger();
@@ -64,38 +71,44 @@ class UiFormDialogTest {
                 () -> prompts.incrementAndGet() == 1,
                 () -> {
                     attempts.incrementAndGet();
-                    throw new IllegalStateException("Duplicate code");
+                    throw UserFacingException.invalidState("smart.duplicate", "Duplicate code");
                 },
+                i18n,
                 errors::add);
 
         assertFalse(outcome);
         assertEquals(2, prompts.get());
         assertEquals(1, attempts.get());
-        assertEquals(List.of("Duplicate code"), errors);
+        assertEquals(List.of(i18n.t("smart.duplicate")), errors);
     }
 
     @Test
-    void runLoopFallsBackToExceptionClassNameWhenMessageIsBlank() {
+    void runLoopFallsBackToUnexpectedErrorForUnlocalizedExceptions() {
+        I18nManager i18n = new I18nManager();
+        i18n.setLanguage("hu");
         List<String> errors = new ArrayList<>();
         AtomicInteger prompts = new AtomicInteger();
 
         boolean outcome = UiFormDialog.runLoop(
                 () -> prompts.incrementAndGet() == 1,
-                () -> { throw new IllegalStateException("   "); },
+                () -> { throw new IllegalStateException("raw internal failure"); },
+                i18n,
                 errors::add);
 
         assertFalse(outcome);
-        assertEquals(List.of("IllegalStateException"), errors);
+        assertEquals(List.of(i18n.t("common.unexpected_error")), errors);
     }
 
     @Test
     void runLoopReturnsFalseImmediatelyWhenUserCancelsOnFirstPrompt() {
+        I18nManager i18n = new I18nManager();
         List<String> errors = new ArrayList<>();
         AtomicInteger attempts = new AtomicInteger();
 
         boolean outcome = UiFormDialog.runLoop(
                 () -> false,
                 attempts::incrementAndGet,
+                i18n,
                 errors::add);
 
         assertFalse(outcome);

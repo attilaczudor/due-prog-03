@@ -5,6 +5,7 @@ import hu.due.rewear.dao.DictionaryDao;
 import hu.due.rewear.dao.InventoryPackageDao;
 import hu.due.rewear.dao.WarehouseLocationDao;
 import hu.due.rewear.i18n.I18nManager;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.*;
 import hu.due.rewear.util.BusinessClock;
 
@@ -145,16 +146,19 @@ public final class SortingService {
     public long receive(String reference, String material, String sourceArea, BigDecimal weightKg,
                         Long purchaseLotId) {
         User actor = actor();
-        require(management(actor), "Only warehouse management may receive raw stock.");
+        require(management(actor), "error.access_denied", "Only warehouse management may receive raw stock.");
         long weight = grams(weightKg, false);
         String label = reference == null ? "" : reference.strip();
         String what = material == null ? "" : material.strip();
         String area = sourceArea == null ? "" : sourceArea.strip();
-        require(!label.isEmpty() && label.length() <= 100, "Enter a lot reference of up to 100 characters.");
-        require(!what.isEmpty() && what.length() <= 120, "Enter the material of the lot (up to 120 characters).");
-        require(purchaseLotId != null || !area.isEmpty(),
+        require(!label.isEmpty() && label.length() <= 100, "error.sorting.lot_ref_length",
+                "Enter a lot reference of up to 100 characters.");
+        require(!what.isEmpty() && what.length() <= 120, "error.sorting.material_length",
+                "Enter the material of the lot (up to 120 characters).");
+        require(purchaseLotId != null || !area.isEmpty(), "error.sorting.area_length",
                 "Choose the purchase lot this material came from, or name the collection area.");
-        require(area.length() <= 120, "The collection area may be up to 120 characters.");
+        require(area.length() <= 120, "error.sorting.area_length",
+                "The collection area may be up to 120 characters.");
         long id = db.executeInTransaction(conn -> {
             String recordedArea = area;
             if (purchaseLotId != null) {
@@ -210,9 +214,10 @@ public final class SortingService {
     public void saveTeam(long teamId, String name, List<Long> helpers, long driver, long station, List<Long> sorters,
                          BigDecimal targetKg, BigDecimal bonusPercent) {
         User actor = actor();
-        require(management(actor), "Only warehouse management may manage sorting teams.");
+        require(management(actor), "error.access_denied", "Only warehouse management may manage sorting teams.");
         String label = name == null ? "" : name.strip();
-        require(!label.isEmpty() && label.length() <= 80, "Enter a team name of up to 80 characters.");
+        require(!label.isEmpty() && label.length() <= 80, "error.sorting.team_name_length",
+                "Enter a team name of up to 80 characters.");
         require(!sorters.isEmpty() && new HashSet<>(sorters).size() == sorters.size(),
                 "Choose one or more different sorting operators.");
         require(!helpers.isEmpty() && new HashSet<>(helpers).size() == helpers.size(),
@@ -258,8 +263,8 @@ public final class SortingService {
         long id = db.executeInTransaction(conn -> {
             Lot lot = first(query(conn, LOT_SELECT + " WHERE l.id=?", SortingService::mapLot, lotId),
                     "Select a raw material line.");
-            require(lot.stored(), "This raw material has not been stored yet.");
-            require(lot.availableGrams() > 0, "This raw material is used up.");
+            require(lot.stored(), "error.sorting.lot_not_stored", "This raw material has not been stored yet.");
+            require(lot.availableGrams() > 0, "error.sorting.lot_used_up", "This raw material is used up.");
             Team team = first(query(conn, """
                     SELECT t.* FROM sorting_teams t JOIN sorting_team_members m ON m.team_id=t.id WHERE m.sorter_id=?
                     """, r -> mapTeam(r, List.of(), List.of()), actor.id()), "Ask a manager to assign you to a sorting team.");
@@ -268,7 +273,7 @@ public final class SortingService {
                     SELECT h.helper_id FROM sorting_team_helpers h JOIN users u ON u.id=h.helper_id
                     JOIN roles role ON role.id=u.role_id WHERE h.team_id=? AND u.active=1 AND role.code='SORTING_HELPER'
                     """, row -> row.getLong(1), team.id());
-            require(!helpers.isEmpty(), "Assign an active helper to this sorting team.");
+            require(!helpers.isEmpty(), "error.sorting.helper_required", "Assign an active helper to this sorting team.");
             verifyStation(conn, team.stationId());
             long requestId = insertId(conn, """
                     INSERT INTO sorting_requests(sorter_id,team_id,driver_id,station_id,target_grams,
@@ -311,12 +316,12 @@ public final class SortingService {
         db.runInTransaction(conn -> {
             List<Long> called = query(conn, "SELECT requested_lot_id FROM sorting_requests WHERE id=? AND driver_id=?",
                     r -> nullableLong(r, "requested_lot_id"), requestId, actor.id());
-            require(!called.isEmpty(), "The request is unavailable.");
+            require(!called.isEmpty(), "error.sorting.request_unavailable", "The request is unavailable.");
             Long calledLot = called.get(0);
             require(calledLot == null || chosenLot == null || calledLot.equals(chosenLot),
                     "This request is for a different raw lot.");
             Long lotId = calledLot != null ? calledLot : chosenLot;
-            require(lotId != null, "Select the raw lot to deliver from.");
+            require(lotId != null, "error.sorting.lot_required", "Select the raw lot to deliver from.");
             require(changed(conn, """
                     UPDATE sorting_requests SET lot_id=?,delivered_grams=?,delivered_at=? WHERE id=? AND driver_id=?
                         AND delivered_at IS NULL AND cancelled_at IS NULL AND (requested_grams IS NULL OR requested_grams>=?)
@@ -333,7 +338,8 @@ public final class SortingService {
     public long reportBag(long requestId, long target, long garment, long grade, BigDecimal weightKg) {
         User actor = actor(RoleCode.SORTER);
         long weight = grams(weightKg, false);
-        require(weight % 10 == 0, "Enter finished bag weight with up to two decimal places for the QR label.");
+        require(weight % 10 == 0, "error.sorting.bag_weight_qr_decimals",
+                "Enter finished bag weight with up to two decimal places for the QR label.");
         long id = db.executeInTransaction(conn -> {
             List<Long> ids = query(conn, """
                     INSERT INTO sorting_bags(request_id,target_group_id,garment_type_id,quality_grade_id,weight_grams,reported_at)
@@ -503,12 +509,12 @@ public final class SortingService {
 
     private User actor(RoleCode role) {
         User actor = actor();
-        require(actor.roleCode() == role, "This action belongs to a different sorting role.");
+        require(actor.roleCode() == role, "error.access_denied", "This action belongs to a different sorting role.");
         return actor;
     }
 
     private User actor() {
-        require(session.canAccessModule(AppModule.SORTING), "Sorting access is required.");
+        require(session.canAccessModule(AppModule.SORTING), "error.access_denied", "Sorting access is required.");
         return session.requireCurrentUser();
     }
 
@@ -554,7 +560,8 @@ public final class SortingService {
             long amount = kg == null ? -1 : kg.movePointRight(3).longValueExact();
             if (amount >= (allowZero ? 0 : 1) && amount <= 1_000_000_000L) return amount;
         } catch (ArithmeticException ignored) { }
-        throw new IllegalArgumentException("Enter a valid weight in kg with up to three decimal places.");
+        throw UserFacingException.invalidInput("error.sorting.weight_decimals",
+                "Enter a valid weight in kg with up to three decimal places.");
     }
 
     private static int basisPoints(BigDecimal percent) {
@@ -562,7 +569,8 @@ public final class SortingService {
             int rate = percent.movePointRight(2).intValueExact();
             if (rate >= 0 && rate <= 10_000) return rate;
         } catch (ArithmeticException ignored) { }
-        throw new IllegalArgumentException("Enter a bonus percentage between 0 and 100.");
+        throw UserFacingException.invalidInput("error.sorting.bonus_range",
+                "Enter a bonus percentage between 0 and 100.");
     }
 
     /** Sorting records UTC instants; only the source of "now" is shared with the rest of the app. */
@@ -606,6 +614,10 @@ public final class SortingService {
 
     private static void require(boolean condition, String message) {
         if (!condition) throw new IllegalStateException(message);
+    }
+
+    private static void require(boolean condition, String key, String fallback, Object... args) {
+        if (!condition) throw UserFacingException.invalidState(key, fallback, args);
     }
 
     private static <T> T first(List<T> values, String message) {

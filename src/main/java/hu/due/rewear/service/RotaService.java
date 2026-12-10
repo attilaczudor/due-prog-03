@@ -4,6 +4,7 @@ import hu.due.rewear.config.DatabaseManager;
 import hu.due.rewear.dao.DaoDateUtil;
 import hu.due.rewear.dao.DaoException;
 import hu.due.rewear.dao.UserDao;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.AppModule;
 import hu.due.rewear.model.RoleCode;
 import hu.due.rewear.model.RotaShift;
@@ -136,21 +137,23 @@ public final class RotaService {
     public void planShift(long userId, LocalDate day, ShiftCode shift, int startMinute, int endMinute, String note) {
         User actor = requirePlanner();
         if (day == null || shift == null) {
-            throw new IllegalArgumentException("Choose a day and a shift.");
+            throw UserFacingException.invalidInput("error.rota.day_shift_required", "Choose a day and a shift.");
         }
         if (startMinute < 0 || startMinute > 1439 || endMinute < 0 || endMinute > 1439) {
-            throw new IllegalArgumentException("Shift times must fall inside a day.");
+            throw UserFacingException.invalidInput("error.rota.times_within_day",
+                    "Shift times must fall inside a day.");
         }
         String comment = note == null || note.isBlank() ? null : note.strip();
         if (comment != null && comment.length() > 200) {
-            throw new IllegalArgumentException("Keep the note under 200 characters.");
+            throw UserFacingException.invalidInput("error.rota.note_too_long", "Keep the note under 200 characters.");
         }
         db.runInTransaction(conn -> {
             try (PreparedStatement ps = conn.prepareStatement("SELECT active FROM users WHERE id=?")) {
                 ps.setLong(1, userId);
                 try (ResultSet rs = ps.executeQuery()) {
                     if (!rs.next() || rs.getInt(1) != 1) {
-                        throw new IllegalArgumentException("Choose an active worker.");
+                        throw UserFacingException.invalidInput("error.rota.active_worker_required",
+                                "Choose an active worker.");
                     }
                 }
             }
@@ -205,7 +208,7 @@ public final class RotaService {
 
     private User requireViewer() {
         if (!session.canAccessModule(AppModule.ROTA)) {
-            throw new IllegalStateException("Rota access is required.");
+            throw UserFacingException.invalidState("error.access_denied", "Rota access is required.");
         }
         return session.requireCurrentUser();
     }
@@ -213,7 +216,8 @@ public final class RotaService {
     private User requirePlanner() {
         User actor = requireViewer();
         if (!actor.roleCode().plansRota()) {
-            throw new IllegalStateException("Only a shift leader, production manager, HR or management may plan shifts.");
+            throw UserFacingException.invalidState("error.access_denied",
+                    "Only a shift leader, production manager, HR or management may plan shifts.");
         }
         return actor;
     }

@@ -239,8 +239,7 @@ public final class MessagesView extends JPanel implements NavigableView {
             messageInput.setText("");
             selectRoom(selectedRoom);
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(),
-                    ctx.getI18n().t("common.error"), JOptionPane.ERROR_MESSAGE);
+            UiErrors.show(this, ex, ctx.getI18n());
         }
     }
 

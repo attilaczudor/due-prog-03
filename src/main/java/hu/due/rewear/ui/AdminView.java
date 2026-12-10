@@ -435,12 +435,7 @@ public final class AdminView extends JPanel implements NavigableView {
                 refreshData();
                 return;
             } catch (Exception ex) {
-                String message = switch (String.valueOf(ex.getMessage())) {
-                    case "ADMIN_USER_EDIT_DENIED" -> i18n.t("admin.user.edit_denied");
-                    case "ADMIN_USER_CANNOT_DISABLE_SELF" -> i18n.t("admin.user.cannot_disable_self");
-                    default -> ex.getMessage();
-                };
-                JOptionPane.showMessageDialog(this, message, i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+                UiErrors.show(this, ex, i18n);
             } finally {
                 Arrays.fill(password, '\0');
                 Arrays.fill(confirmation, '\0');
@@ -484,7 +479,7 @@ public final class AdminView extends JPanel implements NavigableView {
             JOptionPane.showMessageDialog(this, i18n.t("print.exported", target.toAbsolutePath()),
                     i18n.t("common.success"), JOptionPane.INFORMATION_MESSAGE);
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+            UiErrors.show(this, ex, i18n);
         }
     }
 
@@ -581,8 +576,7 @@ public final class AdminView extends JPanel implements NavigableView {
     }
 
     private void showDatabaseTransferError(Throwable error) {
-        JOptionPane.showMessageDialog(this, error.getMessage(), ctx.getI18n().t("common.error"),
-                JOptionPane.ERROR_MESSAGE);
+        UiErrors.show(this, error, ctx.getI18n());
     }
 
     private void handleExportTranslations() {
@@ -598,7 +592,7 @@ public final class AdminView extends JPanel implements NavigableView {
             JOptionPane.showMessageDialog(this, i18n.t("print.exported", target.toAbsolutePath()),
                     i18n.t("common.success"), JOptionPane.INFORMATION_MESSAGE);
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+            UiErrors.show(this, ex, i18n);
         }
     }
 
@@ -617,7 +611,7 @@ public final class AdminView extends JPanel implements NavigableView {
             JOptionPane.showMessageDialog(this, i18n.t("admin.i18n.loaded", i18n.getAvailableLanguages()),
                     i18n.t("common.success"), JOptionPane.INFORMATION_MESSAGE);
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+            UiErrors.show(this, ex, i18n);
         }
     }
 
