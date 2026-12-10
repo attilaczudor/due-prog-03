@@ -48,17 +48,17 @@ public final class AuthService {
         try {
             Optional<User> userOpt = userDao.findByUsername(username.trim());
             if (userOpt.isEmpty()) {
-                LOG.warn("Login failed: unknown username '{}'", username.trim());
+                LOG.warn("Login failed: invalid credentials");
                 return new AuthResult(AuthStatus.INVALID_CREDENTIALS, null);
             }
             User user = userOpt.get();
-            if (!user.active()) {
-                LOG.warn("Login blocked: inactive user '{}'", user.username());
-                return new AuthResult(AuthStatus.INACTIVE_USER, null);
-            }
             if (!BCrypt.checkpw(plain, user.passwordHash())) {
-                LOG.warn("Login failed: invalid password for '{}'", user.username());
+                LOG.warn("Login failed: invalid credentials");
                 return new AuthResult(AuthStatus.INVALID_CREDENTIALS, null);
+            }
+            if (!user.active()) {
+                LOG.warn("Login blocked: inactive account");
+                return new AuthResult(AuthStatus.INACTIVE_USER, null);
             }
             session.login(user);
             LOG.info("User '{}' logged in with role {}", user.username(), user.roleCode());

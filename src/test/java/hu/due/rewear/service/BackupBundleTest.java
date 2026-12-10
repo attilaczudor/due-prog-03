@@ -412,4 +412,44 @@ class BackupBundleTest {
         assertTrue(hasGroup("TMP"), "The live database must be untouched");
         assertNoRestoreLeftovers();
     }
+
+    @Test
+    void backupsAndSnapshotsAreCreatedOwnerOnlyWhenPosixSupported() throws Exception {
+        setUp();
+        if (!Files.getFileStore(tempDir).supportsFileAttributeView(java.nio.file.attribute.PosixFileAttributeView.class)) {
+            return;
+        }
+        Path dbCopy = tempDir.resolve("owner-only.db");
+        Path zipCopy = tempDir.resolve("owner-only.zip");
+        backup.backupDatabase(dbCopy);
+        backup.backupBundle(zipCopy);
+
+        var expected = java.nio.file.attribute.PosixFilePermissions.fromString("rw-------");
+        assertEquals(expected, Files.getPosixFilePermissions(dbCopy), "Database backup must be owner-only");
+        assertEquals(expected, Files.getPosixFilePermissions(zipCopy), "Bundle backup must be owner-only");
+    }
+
+    @Test
+    void manifestSizesThatOverflowLongAreRejectedBeforeExtraction() throws Exception {
+        setUp();
+        String zeroHash = sha256(new byte[0]);
+        List<String> lines = new ArrayList<>();
+        lines.add("rewear-backup-bundle 1");
+        lines.add("created=test");
+        Map<String, byte[]> actual = new LinkedHashMap<>();
+        actual.put(BackupBundle.DATABASE, new byte[0]);
+        lines.add(zeroHash + "\t999999999999999\t" + BackupBundle.DATABASE);
+        // 10,000 * 999,999,999,999,999 > Long.MAX_VALUE and would wrap negative without overflow checking.
+        for (int i = 0; i < 10_000; i++) {
+            String name = "files/invoices/f" + i + ".pdf";
+            lines.add(zeroHash + "\t999999999999999\t" + name);
+            actual.put(name, new byte[0]);
+        }
+        Path zip = zipWithManifest("overflow.zip", lines, actual);
+
+        IOException ex = assertThrows(IOException.class, () -> backup.restoreBundle(zip));
+        assertTrue(ex.getMessage().contains("free disk space") || ex.getMessage().contains("too large"),
+                "Overflowing manifest total must fail size check before extraction: " + ex.getMessage());
+        assertNoRestoreLeftovers();
+    }
 }

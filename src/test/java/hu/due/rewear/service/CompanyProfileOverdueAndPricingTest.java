@@ -141,6 +141,26 @@ class CompanyProfileOverdueAndPricingTest {
     }
 
     @Test
+    void paymentReminderMailtoEncodesRecipientSoQueryParametersCannotBeInjected() {
+        CompanyProfile company = ctx.getSettingsDao().getCompanyProfile();
+        Invoice crafted = ctx.getInvoiceService().createManualInvoice(
+                InvoiceDirection.OUTGOING, InvoiceCategory.WHOLESALE_SALES, null, null,
+                "Crafted Buyer", "11111111-2-07", "2400 Dunaújváros",
+                "buyer@test.hu?bcc=spy@evil.test&subject=Fake#frag",
+                "Mixed Bales", new BigDecimal("10"), "kg", new BigDecimal("100"),
+                BigDecimal.ZERO, "EU-0", "EUR",
+                LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 15), InvoiceStatus.ISSUED, adminId);
+
+        String uri = ctx.getInvoiceService().buildPaymentReminderMailtoUri(crafted, company, ctx.getI18n());
+        int firstQuery = uri.indexOf('?');
+        assertTrue(firstQuery > "mailto:".length());
+        assertEquals(firstQuery, uri.lastIndexOf('?'), "Only one '?' query separator may appear in mailto URI: " + uri);
+        assertFalse(uri.contains("?bcc="), uri);
+        assertFalse(uri.contains("&bcc="), uri);
+        assertTrue(uri.startsWith("mailto:buyer@test.hu%3Fbcc%3Dspy@evil.test%26subject%3DFake%23frag?subject="), uri);
+    }
+
+    @Test
     void updatesNegotiatedOrderItemPriceAtomicallyAndBlocksShippedEdits() {
         Customer buyer = ctx.getCustomerDao().findBuyers(true).get(0);
         InventoryPackage bale = ctx.getPackageDao().findByFilter(null).stream()
