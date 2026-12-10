@@ -151,7 +151,7 @@ class ScreenWalkthroughTest {
         assumeFalse(GraphicsEnvironment.isHeadless(), "needs a display");
         I18nManager i18n = I18nManager.getInstance();
         i18n.loadBundledDefault();
-        ThemeManager.applyTheme(false);
+        SwingUtilities.invokeAndWait(() -> ThemeManager.applyTheme(false));
         AppContext ctx = new AppContext(new DatabaseManager(tempDir.resolve("walkthrough.db")),
                 new AppPreferences(tempDir.resolve("app.properties")), i18n);
         // Only the keys these screens ask for, not whatever ran before them in this JVM.
@@ -264,7 +264,7 @@ class ScreenWalkthroughTest {
         I18nManager i18n = I18nManager.getInstance();
         i18n.loadBundledDefault();
         i18n.setLanguage("en");
-        ThemeManager.applyTheme(false);
+        SwingUtilities.invokeAndWait(() -> ThemeManager.applyTheme(false));
         var ctx = new AppContext(new DatabaseManager(tempDir.resolve("admin.db")),
                 new AppPreferences(tempDir.resolve("admin.properties")), i18n,
                 step -> { }, AppContext.InitialData.AWAIT_SETUP);
@@ -370,6 +370,7 @@ class ScreenWalkthroughTest {
         var i18n = I18nManager.getInstance();
         i18n.loadBundledDefault();
         i18n.setLanguage("en");
+        SwingUtilities.invokeAndWait(() -> ThemeManager.applyTheme(false));
         var ctx = new AppContext(new DatabaseManager(tempDir.resolve("signing.db")),
                 new AppPreferences(tempDir.resolve("signing.properties")), i18n);
         var author = ctx.getUserDao().findByUsername("manager").orElseThrow();
@@ -399,12 +400,18 @@ class ScreenWalkthroughTest {
             AsyncUiRunner.awaitPending();
             SwingUtilities.invokeAndWait(() -> {
                 var frame = frameRef.get();
+                assertFalse(handovers.findById(older).orElseThrow().acknowledged(), "Opening the alert does not sign");
+                JButton sign = findSignButton(frame.getContentPane(), i18n.t("handover.pick_up"));
+                assertTrue(sign != null && sign.isEnabled());
+                sign.doClick();
+                assertEquals(incoming.id(), handovers.findById(older).orElseThrow().acknowledgedBy());
+            });
+            AsyncUiRunner.awaitPending();
+            SwingUtilities.invokeAndWait(() -> {
+                var frame = frameRef.get();
                 try {
-                    assertFalse(handovers.findById(older).orElseThrow().acknowledged(), "Opening the alert does not sign");
                     JButton sign = findSignButton(frame.getContentPane(), i18n.t("handover.pick_up"));
-                    assertTrue(sign != null && sign.isEnabled());
-                    sign.doClick();
-                    assertEquals(incoming.id(), handovers.findById(older).orElseThrow().acknowledgedBy());
+                    assertTrue(sign != null && !sign.isEnabled(), "Signed sheet must disable the sign button after async refresh");
                     if (System.getProperty("shot.dir") != null) {
                         ImageIO.write(paint(frame), "png",
                                 Path.of(System.getProperty("shot.dir"), "shift-handover-signed.png").toFile());
@@ -437,7 +444,7 @@ class ScreenWalkthroughTest {
         assumeFalse(GraphicsEnvironment.isHeadless(), "needs a display");
         I18nManager i18n = I18nManager.getInstance();
         i18n.loadBundledDefault();
-        ThemeManager.applyTheme(false);
+        SwingUtilities.invokeAndWait(() -> ThemeManager.applyTheme(false));
         var ctx = new AppContext(new DatabaseManager(tempDir.resolve("station.db")),
                 new AppPreferences(tempDir.resolve("station.properties")), i18n);
         ctx.getSession().login(ctx.getUserDao().findByUsername("prodlead").orElseThrow());
@@ -487,7 +494,7 @@ class ScreenWalkthroughTest {
         assumeFalse(GraphicsEnvironment.isHeadless(), "needs a display");
         var i18n = I18nManager.getInstance();
         i18n.loadBundledDefault();
-        ThemeManager.applyTheme(false);
+        SwingUtilities.invokeAndWait(() -> ThemeManager.applyTheme(false));
         var ctx = new AppContext(new DatabaseManager(tempDir.resolve("held.db")),
                 new AppPreferences(tempDir.resolve("held.properties")), i18n);
         var reviewer = ctx.getUserDao().findByUsername("prodlead").orElseThrow();
@@ -557,7 +564,7 @@ class ScreenWalkthroughTest {
         assumeFalse(GraphicsEnvironment.isHeadless(), "needs a display");
         I18nManager i18n = I18nManager.getInstance();
         i18n.loadBundledDefault();
-        ThemeManager.applyTheme(false);
+        SwingUtilities.invokeAndWait(() -> ThemeManager.applyTheme(false));
         AppContext ctx = new AppContext(new DatabaseManager(tempDir.resolve("fresh.db")),
                 new AppPreferences(tempDir.resolve("fresh.properties")), i18n,
                 step -> { }, AppContext.InitialData.AWAIT_SETUP);
