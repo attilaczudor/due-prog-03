@@ -60,6 +60,7 @@ class TranslationKeyUsageTest {
     void everyTranslationKeyAskedForByNameExists() throws IOException {
         Set<String> known = bundleKeys();
         List<String> missing = new ArrayList<>();
+        int checked = 0;
         for (Path file : sources()) {
             String[] lines = Files.readString(file, StandardCharsets.UTF_8).split("\n");
             for (int i = 0; i < lines.length; i++) {
@@ -68,7 +69,11 @@ class TranslationKeyUsageTest {
                     String key = matcher.group(1);
                     // A key that ends in a dot is a prefix the code completes at runtime, and one with no
                     // dot at all is some other single-argument t(...) rather than a lookup.
-                    if (key.endsWith(".") || !key.contains(".") || known.contains(key)) {
+                    if (key.endsWith(".") || !key.contains(".")) {
+                        continue;
+                    }
+                    checked++;
+                    if (known.contains(key)) {
                         continue;
                     }
                     missing.add(file + ":" + (i + 1) + "  " + key);
@@ -76,8 +81,41 @@ class TranslationKeyUsageTest {
             }
         }
 
+        assertTrue(checked > 200, "Expected to inspect hundreds of translation lookups, found " + checked);
         assertTrue(missing.isEmpty(), "Translation keys the bundle does not have, which render as [the.key]"
                 + " on screen:\n" + String.join("\n", missing));
+    }
+
+    @Test
+    void everyRuntimeEnumPrefixResolvesEveryEnumConstant() throws IOException {
+        Set<String> known = bundleKeys();
+        List<String> missing = new ArrayList<>();
+        checkEnumPrefix(known, missing, "role.", hu.due.rewear.model.RoleCode.values(), false);
+        checkEnumPrefix(known, missing, "status.package.", hu.due.rewear.model.PackageStatus.values(), false);
+        checkEnumPrefix(known, missing, "status.order.", hu.due.rewear.model.OrderStatus.values(), false);
+        checkEnumPrefix(known, missing, "status.invoice.", hu.due.rewear.model.InvoiceStatus.values(), false);
+        checkEnumPrefix(known, missing, "invoice.direction.", hu.due.rewear.model.InvoiceDirection.values(), false);
+        checkEnumPrefix(known, missing, "invoice.direction.short.", hu.due.rewear.model.InvoiceDirection.values(), false);
+        checkEnumPrefix(known, missing, "invoice.category.", hu.due.rewear.model.InvoiceCategory.values(), false);
+        checkEnumPrefix(known, missing, "movement.", hu.due.rewear.model.MovementType.values(), false);
+        checkEnumPrefix(known, missing, "location.type.", hu.due.rewear.model.LocationType.values(), false);
+        checkEnumPrefix(known, missing, "partners.type.", hu.due.rewear.model.PartnerType.values(), false);
+        checkEnumPrefix(known, missing, "rota.shift.", hu.due.rewear.model.RotaShift.ShiftCode.values(), false);
+        checkEnumPrefix(known, missing, "nav.state.", hu.due.rewear.model.NavReportState.values(), true);
+        checkEnumPrefix(known, missing, "startup.", hu.due.rewear.config.AppContext.StartupStep.values(), true);
+
+        assertTrue(missing.isEmpty(),
+                "Runtime enum translation keys missing from translations.csv:\n  " + String.join("\n  ", missing));
+    }
+
+    private static void checkEnumPrefix(Set<String> known, List<String> missing,
+                                        String prefix, Enum<?>[] constants, boolean lowerCase) {
+        for (Enum<?> constant : constants) {
+            String key = prefix + (lowerCase ? constant.name().toLowerCase(java.util.Locale.ROOT) : constant.name());
+            if (!known.contains(key)) {
+                missing.add(key);
+            }
+        }
     }
 
     /**

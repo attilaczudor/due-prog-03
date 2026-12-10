@@ -129,6 +129,24 @@ class ScreenWalkthroughTest {
     }
 
     @Test
+    void everyRoleHasAnActiveAccountInTheDemoWorkspace() {
+        I18nManager i18n = I18nManager.getInstance();
+        i18n.loadBundledDefault();
+        AppContext ctx = new AppContext(new DatabaseManager(tempDir.resolve("roles-headless.db")),
+                new AppPreferences(tempDir.resolve("roles-headless.properties")), i18n);
+        List<String> missing = new ArrayList<>();
+        for (RoleCode role : RoleCode.values()) {
+            boolean hasActive = ctx.getUserDao().findAll().stream()
+                    .anyMatch(candidate -> candidate.active() && candidate.roleCode() == role);
+            if (!hasActive) {
+                missing.add(role.name());
+            }
+        }
+        assertTrue(missing.isEmpty(),
+                "Every role must have an active demo account (checked headless too): " + missing);
+    }
+
+    @Test
     void everyScreenEveryRoleCanOpenIsDrawnWithoutFailing() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless(), "needs a display");
         I18nManager i18n = I18nManager.getInstance();
@@ -187,10 +205,12 @@ class ScreenWalkthroughTest {
                     }
                     String label = username + "/" + module.name().toLowerCase();
                     AtomicReference<Double> ink = new AtomicReference<>(-1.0);
+                    AtomicReference<String> actualView = new AtomicReference<>();
                     AtomicReference<Throwable> failure = new AtomicReference<>();
                     SwingUtilities.invokeAndWait(() -> {
                         try {
                             frame.navigateTo(module.viewKey());
+                            actualView.set(frame.currentViewKey());
                             frame.validate();
                             BufferedImage image = paint(frame);
                             ink.set(inkFraction(image));
@@ -204,6 +224,9 @@ class ScreenWalkthroughTest {
                     visited.add(label);
                     if (failure.get() != null) {
                         problems.add(label + " threw " + failure.get());
+                    } else if (!module.viewKey().equals(actualView.get())) {
+                        problems.add(label + " did not activate view " + module.viewKey()
+                                + " (current=" + actualView.get() + ")");
                     } else if (ink.get() < 0.02) {
                         problems.add(label + " drew almost nothing (" + ink.get() + ")");
                     }

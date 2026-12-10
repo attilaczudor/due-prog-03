@@ -602,6 +602,10 @@ public final class MainFrame extends JFrame implements LanguageChangeListener, T
         refreshSidebarBadges();
     }
 
+    String currentViewKey() {
+        return currentViewKey;
+    }
+
     private record BadgeSnapshot(int unreadNotifications,
                                  int unreadEmails,
                                  int unreadMessages,
