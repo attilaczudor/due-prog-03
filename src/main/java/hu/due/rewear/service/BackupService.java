@@ -79,10 +79,11 @@ public final class BackupService {
         if (absTarget.getParent() != null) {
             Files.createDirectories(absTarget.getParent());
         }
-        Path stagingDirectory = Files.createTempDirectory(absTarget.getParent(), ".rewear-backup-");
+        Path stagingDirectory = createOwnerOnlyTempDirectory(absTarget.getParent(), ".rewear-backup-");
         Path snapshot = stagingDirectory.resolve("snapshot.db");
         try {
             snapshotInto(snapshot);
+            restrictToOwner(snapshot);
             moveIntoPlace(snapshot, absTarget);
             LOG.info("SQLite database backed up to {}", absTarget);
         } finally {
@@ -124,6 +125,25 @@ public final class BackupService {
         }
     }
 
+    private static Path createOwnerOnlyTempDirectory(Path parent, String prefix) throws IOException {
+        try {
+            return Files.createTempDirectory(parent, prefix,
+                    java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
+                            java.nio.file.attribute.PosixFilePermissions.fromString("rwx------")));
+        } catch (UnsupportedOperationException ex) {
+            return Files.createTempDirectory(parent, prefix);
+        }
+    }
+
+    private static void restrictToOwner(Path file) {
+        try {
+            Files.setPosixFilePermissions(file,
+                    java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
+        } catch (UnsupportedOperationException | IOException ex) {
+            LOG.debug("Could not restrict permissions on backup file {}: {}", file, ex.getMessage());
+        }
+    }
+
     private Path dataDirectory() {
         return db.getDatabasePath().toAbsolutePath().normalize().getParent();
     }
@@ -157,12 +177,14 @@ public final class BackupService {
             throw new IllegalArgumentException("Backup destination cannot overwrite the active database file.");
         }
         Files.createDirectories(absTarget.getParent());
-        Path staging = Files.createTempDirectory(absTarget.getParent(), ".rewear-backup-");
+        Path staging = createOwnerOnlyTempDirectory(absTarget.getParent(), ".rewear-backup-");
         try {
             Path snapshot = staging.resolve("snapshot.db");
             snapshotInto(snapshot);
+            restrictToOwner(snapshot);
             Path bundle = staging.resolve("bundle.zip");
             BackupBundle.Written written = BackupBundle.write(bundle, snapshot, dataDir);
+            restrictToOwner(bundle);
             moveIntoPlace(bundle, absTarget);
             LOG.info("Full backup written to {} ({} documents, {} bytes)", absTarget, written.files(), written.bytes());
             return new BundleBackup(absTarget, written.files(), written.bytes());

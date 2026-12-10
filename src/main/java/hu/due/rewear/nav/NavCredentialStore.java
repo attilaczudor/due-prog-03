@@ -81,22 +81,33 @@ public final class NavCredentialStore {
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            // The file is created with owner-only permissions from the start rather than widened and then
-            // narrowed, so there is no moment in which another account could read it.
-            if (!Files.exists(file)) {
-                try {
-                    Files.createFile(file, PosixFilePermissions.asFileAttribute(OWNER_ONLY));
-                } catch (UnsupportedOperationException ex) {
-                    Files.createFile(file);
-                }
-            }
-            try (var out = Files.newOutputStream(file)) {
-                props.store(out, "ReWear WMS — NAV technical user. Keep this file private; it is not backed up.");
+            // Write to an owner-only sibling temporary file and replace atomically, so there is no window
+            // where rewritten credentials are partially written or visible under wider permissions.
+            Path tempDir = parent != null ? parent : Path.of(".");
+            Path staged;
+            try {
+                staged = Files.createTempFile(tempDir, ".nav-cred-", ".tmp",
+                        PosixFilePermissions.asFileAttribute(OWNER_ONLY));
+            } catch (UnsupportedOperationException ex) {
+                staged = Files.createTempFile(tempDir, ".nav-cred-", ".tmp");
             }
             try {
-                Files.setPosixFilePermissions(file, OWNER_ONLY);
-            } catch (UnsupportedOperationException ex) {
-                log.warn("This platform cannot restrict the NAV credentials file to its owner: {}", file);
+                try (var out = Files.newOutputStream(staged)) {
+                    props.store(out, "ReWear WMS — NAV technical user. Keep this file private; it is not backed up.");
+                }
+                try {
+                    Files.setPosixFilePermissions(staged, OWNER_ONLY);
+                } catch (UnsupportedOperationException ex) {
+                    log.warn("This platform cannot restrict the NAV credentials file to its owner: {}", file);
+                }
+                try {
+                    Files.move(staged, file, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                            java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                } catch (java.nio.file.AtomicMoveNotSupportedException ex) {
+                    Files.move(staged, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
+            } finally {
+                Files.deleteIfExists(staged);
             }
         } catch (IOException ex) {
             throw new UncheckedIOException("Could not write the NAV credentials file", ex);

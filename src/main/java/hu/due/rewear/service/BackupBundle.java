@@ -10,6 +10,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -46,6 +48,7 @@ final class BackupBundle {
     private static final String FORMAT_LINE = "rewear-backup-bundle 1";
     private static final int MAX_MANIFEST_BYTES = 16 * 1024 * 1024;
     private static final int BUFFER = 64 * 1024;
+    private static final Set<PosixFilePermission> OWNER_FILE = PosixFilePermissions.fromString("rw-------");
 
     record Written(int files, long bytes) { }
 
@@ -69,6 +72,7 @@ final class BackupBundle {
         manifest.add("created=" + BusinessClock.now());
         int files = 0;
         long bytes = 0;
+        createOwnerOnlyFile(zipFile);
         try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(zipFile))) {
             bytes += addEntry(zip, DATABASE, databaseSnapshot, manifest);
             for (String folder : FOLDERS) {
@@ -125,7 +129,14 @@ final class BackupBundle {
                 throw new IOException("Backup bundle does not contain a database.");
             }
 
-            long total = declared.values().stream().mapToLong(Declared::size).sum();
+            long total = 0L;
+            for (Declared entry : declared.values()) {
+                try {
+                    total = Math.addExact(total, entry.size());
+                } catch (ArithmeticException ex) {
+                    throw new IOException("Backup bundle is too large to restore.", ex);
+                }
+            }
             long usable = Files.getFileStore(root).getUsableSpace();
             if (total > usable) {
                 throw new IOException("Not enough free disk space to restore this backup (" + total + " bytes needed).");
@@ -148,6 +159,22 @@ final class BackupBundle {
     private static boolean isScratch(Path file) {
         String name = file.getFileName().toString();
         return name.startsWith(".rewear-") || name.endsWith(".tmp");
+    }
+
+    private static void createOwnerOnlyFile(Path file) throws IOException {
+        if (!Files.exists(file)) {
+            try {
+                Files.createFile(file, PosixFilePermissions.asFileAttribute(OWNER_FILE));
+                return;
+            } catch (UnsupportedOperationException ignored) {
+                // Non-POSIX filesystem
+            }
+        }
+        try {
+            Files.setPosixFilePermissions(file, OWNER_FILE);
+        } catch (UnsupportedOperationException | IOException ignored) {
+            // Non-POSIX filesystem or file not yet created
+        }
     }
 
     private static long addEntry(ZipOutputStream zip, String name, Path file, List<String> manifest) throws IOException {

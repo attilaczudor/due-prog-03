@@ -727,9 +727,27 @@ public final class InvoiceService {
                 iban,
                 effectiveCompany.name());
 
-        return "mailto:" + recipient
+        return "mailto:" + encodeMailtoRecipient(recipient)
                 + "?subject=" + encodeMailParam(subject)
                 + "&body=" + encodeMailParam(body);
+    }
+
+    private static String encodeMailtoRecipient(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        String cleaned = raw.trim().replace("\r", "").replace("\n", "");
+        StringBuilder out = new StringBuilder(cleaned.length());
+        for (byte b : cleaned.getBytes(StandardCharsets.UTF_8)) {
+            int ch = b & 0xFF;
+            if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')
+                    || ch == '@' || ch == '.' || ch == '_' || ch == '+' || ch == '-') {
+                out.append((char) ch);
+            } else {
+                out.append(String.format(Locale.ROOT, "%%%02X", ch));
+            }
+        }
+        return out.toString();
     }
 
     private static String encodeMailParam(String raw) {

@@ -96,4 +96,49 @@ class NavSigningTest {
             assertTrue(id.matches("[+a-zA-Z0-9_]{1,30}"), "Unacceptable request id: " + id);
         }
     }
+
+    @Test
+    void navResponsesRejectsDoctypeAndExternalEntities() {
+        String xxe = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                + "<!DOCTYPE foo [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]>"
+                + "<GeneralResponse><result>&xxe;</result></GeneralResponse>";
+
+        assertThrows(NavException.class, () -> NavResponses.parse(xxe));
+    }
+
+    @Test
+    void navCredentialStoreReplacesExistingFileAtomicallyWithOwnerOnlyPermissions(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        java.nio.file.Path credFile = dir.resolve("nav-credentials.properties");
+        java.nio.file.Files.writeString(credFile, "password=old\n");
+        boolean posix = java.nio.file.Files.getFileStore(dir)
+                .supportsFileAttributeView(java.nio.file.attribute.PosixFileAttributeView.class);
+        if (posix) {
+            java.nio.file.Files.setPosixFilePermissions(credFile,
+                    java.nio.file.attribute.PosixFilePermissions.fromString("rw-r--r--"));
+        }
+        Object keyBefore = java.nio.file.Files.readAttributes(
+                credFile, java.nio.file.attribute.BasicFileAttributes.class).fileKey();
+
+        NavCredentialStore store = new NavCredentialStore(credFile);
+        store.save(new NavCredentials("new-pass", "new-sign", "new-exch"));
+
+        NavCredentials loaded = store.load();
+        assertEquals("new-pass", loaded.password());
+        assertEquals("new-sign", loaded.signKey());
+        assertEquals("new-exch", loaded.exchangeKey());
+        if (posix) {
+            assertEquals(java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"),
+                    java.nio.file.Files.getPosixFilePermissions(credFile));
+            Object keyAfter = java.nio.file.Files.readAttributes(
+                    credFile, java.nio.file.attribute.BasicFileAttributes.class).fileKey();
+            if (keyBefore != null && keyAfter != null) {
+                org.junit.jupiter.api.Assertions.assertNotEquals(keyBefore, keyAfter,
+                        "Saving credentials must atomically replace via a fresh owner-only temp file");
+            }
+        }
+        try (var stream = java.nio.file.Files.list(dir)) {
+            assertEquals(List.of(credFile), stream.toList(), "No temporary files should remain after atomic save");
+        }
+    }
 }

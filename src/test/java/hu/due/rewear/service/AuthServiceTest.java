@@ -84,6 +84,34 @@ class AuthServiceTest {
     }
 
     @Test
+    void failedLoginHidesInactiveAccountExistenceAndDoesNotLogUnknownUsername() {
+        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(AuthService.class);
+        var appender = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            AuthService.AuthResult unknown = authService.login("AccidentalSecretPass!", "x".toCharArray());
+            assertEquals(AuthService.AuthStatus.INVALID_CREDENTIALS, unknown.status());
+            assertTrue(appender.list.stream().noneMatch(e -> e.getFormattedMessage().contains("AccidentalSecretPass!")),
+                    "Unknown username input must not be echoed into log files");
+
+            long operatorRoleId = roleDao.findByCode(RoleCode.OPERATOR).orElseThrow().id();
+            authService.login("admin", "admin123".toCharArray());
+            authService.createUser("disabled_probe", "correct123", "Disabled Probe", operatorRoleId, false);
+            authService.logout();
+
+            AuthService.AuthResult wrongPass = authService.login("disabled_probe", "wrongpass".toCharArray());
+            assertEquals(AuthService.AuthStatus.INVALID_CREDENTIALS, wrongPass.status(),
+                    "Wrong password on an inactive account must not disclose that the account exists");
+
+            AuthService.AuthResult rightPass = authService.login("disabled_probe", "correct123".toCharArray());
+            assertEquals(AuthService.AuthStatus.INACTIVE_USER, rightPass.status());
+        } finally {
+            logger.detachAppender(appender);
+        }
+    }
+
+    @Test
     void supportsPasswordChangeAndPersistsUiPreferences() {
         long adminId = userDao.findByUsername("admin").orElseThrow().id();
         assertFalse(authService.changePassword(adminId, "wrong", "newPass123"));
