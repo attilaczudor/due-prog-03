@@ -205,7 +205,7 @@ public final class InventoryPackageDao {
         try (Connection conn = db.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
-            return rs.getInt(1);
+            return rs.next() ? rs.getInt(1) : 0;
         } catch (SQLException e) {
             throw new DaoException("Failed to count the putaway queue", e);
         }
@@ -219,8 +219,8 @@ public final class InventoryPackageDao {
         StringBuilder sql = new StringBuilder(" WHERE 1=1 ");
         if (filter != null) {
             if (filter.qrSearch() != null && !filter.qrSearch().isBlank()) {
-                sql.append(" AND (upper(ip.qr_code) LIKE upper(?) OR lower(COALESCE(ip.notes, '')) LIKE lower(?)) ");
-                String pattern = "%" + filter.qrSearch().trim() + "%";
+                sql.append(" AND (upper(ip.qr_code) LIKE upper(?) ESCAPE '\\' OR lower(COALESCE(ip.notes, '')) LIKE lower(?) ESCAPE '\\') ");
+                String pattern = "%" + escapeLike(filter.qrSearch().trim()) + "%";
                 params.add(pattern);
                 params.add(pattern);
             }
@@ -250,6 +250,12 @@ public final class InventoryPackageDao {
             }
         }
         return sql.toString();
+    }
+
+    private static String escapeLike(String value) {
+        return value.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
     }
 
     public List<InventoryPackage> findByFilter(PackageFilter filter) {

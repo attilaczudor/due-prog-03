@@ -365,4 +365,45 @@ class ChangeLogTest {
                 "The log is part of the data, not of the installation");
         assertEquals(log.latestSequence(), reopened.getChangeLogDao().latestSequence());
     }
+
+    @Test
+    void startupHousekeepingClearsAnyStaleSessionActorBeforeEscalatingIssues() throws SQLException {
+        // Leave operator signed in when the application closes without calling logout().
+        ctx.getSession().login(operator);
+        var shiftLead = ctx.getUserDao().findByUsername("shiftlead").orElseThrow();
+        String staleAt = hu.due.rewear.dao.DaoDateUtil.format(BusinessClock.now().minusHours(72));
+        String dueOn = BusinessClock.today().toString();
+        ctx.getDatabaseManager().runInTransaction(conn -> {
+            long handoverId;
+            try (var stmt = conn.createStatement();
+                 var rs = stmt.executeQuery("SELECT MAX(id) FROM shift_handovers")) {
+                assertTrue(rs.next() && rs.getLong(1) > 0);
+                handoverId = rs.getLong(1);
+            }
+            try (var ps = conn.prepareStatement("""
+                    INSERT INTO shift_handover_issues
+                        (handover_id, summary, owner_id, due_on, state, created_at)
+                    VALUES (?, 'Overdue startup escalation check', ?, ?, 'OPEN', ?)
+                    """)) {
+                ps.setLong(1, handoverId);
+                ps.setLong(2, shiftLead.id());
+                ps.setString(3, dueOn);
+                ps.setString(4, staleAt);
+                ps.executeUpdate();
+            }
+        });
+        long beforeStartup = log.latestSequence();
+
+        // Reopening the workspace without anyone logging in triggers automatic escalation.
+        AppContext reopened = open("log");
+        List<ChangeLogDao.Change> startupChanges = reopened.getChangeLogDao().since(beforeStartup, 100);
+        List<ChangeLogDao.Change> issueUpdates = startupChanges.stream()
+                .filter(c -> "shift_handover_issues".equals(c.tableName())
+                        && c.operation() == ChangeLogDao.Operation.UPDATE)
+                .toList();
+
+        assertFalse(issueUpdates.isEmpty(), "Startup housekeeping should escalate the stale handover issue");
+        assertTrue(issueUpdates.stream().allMatch(c -> c.userId() == null),
+                "Automatic startup escalation must not be attributed to the previous session's user: " + issueUpdates);
+    }
 }

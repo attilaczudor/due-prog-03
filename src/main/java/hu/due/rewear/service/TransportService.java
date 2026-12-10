@@ -119,7 +119,7 @@ public final class TransportService {
                 ps.setLong(1, driverId);
             }
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.getInt(1);
+                return rs.next() ? rs.getInt(1) : 0;
             }
         } catch (SQLException e) {
             throw new DaoException("Failed to count pending staging tasks", e);
@@ -318,7 +318,7 @@ public final class TransportService {
             ps.setLong(1, orderId);
             ps.setLong(2, dockId);
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.getBoolean(1);
+                return rs.next() && rs.getBoolean(1);
             }
         }
     }
