@@ -56,6 +56,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Administrator-only console providing:
@@ -65,6 +67,7 @@ import java.util.function.Consumer;
  */
 public final class AdminView extends JPanel implements NavigableView {
 
+    private static final Logger LOG = LoggerFactory.getLogger(AdminView.class);
     private static final DateTimeFormatter DT_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final DateTimeFormatter FILE_TS = DateTimeFormatter.ofPattern("yyyyMMdd-HHmm");
 
@@ -636,7 +639,9 @@ public final class AdminView extends JPanel implements NavigableView {
             if (Files.exists(dbPath)) {
                 kb = Math.max(1, Files.size(dbPath) / 1024);
             }
-        } catch (Exception ignored) {
+        } catch (java.io.IOException | SecurityException sizeUnreadable) {
+            // The size is information only: the label shows 0 KB and the reason is in the log.
+            LOG.warn("Could not read the size of the database file {}", dbPath, sizeUnreadable);
         }
         dbInfoLabel.setText(ctx.getI18n().t("admin.db.file_info", dbPath.toString(), Long.toString(kb)));
 

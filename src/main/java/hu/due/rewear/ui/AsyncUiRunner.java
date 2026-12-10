@@ -83,17 +83,7 @@ public final class AsyncUiRunner {
             @Override
             protected void done() {
                 try {
-                    T result = get();
-                    if (onSuccess != null) {
-                        onSuccess.accept(result);
-                    }
-                } catch (InterruptedException ie) {
-                    Thread.currentThread().interrupt();
-                } catch (ExecutionException ee) {
-                    Throwable cause = ee.getCause() != null ? ee.getCause() : ee;
-                    if (onError != null) {
-                        onError.accept(cause);
-                    }
+                    deliver(this, onSuccess, onError);
                 } finally {
                     setWaitCursor(owner, false);
                     IN_FLIGHT.remove(this);
@@ -131,17 +121,7 @@ public final class AsyncUiRunner {
                     if (counter.get() != myGen) {
                         return; // Superseded by a newer request for the same key
                     }
-                    T result = get();
-                    if (onSuccess != null) {
-                        onSuccess.accept(result);
-                    }
-                } catch (InterruptedException ie) {
-                    Thread.currentThread().interrupt();
-                } catch (ExecutionException ee) {
-                    Throwable cause = ee.getCause() != null ? ee.getCause() : ee;
-                    if (onError != null) {
-                        onError.accept(cause);
-                    }
+                    deliver(this, onSuccess, onError);
                 } finally {
                     setWaitCursor(owner, false);
                     IN_FLIGHT.remove(this);
@@ -150,6 +130,51 @@ public final class AsyncUiRunner {
         };
         IN_FLIGHT.add(worker);
         worker.execute();
+    }
+
+    /**
+     * Hands a finished worker's outcome to the caller on the EDT.
+     *
+     * <p>A failure of the success handler itself — a screen that cannot show the result it was given — goes to
+     * {@code onError} like a failure of the work, so the user sees it in the same place. A failure with nowhere
+     * to go (no {@code onError}, or {@code onError} failing in turn) is handed to the thread's uncaught-exception
+     * handler, which logs and shows it. It is not thrown: Swing runs the completions of several workers in one
+     * batch, and an exception escaping one of them would skip the others. A cancelled worker delivers nothing.
+     */
+    private static <T> void deliver(SwingWorker<T, Void> worker, Consumer<T> onSuccess, Consumer<Throwable> onError) {
+        T result;
+        try {
+            result = worker.get();
+        } catch (CancellationException cancelled) {
+            return;
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+            return;
+        } catch (ExecutionException ee) {
+            fail(ee.getCause() != null ? ee.getCause() : ee, onError);
+            return;
+        }
+        if (onSuccess == null) {
+            return;
+        }
+        try {
+            onSuccess.accept(result);
+        } catch (RuntimeException successFailure) {
+            fail(successFailure, onError);
+        }
+    }
+
+    private static void fail(Throwable error, Consumer<Throwable> onError) {
+        if (onError != null) {
+            try {
+                onError.accept(error);
+                return;
+            } catch (RuntimeException errorHandlerFailure) {
+                error = errorHandlerFailure;
+            }
+        }
+        Thread current = Thread.currentThread();
+        current.getUncaughtExceptionHandler().uncaughtException(current, error);
     }
 
     private static void setWaitCursor(Component owner, boolean waiting) {
