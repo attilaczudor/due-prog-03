@@ -291,7 +291,7 @@ public final class MainFrame extends JFrame implements LanguageChangeListener, T
         btn.setMargin(new java.awt.Insets(0, 0, 0, 0));
     }
 
-    private void rebuildSidebarNavigation() {
+    void rebuildSidebarNavigation() {
         navList.removeAll();
         navButtons.clear();
         navGroup = new ButtonGroup();
@@ -318,15 +318,15 @@ public final class MainFrame extends JFrame implements LanguageChangeListener, T
 
         navList.add(Box.createVerticalGlue());
 
-        if (currentViewKey != null && !navButtons.containsKey(currentViewKey)) {
-            currentViewKey = VIEW_DASHBOARD;
-            cardLayout.show(contentHost, VIEW_DASHBOARD);
-        }
-        if (currentViewKey != null && navButtons.containsKey(currentViewKey)) {
+        boolean currentModuleDropped = currentViewKey != null && !navButtons.containsKey(currentViewKey);
+        if (!currentModuleDropped && currentViewKey != null && navButtons.containsKey(currentViewKey)) {
             navButtons.get(currentViewKey).setSelected(true);
         }
         applySidebarState();
         updateNavButtonStyles();
+        if (currentModuleDropped) {
+            navigateTo(VIEW_DASHBOARD);
+        }
     }
 
     private void addModuleGroup(SessionContext session, boolean withTopDivider, AppModule... modules) {
@@ -604,6 +604,14 @@ public final class MainFrame extends JFrame implements LanguageChangeListener, T
 
     String currentViewKey() {
         return currentViewKey;
+    }
+
+    String activeViewTitle() {
+        return activeViewTitleLabel.getText();
+    }
+
+    boolean isShowingDashboardHeaderBell() {
+        return headerActions.getComponentCount() == 1 && headerActions.getComponent(0) == notificationBellBtn;
     }
 
     private record BadgeSnapshot(int unreadNotifications,

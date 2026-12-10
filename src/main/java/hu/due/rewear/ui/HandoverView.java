@@ -128,8 +128,8 @@ public final class HandoverView extends JPanel implements NavigableView {
         summaryLabel.setFont(ThemeManager.monoFont(Font.BOLD, 12f));
         add(summaryLabel, BorderLayout.SOUTH);
 
-        showBtn.addActionListener(e -> guarded(() -> pinnedToASpecificShift = true));
-        latestBtn.addActionListener(e -> guarded(() -> pinnedToASpecificShift = false));
+        showBtn.addActionListener(e -> loadSelectedShift());
+        latestBtn.addActionListener(e -> loadLatestShift());
         writeBtn.addActionListener(e -> guarded(this::write));
         acknowledgeBtn.addActionListener(e -> guarded(this::acknowledge));
         addIssueBtn.addActionListener(e -> guarded(this::addIssue));
@@ -151,13 +151,71 @@ public final class HandoverView extends JPanel implements NavigableView {
     }
 
     private void guarded(Runnable action) {
+        guarded(action, this::refreshData);
+    }
+
+    void guarded(Runnable action, Runnable refresh) {
         try {
             action.run();
+        } catch (RuntimeException ex) {
+            feedbackLabel.setText(t("common.warning") + " — " + errorSummary(ex));
+            return;
+        }
+        feedbackLabel.setText(" ");
+        try {
+            refresh.run();
+        } catch (RuntimeException ex) {
+            feedbackLabel.setText(ctx.getI18n().t("common.refresh_failed", errorSummary(ex)));
+        }
+    }
+
+    private void loadSelectedShift() {
+        try {
+            parseSelectedDay();
+            parseSelectedShift();
+            pinnedToASpecificShift = true;
             feedbackLabel.setText(" ");
             refreshData();
         } catch (RuntimeException ex) {
-            feedbackLabel.setText(t("common.warning") + " — " + ex.getMessage());
+            feedbackLabel.setText(t("common.warning") + " — " + errorSummary(ex));
         }
+    }
+
+    private void loadLatestShift() {
+        pinnedToASpecificShift = false;
+        feedbackLabel.setText(" ");
+        try {
+            refreshData();
+        } catch (RuntimeException ex) {
+            feedbackLabel.setText(t("common.warning") + " — " + errorSummary(ex));
+        }
+    }
+
+    private LocalDate parseSelectedDay() {
+        return LocalDate.parse(dayField.getText().strip());
+    }
+
+    private ShiftCode parseSelectedShift() {
+        return ShiftCode.valueOf((String) shiftBox.getSelectedItem());
+    }
+
+    private static String errorSummary(RuntimeException ex) {
+        String msg = ex.getMessage();
+        return msg == null || msg.isBlank() ? ex.getClass().getSimpleName() : msg;
+    }
+
+    void pinShiftForTest(String dayText, String shiftName) {
+        dayField.setText(dayText);
+        shiftBox.setSelectedItem(shiftName);
+        pinnedToASpecificShift = true;
+    }
+
+    String feedbackText() {
+        return feedbackLabel.getText();
+    }
+
+    String documentText() {
+        return document.getText();
     }
 
     private String t(String key) {
@@ -311,12 +369,16 @@ public final class HandoverView extends JPanel implements NavigableView {
         // anybody remembers to ask for it.
         service.escalateStaleIssues();
         if (pinnedToASpecificShift) {
+            LocalDate requestedDay;
+            ShiftCode requestedShift;
             try {
-                shown = service.find(LocalDate.parse(dayField.getText().strip()),
-                        ShiftCode.valueOf((String) shiftBox.getSelectedItem())).orElse(null);
-            } catch (RuntimeException ex) {
-                shown = null;
+                requestedDay = parseSelectedDay();
+                requestedShift = parseSelectedShift();
+            } catch (java.time.format.DateTimeParseException | IllegalArgumentException | NullPointerException ex) {
+                feedbackLabel.setText(t("common.warning") + " — " + errorSummary(ex));
+                return;
             }
+            shown = service.find(requestedDay, requestedShift).orElse(null);
         } else {
             shown = service.latest().orElse(null);
             if (shown != null) {

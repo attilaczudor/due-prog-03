@@ -101,6 +101,7 @@ public final class DocumentPreviewDialog extends JDialog {
     private DocumentPreviewDialog(Window owner, AppContext ctx, List<DocumentPageSource> documents,
                                   String defaultEmail, String defaultSubject) {
         super(owner, ctx.getI18n().t("docpreview.title"), ModalityType.APPLICATION_MODAL);
+        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         this.ctx = ctx;
         this.allDocuments = List.copyOf(documents);
         this.defaultEmail = defaultEmail != null ? defaultEmail.trim() : "";

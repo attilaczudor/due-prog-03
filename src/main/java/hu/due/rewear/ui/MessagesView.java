@@ -42,7 +42,7 @@ import java.util.Locale;
  */
 public final class MessagesView extends JPanel implements NavigableView {
 
-    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("MM-dd HH:mm");
+    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private final AppContext ctx;
 
@@ -211,7 +211,7 @@ public final class MessagesView extends JPanel implements NavigableView {
         List<ChatMessage> msgs = ctx.getChatService().listMessages(room.id());
         StringBuilder sb = new StringBuilder();
         for (ChatMessage m : msgs) {
-            String ts = m.createdAt() != null ? TIME_FMT.format(m.createdAt()) : "";
+            String ts = formatTimestamp(m.createdAt());
             String role = ctx.getI18n().t("role." + m.senderRoleCode().name()).toUpperCase(Locale.ROOT);
             sb.append("[").append(ts).append("] ")
                     .append(m.senderName()).append(" (").append(role).append(")\n")
@@ -219,6 +219,10 @@ public final class MessagesView extends JPanel implements NavigableView {
         }
         feedArea.setText(sb.toString());
         feedArea.setCaretPosition(feedArea.getDocument().getLength());
+    }
+
+    static String formatTimestamp(java.time.LocalDateTime value) {
+        return value != null ? TIME_FMT.format(value) : "";
     }
 
     private void handleSendMessage() {

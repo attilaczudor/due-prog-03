@@ -57,6 +57,7 @@ public final class OrderHandoverDialog extends JDialog {
     public OrderHandoverDialog(Window owner, AppContext ctx, Order order) {
         super(owner, ctx.getI18n().t("order.handover.title") + " — " + order.orderNumber(),
                 ModalityType.APPLICATION_MODAL);
+        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         this.ctx = ctx;
         this.order = order;
 

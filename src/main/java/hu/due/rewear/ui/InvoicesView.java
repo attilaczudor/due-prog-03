@@ -660,10 +660,16 @@ public final class InvoicesView extends JPanel implements NavigableView {
                 } else if (mayManage && picked == 1) {
                     chooseAndAttachReceipt(owner, inv, userId);
                 } else if (mayManage && picked == 2) {
-                    ctx.getReceiptVaultService().removeAttachment(inv.id(), userId);
-                    refreshDataSelecting(inv.id());
-                    JOptionPane.showMessageDialog(owner, i18n.t("invoice.receipt.removed"),
-                            i18n.t("common.success"), JOptionPane.INFORMATION_MESSAGE);
+                    boolean removed = removeReceiptAttachment(owner, inv, userId, () -> JOptionPane.showConfirmDialog(
+                            owner,
+                            i18n.t("invoice.receipt.remove_confirm", inv.invoiceNumber()),
+                            i18n.t("common.confirm"),
+                            JOptionPane.YES_NO_OPTION,
+                            JOptionPane.WARNING_MESSAGE) == JOptionPane.YES_OPTION);
+                    if (removed) {
+                        JOptionPane.showMessageDialog(owner, i18n.t("invoice.receipt.removed"),
+                                i18n.t("common.success"), JOptionPane.INFORMATION_MESSAGE);
+                    }
                 }
             } catch (Exception ex) {
                 showInvoiceActionError(owner, ex);
@@ -726,13 +732,46 @@ public final class InvoicesView extends JPanel implements NavigableView {
                 i18n.t("invoice.report.pdf_title"));
     }
 
+    boolean removeReceiptAttachment(Window owner, Invoice inv, long userId,
+                                    java.util.function.BooleanSupplier confirmRemove) {
+        if (!confirmRemove.getAsBoolean()) {
+            return false;
+        }
+        try {
+            ctx.getReceiptVaultService().removeAttachment(inv.id(), userId);
+            refreshDataSelecting(inv.id());
+            return true;
+        } catch (Exception ex) {
+            showInvoiceActionError(owner, ex);
+            return false;
+        }
+    }
+
     private void handleStatusUpdate(Window owner, Invoice inv, InvoiceStatus status) {
-        if (inv.status() == status) return;
+        I18nManager i18n = ctx.getI18n();
+        handleStatusUpdate(owner, inv, status, () -> JOptionPane.showConfirmDialog(
+                owner,
+                i18n.t("invoice.status.issue_confirm", inv.invoiceNumber()),
+                i18n.t("common.confirm"),
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.WARNING_MESSAGE) == JOptionPane.YES_OPTION);
+    }
+
+    boolean handleStatusUpdate(Window owner, Invoice inv, InvoiceStatus status,
+                               java.util.function.BooleanSupplier confirmIssue) {
+        if (inv.status() == status) {
+            return false;
+        }
+        if (inv.status() == InvoiceStatus.DRAFT && status == InvoiceStatus.ISSUED && !confirmIssue.getAsBoolean()) {
+            return false;
+        }
         try {
             ctx.getInvoiceService().changeStatus(inv.id(), status, ctx.getSession().requireCurrentUser().id());
             refreshDataSelecting(inv.id());
+            return true;
         } catch (Exception ex) {
             showInvoiceActionError(owner, ex);
+            return false;
         }
     }
 

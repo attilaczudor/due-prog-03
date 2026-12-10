@@ -86,6 +86,7 @@ public final class EditPackageDialog extends JDialog {
 
     private EditPackageDialog(Window owner, AppContext ctx, InventoryPackage pkg) {
         super(owner, ctx.getI18n().t("inventory.edit_title") + " — " + pkg.qrCode(), ModalityType.APPLICATION_MODAL);
+        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         this.ctx = ctx;
         this.original = pkg;
 

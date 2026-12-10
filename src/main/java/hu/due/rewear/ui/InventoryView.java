@@ -385,6 +385,7 @@ public final class InventoryView extends JPanel implements NavigableView {
 
         JDialog dialog = new JDialog(owner, i18n.t("inventory.view_details") + " — " + pkg.qrCode(),
                 JDialog.ModalityType.APPLICATION_MODAL);
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         dialog.setMinimumSize(new Dimension(760, 480));
 
         JPanel root = new JPanel(new BorderLayout(12, 12));
@@ -439,6 +440,7 @@ public final class InventoryView extends JPanel implements NavigableView {
         root.add(south, BorderLayout.SOUTH);
 
         dialog.setContentPane(root);
+        BrutalistStyle.installEscapeToClose(dialog);
         dialog.pack();
         dialog.setLocationRelativeTo(owner);
         dialog.setVisible(true);

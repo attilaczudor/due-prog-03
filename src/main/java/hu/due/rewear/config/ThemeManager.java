@@ -94,6 +94,10 @@ public final class ThemeManager {
         LISTENERS.remove(listener);
     }
 
+    public static int listenerCount() {
+        return LISTENERS.size();
+    }
+
     public static void applyTheme(boolean dark) {
         darkMode = dark;
 

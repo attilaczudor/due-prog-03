@@ -93,6 +93,7 @@ public final class PrintPreviewDialog extends JDialog {
                         ? ctx.getI18n().t("print.presave.title")
                         : ctx.getI18n().t("print.title"),
                 ModalityType.APPLICATION_MODAL);
+        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         this.ctx = ctx;
         this.packages = List.copyOf(packages);
         this.onConfirmSave = onConfirmSave;

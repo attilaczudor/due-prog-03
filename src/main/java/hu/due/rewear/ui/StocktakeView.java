@@ -137,15 +137,34 @@ public final class StocktakeView extends JPanel implements NavigableView {
     }
 
     private void guarded(Runnable action) {
+        guarded(action, this::refreshData);
+    }
+
+    void guarded(Runnable action, Runnable refresh) {
         try {
             action.run();
-            refreshData();
         } catch (AmbiguousQrCodeException ex) {
             feedbackLabel.setText(t("scanner.status.ambiguous"));
             scanField.selectAll();
+            return;
         } catch (RuntimeException ex) {
-            feedbackLabel.setText(t("common.warning") + " — " + ex.getMessage());
+            feedbackLabel.setText(t("common.warning") + " — " + errorSummary(ex));
+            return;
         }
+        try {
+            refresh.run();
+        } catch (RuntimeException ex) {
+            feedbackLabel.setText(ctx.getI18n().t("common.refresh_failed", errorSummary(ex)));
+        }
+    }
+
+    String feedbackText() {
+        return feedbackLabel.getText();
+    }
+
+    private static String errorSummary(RuntimeException ex) {
+        String msg = ex.getMessage();
+        return msg == null || msg.isBlank() ? ex.getClass().getSimpleName() : msg;
     }
 
     private void startSession() {
