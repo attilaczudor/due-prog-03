@@ -58,6 +58,7 @@ public final class QuickAddDictionaryDialog extends JDialog {
 
     private QuickAddDictionaryDialog(Window owner, AppContext ctx, DictionaryKind kind) {
         super(owner, ModalityType.APPLICATION_MODAL);
+        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         this.ctx = ctx;
         this.kind = kind;
 

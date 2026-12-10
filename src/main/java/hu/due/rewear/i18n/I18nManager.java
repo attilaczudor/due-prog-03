@@ -221,7 +221,21 @@ public final class I18nManager {
         if (args == null || args.length == 0) {
             return template;
         }
-        return MessageFormat.format(template.replace("'", "''"), args);
+        return new MessageFormat(template.replace("'", "''"), localeForLanguage(normalizedLang)).format(args);
+    }
+
+    static Locale localeForLanguage(String normalizedLang) {
+        if (normalizedLang == null || normalizedLang.isBlank() || "en".equals(normalizedLang)) {
+            return Locale.US;
+        }
+        if ("hu".equals(normalizedLang)) {
+            return Locale.forLanguageTag("hu-HU");
+        }
+        return Locale.forLanguageTag(normalizedLang);
+    }
+
+    public int listenerCount() {
+        return listeners.size();
     }
 
     public void addListener(LanguageChangeListener listener) {

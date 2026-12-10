@@ -121,6 +121,7 @@ public final class ProfileSettingsDialog extends JDialog
     public ProfileSettingsDialog(Window owner, AppContext ctx,
                                  Runnable onProfileUpdated, Runnable onLogoutRequested) {
         super(owner, ctx.getI18n().t("profile.title"), ModalityType.APPLICATION_MODAL);
+        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         this.ctx = ctx;
         this.onProfileUpdated = onProfileUpdated;
         this.onLogoutRequested = onLogoutRequested;

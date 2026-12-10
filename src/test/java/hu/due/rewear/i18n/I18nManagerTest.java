@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -113,5 +114,30 @@ class I18nManagerTest {
         assertTrue(hu.t("dictionaries.code_hint").contains("kötőjel"), "HU code_hint must load cleanly");
         assertTrue(hu.t("docpreview.none_selected").contains("dokumentumot"), "HU docpreview.none_selected must load cleanly");
         assertFalse(hu.t("dictionaries.delete_confirm", "TSH").contains("''"), "Delete confirm must render single quotes, not doubled");
+    }
+
+    @Test
+    void formatsNumbersUsingRequestedLanguageLocaleInsteadOfJvmDefault(@TempDir Path tempDir) throws IOException {
+        Path csv = tempDir.resolve("locale_format.csv");
+        Files.writeString(csv, """
+                key,en,hu
+                sample.weight,"Weight: {0,number} kg","Tömeg: {0,number} kg"
+                """, StandardCharsets.UTF_8);
+
+        I18nManager manager = new I18nManager();
+        manager.loadFromFile(csv);
+
+        Locale previous = Locale.getDefault(Locale.Category.FORMAT);
+        try {
+            Locale.setDefault(Locale.Category.FORMAT, Locale.GERMANY);
+            assertEquals("Weight: 1,234.5 kg", manager.tForLanguage("en", "sample.weight", 1234.5));
+
+            Locale.setDefault(Locale.Category.FORMAT, Locale.US);
+            String hungarian = manager.tForLanguage("hu", "sample.weight", 1234.5);
+            assertTrue(hungarian.contains(",5 kg"),
+                    "Hungarian MessageFormat should use comma decimal even when JVM default is US, got: " + hungarian);
+        } finally {
+            Locale.setDefault(Locale.Category.FORMAT, previous);
+        }
     }
 }

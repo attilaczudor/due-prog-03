@@ -31,7 +31,6 @@ final class SortingView extends JPanel implements NavigableView {
             .withZone(BusinessClock.ZONE);
     /** A stoppage is a wall-clock event on a work day, so its times are written and read as local ones. */
     private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
-    private static final DateTimeFormatter SHORT_STAMP = DateTimeFormatter.ofPattern("MM-dd HH:mm");
 
     private final AppContext ctx;
     private final SortingService service;
@@ -389,8 +388,8 @@ final class SortingView extends JPanel implements NavigableView {
         }
     }
 
-    private static String shortStamp(java.time.LocalDateTime value) {
-        return value == null ? "—" : value.format(SHORT_STAMP);
+    static String formatStamp(java.time.LocalDateTime value) {
+        return value == null ? "—" : value.format(STAMP);
     }
 
     private static JPanel controls() {
@@ -403,16 +402,31 @@ final class SortingView extends JPanel implements NavigableView {
         var button = new JButton();
         actions.add(new ActionButton(button, label, primary));
         controls.add(button);
-        button.addActionListener(event -> {
-            try {
-                action.run();
-                refreshData();
-            } catch (AmbiguousQrCodeException ex) {
-                JOptionPane.showMessageDialog(this, t("scanner.status.ambiguous"), t("common.warning"), JOptionPane.WARNING_MESSAGE);
-            } catch (RuntimeException ex) {
-                JOptionPane.showMessageDialog(this, ex.getMessage(), t("common.error"), JOptionPane.ERROR_MESSAGE);
-            }
-        });
+        button.addActionListener(event -> runGuardedAction(action, this::refreshData,
+                (msg, type) -> JOptionPane.showMessageDialog(this, msg,
+                        t(type == JOptionPane.ERROR_MESSAGE ? "common.error" : "common.warning"), type)));
+    }
+
+    void runGuardedAction(Runnable action, Runnable refresh, java.util.function.BiConsumer<String, Integer> notifier) {
+        try {
+            action.run();
+        } catch (AmbiguousQrCodeException ex) {
+            notifier.accept(t("scanner.status.ambiguous"), JOptionPane.WARNING_MESSAGE);
+            return;
+        } catch (RuntimeException ex) {
+            notifier.accept(errorSummary(ex), JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        try {
+            refresh.run();
+        } catch (RuntimeException ex) {
+            notifier.accept(ctx.getI18n().t("common.refresh_failed", errorSummary(ex)), JOptionPane.WARNING_MESSAGE);
+        }
+    }
+
+    private static String errorSummary(RuntimeException ex) {
+        String msg = ex.getMessage();
+        return msg == null || msg.isBlank() ? ex.getClass().getSimpleName() : msg;
     }
 
     private void addSection(String label, String icon, DataTable<?> data, JPanel controls) {
@@ -776,7 +790,7 @@ final class SortingView extends JPanel implements NavigableView {
                             : row.reasonCode() + " · " + row.reasonName(language),
                     row.lossGroup() == null ? "—"
                             : t("downtime.group." + row.lossGroup().name().toLowerCase(java.util.Locale.ROOT)),
-                    shortStamp(row.startedAt()), shortStamp(row.endedAt()),
+                    formatStamp(row.startedAt()), formatStamp(row.endedAt()),
                     row.minutes() == null ? "—" : String.valueOf(row.minutes()),
                     row.peopleAffected(),
                     row.minutes() == null ? "—" : String.valueOf((long) row.minutes() * row.peopleAffected()),

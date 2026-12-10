@@ -35,6 +35,7 @@ common.error,Error,Hiba
 common.success,Success,Sikeres művelet
 common.warning,Warning,Figyelmeztetés
 common.confirm,Confirm,Megerősítés
+common.refresh_failed,"Change was saved, but the screen could not refresh ({0}). Press Refresh (F5) before repeating.","A módosítás mentve lett, de a képernyő frissítése sikertelen ({0}). Ismétlés előtt frissítse a nézetet (F5)."
 login.title,Sign In to ReWear WMS,Bejelentkezés — ReWear WMS
 login.username,Username,Felhasználónév
 login.password,Password,Jelszó
@@ -316,6 +317,7 @@ invoice.new_incoming,New Incoming Expense,Új bejövő számla (Kiadás)
 invoice.manual_entry,(Manual Entry),(Kézi rögzítés)
 invoice.preview_btn,Preview / Print / Email,Előnézet / Nyomtatás / E-mail
 invoice.status_update,Update Status,Állapot mentése
+invoice.status.issue_confirm,"Issue draft invoice {0}? Once issued, it cannot return to draft.","Kiállítja a(z) {0} piszkozat számlát? Kiállítás után már nem állítható vissza piszkozatra."
 invoice.item.description,Description,Megnevezés
 invoice.item.qty,Qty,Menny.
 invoice.item.unit,Unit,Egység
@@ -409,6 +411,7 @@ invoice.receipt.replace,Replace File,Fájl cseréje
 invoice.receipt.remove,Remove Receipt,Törlés
 invoice.receipt.attached,Receipt attached: {0},Bizonylat csatolva: {0}
 invoice.receipt.removed,Receipt attachment removed.,Bizonylat csatolmány eltávolítva.
+invoice.receipt.remove_confirm,Remove the attached receipt from invoice {0}?,Eltávolítja a csatolt bizonylatot a(z) {0} számláról?
 partners.statement.btn,Statement / Aging PDF,Egyenlegközlő / Korosítás PDF
 partners.statement.pdf_title,Partner Account Statement & Aging,Partner egyenlegközlő és korosítás
 partners.statement.aging_section,Multi-Currency Open Balance Aging,Devizánkénti nyitott egyenleg korosítás
