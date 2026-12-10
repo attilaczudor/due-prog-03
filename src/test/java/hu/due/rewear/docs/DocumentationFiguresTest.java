@@ -73,9 +73,9 @@ class DocumentationFiguresTest {
     /** Local documents that describe the application as it is now. The pass history is not one of them. */
     private static final List<String> LOCAL_DOCUMENTS = List.of(
             "docs/HANDOVER.md",
-            "docs/Projektterv.md",
-            "docs/Programterv.md",
-            "docs/Adatbazisterv.md");
+            "docs/_assignment/Projektterv.md",
+            "docs/_assignment/Programterv.md",
+            "docs/_assignment/Adatbazisterv.md");
 
     private static boolean localDocsPresent() {
         return Files.isDirectory(LOCAL_DOCS);
@@ -408,7 +408,7 @@ class DocumentationFiguresTest {
         Assumptions.assumeTrue(localDocsPresent(), NO_LOCAL_DOCS);
         Map<String, Long> actual = testsByClass();
         Matcher row = Pattern.compile("(?m)^\\|\\s*`(\\w+Test)`\\s*\\|\\s*(\\d+)\\s*\\|")
-                .matcher(Files.readString(Path.of("docs/Programterv.md"), StandardCharsets.UTF_8));
+                .matcher(Files.readString(Path.of("docs/_assignment/Programterv.md"), StandardCharsets.UTF_8));
         Map<String, Long> listed = new TreeMap<>();
         List<String> wrong = new ArrayList<>();
         while (row.find()) {
@@ -429,7 +429,7 @@ class DocumentationFiguresTest {
         for (String name : missing) {
             wrong.add(name + " (" + actual.get(name) + " tests) is not in the table");
         }
-        assertTrue(wrong.isEmpty(), "docs/Programterv.md's test table does not match the tree:\n  "
+        assertTrue(wrong.isEmpty(), "docs/_assignment/Programterv.md's test table does not match the tree:\n  "
                 + String.join("\n  ", wrong));
         assertEquals(actual.values().stream().mapToLong(Long::longValue).sum(),
                 listed.values().stream().mapToLong(Long::longValue).sum(),

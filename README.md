@@ -108,8 +108,8 @@ run-windows.bat        # Windows
 
 The `docs/` folder is kept in the maintainer's local workspace and is not part of this repository.
 
-- **Projektterv:** `docs/Projektterv.md`
-- **Adatbázisterv (ER diagram és 3NF normalizálás):** `docs/Adatbazisterv.md`
-- **Programterv (használati esetek, UML- és szekvenciadiagramok, tesztek):** `docs/Programterv.md`
+- **Projektterv:** `docs/_assignment/Projektterv.md`
+- **Adatbázisterv (ER diagram és 3NF normalizálás):** `docs/_assignment/Adatbazisterv.md`
+- **Programterv (használati esetek, UML- és szekvenciadiagramok, tesztek):** `docs/_assignment/Programterv.md`
 
 The architecture handover (`docs/HANDOVER.md`) records the demonstrated workflows, rules and verification. The active working document in `docs/handovers/` holds the current task list and open decisions, and the pass history (`docs/Optimization-Plan.md`) records every completed pass.
