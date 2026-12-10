@@ -110,4 +110,4 @@ run-windows.bat        # Windows
 - **Adatbázisterv (ER diagram és 3NF normalizálás):** [docs/Adatbazisterv.md](docs/Adatbazisterv.md)
 - **Programterv (használati esetek, UML- és szekvenciadiagramok, tesztek):** [docs/Programterv.md](docs/Programterv.md)
 
-The [session handover](docs/HANDOVER.md) records the demonstrated workflows and verification. The [task board](docs/TASKS.md) lists remaining work. The [codebase review](docs/CodebaseReview.md) preserves the earlier audit findings and their resolution.
+The [architecture handover](docs/HANDOVER.md) records the demonstrated workflows, rules and verification. The [active working document](docs/handovers/2026-12-10-a-working-01.md) holds the current task list and open decisions, and the [pass history](docs/Optimization-Plan.md) records every completed pass.

@@ -59,11 +59,9 @@ class DocumentationFiguresTest {
             "README.md",
             "AGENTS.md",
             "docs/HANDOVER.md",
-            "docs/State-of-the-Application.md",
             "docs/Projektterv.md",
             "docs/Programterv.md",
-            "docs/Adatbazisterv.md",
-            "docs/TASKS.md");
+            "docs/Adatbazisterv.md");
 
     /** A line saying so is about the past on purpose, and is left alone. */
     private static final String HISTORICAL = "<!-- figures:historical -->";
@@ -475,12 +473,20 @@ class DocumentationFiguresTest {
      */
     @Test
     void theDocumentsANewSessionStartsFromAreThere() throws IOException {
-        for (String name : List.of("docs/HANDOVER.md", "docs/TASKS.md", "docs/State-of-the-Application.md",
-                "docs/Optimization-Plan.md", "README.md", "AGENTS.md")) {
+        for (String name : List.of("docs/HANDOVER.md", "docs/Optimization-Plan.md", "README.md", "AGENTS.md")) {
             Path document = Path.of(name);
             assertTrue(Files.exists(document), name + " is missing");
             assertTrue(Files.readString(document, StandardCharsets.UTF_8).strip().length() > 500,
                     name + " is too short to be the document it claims to be");
+        }
+        Path handoversDir = Path.of("docs/handovers");
+        assertTrue(Files.isDirectory(handoversDir), "docs/handovers directory is missing");
+        try (Stream<Path> files = Files.list(handoversDir)) {
+            List<String> names = files.filter(Files::isRegularFile).map(p -> p.getFileName().toString()).toList();
+            assertTrue(names.stream().anyMatch(n -> n.matches("\\d{4}-\\d{2}-\\d{2}-[a-z]-handover-\\d{2}\\.md")),
+                    "Expected at least one numbered handover document in docs/handovers: " + names);
+            assertTrue(names.stream().anyMatch(n -> n.matches("\\d{4}-\\d{2}-\\d{2}-[a-z]-working-\\d{2}\\.md")),
+                    "Expected at least one active working document in docs/handovers: " + names);
         }
         assertTrue(Files.readString(Path.of("README.md"), StandardCharsets.UTF_8)
                         .contains("docs/HANDOVER.md"),
