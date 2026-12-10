@@ -477,7 +477,7 @@ public final class AdminView extends JPanel implements NavigableView {
     private void handleExportAuditCsv() {
         I18nManager i18n = ctx.getI18n();
         JFileChooser chooser = new JFileChooser();
-        chooser.setFileFilter(new FileNameExtensionFilter("CSV Files (*.csv)", "csv"));
+        chooser.setFileFilter(new FileNameExtensionFilter(i18n.t("file.filter.csv"), "csv"));
         chooser.setSelectedFile(new File("rewear-audit-log.csv"));
         if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
         File file = chooser.getSelectedFile();
@@ -495,7 +495,7 @@ public final class AdminView extends JPanel implements NavigableView {
         if (databaseTransferRunning) return;
         I18nManager i18n = ctx.getI18n();
         JFileChooser chooser = new JFileChooser();
-        chooser.setFileFilter(new FileNameExtensionFilter("ReWear backup (*.zip)", "zip"));
+        chooser.setFileFilter(new FileNameExtensionFilter(i18n.t("file.filter.backup_zip"), "zip"));
         chooser.setSelectedFile(new File("rewear-backup-" + FILE_TS.format(BusinessClock.now()) + ".zip"));
         if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
         File file = chooser.getSelectedFile();
@@ -511,7 +511,7 @@ public final class AdminView extends JPanel implements NavigableView {
         if (databaseTransferRunning) return;
         I18nManager i18n = ctx.getI18n();
         JFileChooser chooser = new JFileChooser();
-        chooser.setFileFilter(new FileNameExtensionFilter("ReWear backup (*.zip, *.db)", "zip", "db"));
+        chooser.setFileFilter(new FileNameExtensionFilter(i18n.t("file.filter.backup_all"), "zip", "db"));
         if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
 
         if (JOptionPane.showConfirmDialog(this, i18n.t("admin.db.restore_confirm"),
@@ -591,7 +591,7 @@ public final class AdminView extends JPanel implements NavigableView {
     private void handleExportTranslations() {
         I18nManager i18n = ctx.getI18n();
         JFileChooser chooser = new JFileChooser();
-        chooser.setFileFilter(new FileNameExtensionFilter("CSV Files (*.csv)", "csv"));
+        chooser.setFileFilter(new FileNameExtensionFilter(i18n.t("file.filter.csv"), "csv"));
         chooser.setSelectedFile(new File("translations.csv"));
         if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
         File file = chooser.getSelectedFile();
@@ -608,7 +608,7 @@ public final class AdminView extends JPanel implements NavigableView {
     private void handleLoadTranslations() {
         I18nManager i18n = ctx.getI18n();
         JFileChooser chooser = new JFileChooser();
-        chooser.setFileFilter(new FileNameExtensionFilter("CSV Files (*.csv)", "csv"));
+        chooser.setFileFilter(new FileNameExtensionFilter(i18n.t("file.filter.csv"), "csv"));
         String configuredPath = ctx.getPreferences().getExternalTranslationsPath();
         if (!configuredPath.isBlank()) chooser.setSelectedFile(new File(configuredPath));
         if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
@@ -647,7 +647,7 @@ public final class AdminView extends JPanel implements NavigableView {
             }
         } catch (Exception ignored) {
         }
-        dbInfoLabel.setText("FILE: " + dbPath + "  (" + kb + " KB)");
+        dbInfoLabel.setText(ctx.getI18n().t("admin.db.file_info", dbPath.toString(), Long.toString(kb)));
 
         List<String> langs = ctx.getI18n().getAvailableLanguages().stream()
                 .map(s -> s.toUpperCase(Locale.ROOT)).toList();

@@ -49,9 +49,9 @@ public final class LoginFrame extends JFrame implements LanguageChangeListener, 
     private final JLabel errorLabel = new JLabel(" ", SwingConstants.CENTER);
     private final JButton loginButton = new JButton();
     private final JLabel loginAsLabel = new JLabel("", SwingConstants.CENTER);
-    private final JButton superAdminBtn = new JButton("SUPERADMIN");
-    private final JButton adminBtn = new JButton("ADMIN");
-    private final JButton managerBtn = new JButton("MANAGER");
+    private final JButton superAdminBtn = new JButton();
+    private final JButton adminBtn = new JButton();
+    private final JButton managerBtn = new JButton();
     private final JButton operatorBtn = new JButton();
     private final JButton sorterBtn = new JButton();
     private final JButton helperBtn = new JButton();
@@ -266,6 +266,9 @@ public final class LoginFrame extends JFrame implements LanguageChangeListener, 
         passwordLabel.setText(i18n.t("login.password"));
         loginButton.setText(i18n.t("login.button"));
         loginAsLabel.setText(i18n.t("login.login_as"));
+        superAdminBtn.setText(i18n.t("role.SUPER_ADMIN"));
+        adminBtn.setText(i18n.t("role.ADMIN"));
+        managerBtn.setText(i18n.t("role.MANAGER"));
         operatorBtn.setText(i18n.t("role.OPERATOR"));
         sorterBtn.setText(i18n.t("role.SORTER"));
         helperBtn.setText(i18n.t("role.SORTING_HELPER"));

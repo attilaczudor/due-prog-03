@@ -534,7 +534,7 @@ public final class InventoryView extends JPanel implements NavigableView {
         I18nManager i18n = ctx.getI18n();
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle(i18n.t("common.export.csv"));
-        chooser.setFileFilter(new FileNameExtensionFilter("CSV Files (*.csv)", "csv"));
+        chooser.setFileFilter(new FileNameExtensionFilter(i18n.t("file.filter.csv"), "csv"));
         chooser.setSelectedFile(new File("rewear-inventory.csv"));
         if (chooser.showSaveDialog(this) == JFileChooser.APPROVE_OPTION) {
             File file = chooser.getSelectedFile();

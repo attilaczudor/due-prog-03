@@ -324,7 +324,7 @@ public final class QrScannerView extends JPanel implements NavigableView {
     private void chooseAndScanImage() {
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle(ctx.getI18n().t("scanner.from_image"));
-        chooser.setFileFilter(new FileNameExtensionFilter("Images (*.png, *.jpg, *.jpeg)", "png", "jpg", "jpeg"));
+        chooser.setFileFilter(new FileNameExtensionFilter(ctx.getI18n().t("file.filter.images"), "png", "jpg", "jpeg"));
         if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
             processImageFile(chooser.getSelectedFile());
         }
@@ -375,7 +375,7 @@ public final class QrScannerView extends JPanel implements NavigableView {
                 ParsedProductCode p = result.parsedCode();
                 renderQrThumb(p.rawCode());
                 codeTitleLabel.setText(p.rawCode());
-                statusPillLabel.setText("UNREGISTERED");
+                statusPillLabel.setText(i18n.t("scanner.status.unregistered").toUpperCase(java.util.Locale.ROOT));
                 statusPillLabel.setBackground(new Color(0xD97706));
                 statusPillLabel.setForeground(Color.WHITE);
 

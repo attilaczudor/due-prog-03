@@ -293,7 +293,7 @@ final class SortingView extends JPanel implements NavigableView {
         if (form("downtime.reason.new", "downtime.reason.code", code, "downtime.group", groupBox,
                 "downtime.reason.en", english, "downtime.reason.hu", hungarian, "", crewsOwn)) {
             downtime().createReason(code.getText(),
-                    hu.due.rewear.model.LossGroup.valueOf((String) groupBox.getSelectedItem()),
+                    selectedValue(groupBox),
                     english.getText(), hungarian.getText(), crewsOwn.isSelected());
         }
     }
@@ -322,7 +322,7 @@ final class SortingView extends JPanel implements NavigableView {
             }
             long id = reasonBox.getItemAt(index).value();
             reasons.stream().filter(row -> row.id() == id).findFirst().ifPresent(row -> {
-                groupBox.setSelectedItem(row.lossGroup().name());
+                selectValue(groupBox, row.lossGroup());
                 english.setText(row.nameEn());
                 hungarian.setText(row.nameHu());
                 crewsOwn.setSelected(row.attributable());
@@ -337,7 +337,7 @@ final class SortingView extends JPanel implements NavigableView {
         }
         long id = selected(reasonBox);
         var current = reasons.stream().filter(row -> row.id() == id).findFirst().orElseThrow();
-        downtime().updateReason(id, hu.due.rewear.model.LossGroup.valueOf((String) groupBox.getSelectedItem()),
+        downtime().updateReason(id, selectedValue(groupBox),
                 english.getText(), hungarian.getText(), crewsOwn.isSelected());
         if (retire.isSelected() && current.active()) {
             downtime().retireReason(id);
@@ -346,10 +346,10 @@ final class SortingView extends JPanel implements NavigableView {
         }
     }
 
-    private JComboBox<String> groupChoices() {
-        var box = new JComboBox<String>();
+    private JComboBox<Choice<hu.due.rewear.model.LossGroup>> groupChoices() {
+        var box = new JComboBox<Choice<hu.due.rewear.model.LossGroup>>();
         for (var group : hu.due.rewear.model.LossGroup.values()) {
-            box.addItem(group.name());
+            box.addItem(new Choice<>(group, t("downtime.group." + group.name().toLowerCase(java.util.Locale.ROOT))));
         }
         return box;
     }
@@ -611,7 +611,10 @@ final class SortingView extends JPanel implements NavigableView {
     private void newPurchaseLot() {
         var reference = new JTextField(18);
         var country = new JTextField(6);
-        var channel = new JComboBox<>(hu.due.rewear.model.CollectionChannel.values());
+        var channel = new JComboBox<Choice<hu.due.rewear.model.CollectionChannel>>();
+        for (var ch : hu.due.rewear.model.CollectionChannel.values()) {
+            channel.addItem(new Choice<>(ch, t("purchase.channel." + ch.name().toLowerCase(java.util.Locale.ROOT))));
+        }
         var suppliers = choices(ctx.getCustomerDao().findSuppliers(true).stream()
                 .map(row -> new Choice<>(row.id(), row.name()))
                 .toList());
@@ -630,7 +633,7 @@ final class SortingView extends JPanel implements NavigableView {
                     reference.getText(),
                     suppliers.getItemCount() == 0 ? null : selected(suppliers),
                     country.getText(),
-                    (hu.due.rewear.model.CollectionChannel) channel.getSelectedItem(),
+                    selectedValue(channel),
                     customsCode.getText(), customsText.getText(),
                     decimal(price), currency.getText(), decimal(gross), decimal(net),
                     null, null, null));
@@ -644,15 +647,18 @@ final class SortingView extends JPanel implements NavigableView {
                     JOptionPane.WARNING_MESSAGE);
             return;
         }
-        var status = new JComboBox<>(new hu.due.rewear.model.LotLegalStatus[]{
+        var status = new JComboBox<Choice<hu.due.rewear.model.LotLegalStatus>>();
+        for (var st : new hu.due.rewear.model.LotLegalStatus[]{
                 hu.due.rewear.model.LotLegalStatus.WASTE,
-                hu.due.rewear.model.LotLegalStatus.FIT_FOR_REUSE});
+                hu.due.rewear.model.LotLegalStatus.FIT_FOR_REUSE}) {
+            status.addItem(new Choice<>(st, t("purchase.status." + st.name().toLowerCase(java.util.Locale.ROOT))));
+        }
         var place = new JTextField(24);
         var basis = new JTextField(30);
         if (form("purchase.assess", "purchase.legal_status", status, "purchase.assess_place", place,
                 "purchase.assess_basis", basis)) {
             ctx.getPurchaseLotService().assess(lot.id(),
-                    (hu.due.rewear.model.LotLegalStatus) status.getSelectedItem(),
+                    selectedValue(status),
                     basis.getText(), place.getText());
         }
     }
@@ -756,7 +762,8 @@ final class SortingView extends JPanel implements NavigableView {
                 row.stored() ? row.locationCode() : t("sorting.lot.awaiting_storage"),
                 amount(row.availableGrams()), amount(row.receivedGrams()), time(row.receivedAt())});
         purchases.set(ctx.getPurchaseLotService().all(), row -> new Object[]{row.reference(),
-                dash(row.supplierName()), row.originCountry(), row.collectionChannel().name(),
+                dash(row.supplierName()), row.originCountry(),
+                t("purchase.channel." + row.collectionChannel().name().toLowerCase(java.util.Locale.ROOT)),
                 t("purchase.status." + row.legalStatus().name().toLowerCase(java.util.Locale.ROOT)),
                 hu.due.rewear.util.FormatUtil.stripZeros(row.netWeightKg()),
                 hu.due.rewear.util.FormatUtil.stripZeros(row.purchasePricePerKg()) + " " + row.currency(),
@@ -913,6 +920,29 @@ final class SortingView extends JPanel implements NavigableView {
         var box = new JComboBox<Choice<Long>>();
         items.forEach(box::addItem);
         return box;
+    }
+
+    List<String> purchaseChannelsDisplayedForTest() {
+        var result = new ArrayList<String>(purchases.model.getRowCount());
+        for (int i = 0; i < purchases.model.getRowCount(); i++) {
+            result.add(String.valueOf(purchases.model.getValueAt(i, 3)));
+        }
+        return result;
+    }
+
+    private static <T> T selectedValue(JComboBox<Choice<T>> options) {
+        int index = options.getSelectedIndex();
+        if (index < 0) throw new IllegalArgumentException("Select an available option.");
+        return options.getItemAt(index).value();
+    }
+
+    private static <T> void selectValue(JComboBox<Choice<T>> options, T value) {
+        for (int i = 0; i < options.getItemCount(); i++) {
+            if (java.util.Objects.equals(options.getItemAt(i).value(), value)) {
+                options.setSelectedIndex(i);
+                return;
+            }
+        }
     }
 
     private static long selected(JComboBox<Choice<Long>> options) {

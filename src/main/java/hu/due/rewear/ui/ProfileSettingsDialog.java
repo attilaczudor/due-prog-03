@@ -567,7 +567,7 @@ public final class ProfileSettingsDialog extends JDialog
         I18nManager i18n = ctx.getI18n();
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle(i18n.t("profile.avatar.upload"));
-        chooser.setFileFilter(new FileNameExtensionFilter("Images (*.png, *.jpg, *.jpeg)", "png", "jpg", "jpeg"));
+        chooser.setFileFilter(new FileNameExtensionFilter(i18n.t("file.filter.images"), "png", "jpg", "jpeg"));
         if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
             File file = chooser.getSelectedFile();
             try {

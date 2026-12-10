@@ -319,7 +319,7 @@ public final class DocumentPreviewDialog extends JDialog {
 
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle(i18n.t("docpreview.save_pdf"));
-        chooser.setFileFilter(new FileNameExtensionFilter("PDF Documents (*.pdf)", "pdf"));
+        chooser.setFileFilter(new FileNameExtensionFilter(i18n.t("file.filter.pdf"), "pdf"));
         chooser.setSelectedFile(new File(defaultName));
 
         if (chooser.showSaveDialog(this) == JFileChooser.APPROVE_OPTION) {

@@ -257,7 +257,7 @@ public final class EmailView extends JPanel implements NavigableView {
                 + "  |  " + i18n.t("email.to") + ": " + m.toAddresses()
                 + (m.ccAddresses() != null && !m.ccAddresses().isBlank() ? "  |  CC: " + m.ccAddresses() : "")
                 + "\n" + i18n.t("common.date") + ": " + ts
-                + "  |  " + i18n.t("common.status") + ": " + m.deliveryStatus());
+                + "  |  " + i18n.t("common.status") + ": " + localizeDeliveryStatus(m.deliveryStatus(), i18n));
         readerBodyArea.setText(m.body());
         readerBodyArea.setCaretPosition(0);
         if (m.hasAttachment()) {
@@ -360,7 +360,7 @@ public final class EmailView extends JPanel implements NavigableView {
                     badge,
                     peer,
                     subj,
-                    m.deliveryStatus(),
+                    localizeDeliveryStatus(m.deliveryStatus(), ctx.getI18n()),
                     m.createdAt() != null ? DT_FMT.format(m.createdAt()) : ""
             });
         }
@@ -369,6 +369,23 @@ public final class EmailView extends JPanel implements NavigableView {
             TableSorting.selectModelRow(listTable, selectedIndex);
         }
         renderSelectedEmail();
+    }
+
+    static String localizeDeliveryStatus(String raw, I18nManager i18n) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        return switch (raw) {
+            case "DELIVERED" -> i18n.t("email.status.delivered");
+            case "DELIVERED (INTERNAL)" -> i18n.t("email.status.delivered_internal");
+            case "DRAFT" -> i18n.t("email.status.draft");
+            case "SIMULATED (EXTERNAL SMTP)" -> i18n.t("email.status.simulated_smtp");
+            case "SIMULATED (EXTERNAL IMAP)" -> i18n.t("email.status.simulated_imap");
+            default -> raw.startsWith("RECEIVED (") && raw.endsWith(")")
+                    ? i18n.t("email.status.received_imap",
+                            raw.substring("RECEIVED (".length(), raw.length() - 1))
+                    : raw;
+        };
     }
 
     private void configureTableColumnWidths() {

@@ -117,7 +117,7 @@ class V25RoleModulePermissionsTest {
             AdminView view = new AdminView(ctx);
             view.refreshData();
             assertEquals(List.of("Felhasználók", "Szerepkörök", "Számlabeállítások", "E-mail beállítások", "NAV-integráció", "Banki integráció", "Adatbázis",
-                    "Fordítások", "Log", "Rendszer"), menuLabels(view));
+                    "Fordítások", "Napló", "Rendszer"), menuLabels(view));
             String label = ctx.getI18n().t("admin.tab.modules");
             AdminModulesPanel matrix = components(view, AdminModulesPanel.class).findFirst().orElseThrow();
             assertFalse(matrix.isVisible());
