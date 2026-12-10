@@ -205,7 +205,8 @@ public final class SortingService {
                 "Only a supply driver or warehouse management may store raw stock.");
         db.runInTransaction(conn -> {
             locations.findById(conn, locationId).filter(l -> l.active() && l.locationType() == LocationType.STORAGE)
-                    .orElseThrow(() -> new IllegalStateException("Select an active storage location."));
+                    .orElseThrow(() -> UserFacingException.invalidState("error.sorting.storage_location_required",
+                            "Select an active storage location."));
             require(changed(conn, "UPDATE sorting_raw_lots SET location_id=? WHERE id=?", locationId, lotId) == 1,
                     "The raw lot does not exist.");
         });
@@ -567,7 +568,8 @@ public final class SortingService {
 
     private WarehouseLocation verifyStation(Connection conn, long station) throws SQLException {
         return locations.findById(conn, station).filter(l -> l.active() && l.locationType() == LocationType.OPERATOR_STATION)
-                .orElseThrow(() -> new IllegalStateException("Select an active labelling station."));
+                .orElseThrow(() -> UserFacingException.invalidState("error.sorting.station_required",
+                        "Select an active labelling station."));
     }
 
     private static long grams(BigDecimal kg, boolean allowZero) {
