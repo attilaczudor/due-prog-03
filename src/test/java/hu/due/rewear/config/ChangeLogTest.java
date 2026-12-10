@@ -406,4 +406,31 @@ class ChangeLogTest {
         assertTrue(issueUpdates.stream().allMatch(c -> c.userId() == null),
                 "Automatic startup escalation must not be attributed to the previous session's user: " + issueUpdates);
     }
+
+    @Test
+    void noSourceOrSchemaUsesOrReplaceWhichWouldBypassDeleteTriggers() throws Exception {
+        var pattern = java.util.regex.Pattern.compile("\\b(?:OR\\s+REPLACE|REPLACE\\s+INTO)\\b",
+                java.util.regex.Pattern.CASE_INSENSITIVE);
+        List<String> offenders = new ArrayList<>();
+        List<Path> files = new ArrayList<>();
+        try (var walk = java.nio.file.Files.walk(Path.of("src/main/java"))) {
+            walk.filter(p -> p.toString().endsWith(".java")).sorted().forEach(files::add);
+        }
+        files.add(Path.of("src/main/resources/db/schema.sql"));
+        for (Path file : files) {
+            List<String> lines = java.nio.file.Files.readAllLines(file, java.nio.charset.StandardCharsets.UTF_8);
+            for (int i = 0; i < lines.size(); i++) {
+                String trimmed = lines.get(i).strip();
+                if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("--")) {
+                    continue;
+                }
+                if (pattern.matcher(trimmed).find()) {
+                    offenders.add(file + ":" + (i + 1) + "  " + trimmed);
+                }
+            }
+        }
+        assertEquals(List.of(), offenders,
+                "OR REPLACE / REPLACE INTO bypasses SQLite DELETE change_log triggers; use ON CONFLICT DO UPDATE:\n  "
+                        + String.join("\n  ", offenders));
+    }
 }

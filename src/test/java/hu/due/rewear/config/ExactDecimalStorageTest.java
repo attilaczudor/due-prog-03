@@ -29,18 +29,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class ExactDecimalStorageTest {
 
-    /** Every column that must be exact, by table: money, and mass in kilograms. */
-    private static final Map<String, List<String>> EXACT = Map.of(
-            "garment_types", List.of("price_eur_per_kg", "price_huf_per_kg"),
-            "quality_grades", List.of("default_price_per_kg", "default_price_huf_per_kg"),
-            "package_types", List.of("tare_weight_kg", "max_weight_kg"),
-            "warehouse_locations", List.of("max_capacity_kg"),
-            "inventory_packages", List.of("weight_kg"),
-            "orders", List.of("total_price", "total_weight_kg"),
-            "order_items", List.of("price_per_kg", "line_total"),
-            "invoices", List.of("net_amount", "vat_amount", "gross_amount"),
-            "invoice_items", List.of("unit_price", "line_net", "quantity"));
-
     @TempDir
     Path tempDir;
 
@@ -51,21 +39,65 @@ class ExactDecimalStorageTest {
                 new AppPreferences(tempDir.resolve(name + ".properties")), i18n);
     }
 
-    /** Columns whose stored values are not text, as "table.column(type)". */
+    /** Every column that must be exact decimal text, derived from schema metadata plus verified against all tables. */
     private static List<String> notStoredAsText(Connection conn) throws SQLException {
         List<String> wrong = new ArrayList<>();
-        for (var entry : EXACT.entrySet()) {
-            for (String column : entry.getValue()) {
-                String sql = "SELECT DISTINCT typeof(" + column + ") FROM " + entry.getKey();
-                try (Statement st = conn.createStatement(); ResultSet rs = st.executeQuery(sql)) {
-                    while (rs.next()) {
-                        if (!"text".equals(rs.getString(1))) {
-                            wrong.add(entry.getKey() + "." + column + "(" + rs.getString(1) + ")");
+        List<String> tables = new ArrayList<>();
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(
+                     "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")) {
+            while (rs.next()) {
+                tables.add(rs.getString(1));
+            }
+        }
+        int checkedExactColumns = 0;
+        for (String table : tables) {
+            try (Statement st = conn.createStatement();
+                 ResultSet cols = st.executeQuery("PRAGMA table_info(\"" + table + "\")")) {
+                while (cols.next()) {
+                    String column = cols.getString("name");
+                    String declared = cols.getString("type").toUpperCase(java.util.Locale.ROOT);
+                    boolean isMoneyOrMass = column.endsWith("_kg") || column.endsWith("_amount")
+                            || column.endsWith("_price") || column.endsWith("_total")
+                            || column.endsWith("_net") || column.endsWith("_balance")
+                            || column.equals("price_per_kg") || column.equals("unit_price")
+                            || column.equals("quantity") && table.equals("invoice_items")
+                            || column.equals("amount") && table.equals("bank_transactions");
+                    boolean isGramsOrMinutes = column.endsWith("_grams") || column.endsWith("_minutes")
+                            || column.endsWith("_huf");
+                    if (isMoneyOrMass) {
+                        checkedExactColumns++;
+                        if (!"TEXT".equals(declared)) {
+                            wrong.add(table + "." + column + "(declared:" + declared + ")");
+                        }
+                        try (Statement check = conn.createStatement();
+                             ResultSet types = check.executeQuery(
+                                     "SELECT DISTINCT typeof(\"" + column + "\") FROM \"" + table + "\" WHERE \"" + column + "\" IS NOT NULL")) {
+                            while (types.next()) {
+                                if (!"text".equals(types.getString(1))) {
+                                    wrong.add(table + "." + column + "(" + types.getString(1) + ")");
+                                }
+                            }
+                        }
+                    } else if (isGramsOrMinutes) {
+                        checkedExactColumns++;
+                        if (!"INTEGER".equals(declared)) {
+                            wrong.add(table + "." + column + "(declared:" + declared + ")");
+                        }
+                        try (Statement check = conn.createStatement();
+                             ResultSet types = check.executeQuery(
+                                     "SELECT DISTINCT typeof(\"" + column + "\") FROM \"" + table + "\" WHERE \"" + column + "\" IS NOT NULL")) {
+                            while (types.next()) {
+                                if (!"integer".equals(types.getString(1))) {
+                                    wrong.add(table + "." + column + "(" + types.getString(1) + ")");
+                                }
+                            }
                         }
                     }
                 }
             }
         }
+        assertTrue(checkedExactColumns >= 35, "Expected PRAGMA table_info to check all money, mass, gram and minute columns: " + checkedExactColumns);
         return wrong;
     }
 
@@ -307,6 +339,38 @@ class ExactDecimalStorageTest {
                         "Package " + pkg.qrCode() + " changed weight");
             }
         }
+    }
+
+    @Test
+    void daoLayerDoesNotUseFloatingPointForMoneyOrMassColumns() throws Exception {
+        // Explicit allow-list: REAL-declared rate columns and SQLite display-only aggregate footers.
+        List<String> allowedMarkers = List.of(
+                "vat_rate", "exchange_rate", "rate_percent", "ratePercent",
+                "total_kg", "total_eur", "total_huf", "total_weight", "used_weight_kg",
+                "vatRate.doubleValue()", "ps.setDouble(20, rate)",
+                "ps.setDouble(7, (exchangeRate",
+                "return rs.next() ? BigDecimal.valueOf(rs.getDouble(1)) : BigDecimal.ZERO;");
+        List<String> offenders = new ArrayList<>();
+        try (var walk = java.nio.file.Files.walk(Path.of("src/main/java/hu/due/rewear/dao"))) {
+            for (Path file : walk.filter(p -> p.toString().endsWith(".java")).sorted().toList()) {
+                List<String> lines = java.nio.file.Files.readAllLines(file, java.nio.charset.StandardCharsets.UTF_8);
+                for (int i = 0; i < lines.size(); i++) {
+                    String line = lines.get(i).strip();
+                    if (line.startsWith("//") || line.startsWith("*")) {
+                        continue;
+                    }
+                    if (line.contains("setDouble(") || line.contains("getDouble(")) {
+                        boolean allowed = allowedMarkers.stream().anyMatch(line::contains);
+                        if (!allowed) {
+                            offenders.add(file.getFileName() + ":" + (i + 1) + "  " + line);
+                        }
+                    }
+                }
+            }
+        }
+        assertEquals(List.of(), offenders,
+                "DAO code must read and write exact money/mass columns via ExactDecimal, not getDouble/setDouble:\n  "
+                        + String.join("\n  ", offenders));
     }
 
     private static long firstId(Connection conn, String table) throws SQLException {
