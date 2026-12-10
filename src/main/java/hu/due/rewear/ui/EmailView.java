@@ -210,8 +210,7 @@ public final class EmailView extends JPanel implements NavigableView {
                                 ctx.getI18n().t("email.attachment"), JOptionPane.INFORMATION_MESSAGE);
                     }
                 } catch (Exception ex) {
-                    JOptionPane.showMessageDialog(this, ex.getMessage(),
-                            ctx.getI18n().t("common.error"), JOptionPane.ERROR_MESSAGE);
+                    UiErrors.show(this, ex, ctx.getI18n());
                 }
             }
         });

@@ -2,6 +2,7 @@ package hu.due.rewear.service;
 
 import hu.due.rewear.config.DatabaseManager;
 import hu.due.rewear.dao.PurchaseLotDao;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.CollectionChannel;
 import hu.due.rewear.model.LotLegalStatus;
 import hu.due.rewear.model.PurchaseLot;
@@ -72,19 +73,22 @@ public final class PurchaseLotService {
         User actor = requireManagement();
         String reference = text(entry.reference(), 60, "a lot reference");
         String country = country(entry.originCountry());
-        require(entry.channel() != null, "Choose how the material reached the company.");
-        require(entry.grossWeightKg() != null && entry.grossWeightKg().signum() > 0,
+        require(entry.channel() != null, "error.sorting.purchase_channel_required",
+                "Choose how the material reached the company.");
+        require(entry.grossWeightKg() != null && entry.grossWeightKg().signum() > 0, "error.inventory.weight_positive",
                 "Enter the gross weight in kilograms.");
-        require(entry.netWeightKg() != null && entry.netWeightKg().signum() > 0,
+        require(entry.netWeightKg() != null && entry.netWeightKg().signum() > 0, "error.inventory.weight_positive",
                 "Enter the net weight in kilograms.");
-        require(entry.netWeightKg().compareTo(entry.grossWeightKg()) <= 0,
+        require(entry.netWeightKg().compareTo(entry.grossWeightKg()) <= 0, "error.sorting.weight_decimals",
                 "The net weight cannot be more than the gross weight.");
         BigDecimal price = entry.pricePerKg() == null ? BigDecimal.ZERO : entry.pricePerKg();
-        require(price.signum() >= 0, "A purchase price cannot be negative.");
+        require(price.signum() >= 0, "error.sorting.purchase_price_negative",
+                "A purchase price cannot be negative.");
         String currency = entry.currency() == null || entry.currency().isBlank()
                 ? "EUR" : entry.currency().trim().toUpperCase(Locale.ROOT);
         LocalDate received = entry.receivedOn() == null ? BusinessClock.today() : entry.receivedOn();
-        require(!received.isAfter(BusinessClock.today()), "A lot cannot be received in the future.");
+        require(!received.isAfter(BusinessClock.today()), "error.sorting.purchase_future_date",
+                "A lot cannot be received in the future.");
 
         return db.executeInTransaction(conn -> {
             require(lots.findByReference(conn, reference).isEmpty(),
@@ -289,7 +293,7 @@ public final class PurchaseLotService {
 
     private User requireManagement() {
         User actor = session.requireCurrentUser();
-        require(RoleCode.MANAGEMENT.contains(actor.roleCode()),
+        require(RoleCode.MANAGEMENT.contains(actor.roleCode()), "error.access_denied",
                 "Only warehouse management may record purchase lots.");
         return actor;
     }
@@ -303,19 +307,22 @@ public final class PurchaseLotService {
         require(RoleCode.MANAGEMENT.contains(actor.roleCode())
                         || actor.roleCode() == RoleCode.OPERATOR
                         || actor.roleCode() == RoleCode.PRODUCTION_LEAD,
+                "error.access_denied",
                 "Only warehouse management, the production lead or a station manager may assess a lot.");
         return actor;
     }
 
     private static String country(String raw) {
         String code = raw == null ? "" : raw.trim().toUpperCase(Locale.ROOT);
-        require(code.matches("[A-Z]{2}"), "Enter the country of origin as a two-letter code.");
+        require(code.matches("[A-Z]{2}"), "error.sorting.purchase_country_code",
+                "Enter the country of origin as a two-letter code.");
         return code;
     }
 
     private static String text(String raw, int max, String what) {
         String value = raw == null ? "" : raw.strip();
-        require(!value.isEmpty() && value.length() <= max, "Enter " + what + ", up to " + max + " characters.");
+        require(!value.isEmpty() && value.length() <= max, "error.handover.text_required",
+                "Enter " + what + ", up to " + max + " characters.");
         return value;
     }
 
@@ -329,6 +336,12 @@ public final class PurchaseLotService {
     private static void require(boolean condition, String message) {
         if (!condition) {
             throw new IllegalArgumentException(message);
+        }
+    }
+
+    private static void require(boolean condition, String key, String fallback, Object... args) {
+        if (!condition) {
+            throw UserFacingException.invalidInput(key, fallback, args);
         }
     }
 }

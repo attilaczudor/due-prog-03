@@ -6,6 +6,7 @@ import hu.due.rewear.dao.GradeYieldDao;
 import hu.due.rewear.dao.GradeYieldDao.Scope;
 import hu.due.rewear.dao.PurchaseLotDao;
 import hu.due.rewear.dao.SettingsDao;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.GarmentType;
 import hu.due.rewear.model.PurchaseLot;
 import hu.due.rewear.model.QualityGrade;
@@ -271,19 +272,23 @@ public final class GradeYieldService {
         User actor = requireProductionLead();
         String label = name == null ? "" : name.strip();
         if (label.isEmpty() || label.length() > 80) {
-            throw new IllegalArgumentException("Give the baseline a name of up to 80 characters.");
+            throw UserFacingException.invalidInput("error.sorting.yield_name_length",
+                    "Give the baseline a name of up to 80 characters.");
         }
         if (from == null || to == null || to.isBefore(from)) {
-            throw new IllegalArgumentException("Give a period that starts before it ends.");
+            throw UserFacingException.invalidInput("error.sorting.yield_period_order",
+                    "Give a period that starts before it ends.");
         }
         if (to.isAfter(BusinessClock.today())) {
-            throw new IllegalArgumentException("A baseline can only be taken from work already done.");
+            throw UserFacingException.invalidInput("error.sorting.yield_past_only",
+                    "A baseline can only be taken from work already done.");
         }
         Scope scope = Scope.all().withPeriod(from, to);
         long processed = yields.processedGrams(scope);
         if (processed == 0) {
-            throw new IllegalArgumentException("Nothing was sorted between " + from + " and " + to
-                    + ", so there is no mix to learn from.");
+            throw UserFacingException.invalidInput("error.sorting.yield_no_work",
+                    "Nothing was sorted between " + from + " and " + to + ", so there is no mix to learn from.",
+                    from, to);
         }
         Report cascade = report(scope);
         Map<Long, Integer> shares = new LinkedHashMap<>();
@@ -322,7 +327,8 @@ public final class GradeYieldService {
     private User requireReader() {
         User actor = session.requireCurrentUser();
         if (!actor.roleCode().runsProduction()) {
-            throw new IllegalStateException("Only management and the production leaders may read yield figures.");
+            throw UserFacingException.invalidState("error.access_denied",
+                    "Only management and the production leaders may read yield figures.");
         }
         return actor;
     }
@@ -331,7 +337,8 @@ public final class GradeYieldService {
     private User requireProductionLead() {
         User actor = session.requireCurrentUser();
         if (!RoleCode.MANAGEMENT.contains(actor.roleCode()) && actor.roleCode() != RoleCode.PRODUCTION_LEAD) {
-            throw new IllegalStateException("Only management or the production lead may set the yield baseline.");
+            throw UserFacingException.invalidState("error.access_denied",
+                    "Only management or the production lead may set the yield baseline.");
         }
         return actor;
     }

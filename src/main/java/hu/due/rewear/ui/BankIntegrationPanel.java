@@ -2,6 +2,7 @@ package hu.due.rewear.ui;
 
 import hu.due.rewear.config.AppContext;
 import hu.due.rewear.config.ThemeManager;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.dao.BankLedgerDao.Account;
 import hu.due.rewear.dao.BankLedgerDao.AccountBalance;
 import hu.due.rewear.dao.BankLedgerDao.Transaction;
@@ -190,7 +191,7 @@ final class BankIntegrationPanel extends JPanel {
         String title = t(account == null ? "bank.add_account" : "bank.edit_account");
         while (confirm(form, title)) {
             try {
-                if (currencies.getSelectedItem() == null) throw new IllegalArgumentException(t("bank.currency_required"));
+                if (currencies.getSelectedItem() == null) throw UserFacingException.of("bank.currency_required");
                 long id = ctx.getBankLedgerDao().saveAccount(new Account(account == null ? 0 : account.id(), institution.getText(),
                         name.getText(), reference.getText(), bic.getText(), currencies.getSelectedItem().toString(),
                         parseDate(date), UiParse.decimal(opening, ctx.getI18n()), account != null && account.demo()));
@@ -247,6 +248,6 @@ final class BankIntegrationPanel extends JPanel {
     private String t(String key, Object... args) { return ctx.getI18n().t(key, args); }
 
     private void showError(RuntimeException failure) {
-        JOptionPane.showMessageDialog(this, failure.getMessage(), t("common.error"), JOptionPane.ERROR_MESSAGE);
+        UiErrors.show(this, failure, ctx.getI18n());
     }
 }

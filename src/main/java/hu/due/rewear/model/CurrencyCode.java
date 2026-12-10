@@ -1,5 +1,7 @@
 package hu.due.rewear.model;
 
+import hu.due.rewear.i18n.UserFacingException;
+
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.text.DecimalFormat;
@@ -96,7 +98,7 @@ public enum CurrencyCode {
      */
     public static BigDecimal parseAmount(String raw) {
         if (raw == null || raw.isBlank()) {
-            throw new IllegalArgumentException("Amount is required.");
+            throw UserFacingException.invalidInput("error.amount_required", "Amount is required.");
         }
         String cleaned = raw.trim()
                 .replace('\u2212', '-')
@@ -105,7 +107,7 @@ public enum CurrencyCode {
                 .replace("\u202F", "")
                 .replace("\u2009", "");
         if (cleaned.isEmpty()) {
-            throw new IllegalArgumentException("Amount is required.");
+            throw UserFacingException.invalidInput("error.amount_required", "Amount is required.");
         }
         String sign = "";
         String body = cleaned;
@@ -114,7 +116,7 @@ public enum CurrencyCode {
             body = cleaned.substring(1);
         }
         if (body.isEmpty()) {
-            throw new IllegalArgumentException("Invalid number: " + raw);
+            throw UserFacingException.invalidInput("error.number_invalid", "Invalid number: " + raw, raw);
         }
 
         int firstDot = body.indexOf('.');
@@ -130,13 +132,13 @@ public enum CurrencyCode {
             int decIdx = dotIsDecimal ? lastDot : lastComma;
             int firstDecIdx = dotIsDecimal ? firstDot : firstComma;
             if (firstDecIdx != decIdx) {
-                throw new IllegalArgumentException("Invalid number: " + raw);
+                throw UserFacingException.invalidInput("error.number_invalid", "Invalid number: " + raw, raw);
             }
             String intPart = body.substring(0, decIdx);
             String fracPart = body.substring(decIdx + 1);
             Pattern expectedGrouping = dotIsDecimal ? GROUPED_COMMA : GROUPED_DOT;
             if (!expectedGrouping.matcher(intPart).matches() || !ASCII_DIGITS.matcher(fracPart).matches()) {
-                throw new IllegalArgumentException("Invalid number: " + raw);
+                throw UserFacingException.invalidInput("error.number_invalid", "Invalid number: " + raw, raw);
             }
             String groupSep = dotIsDecimal ? "," : ".";
             normalized = intPart.replace(groupSep, "") + "." + fracPart;
@@ -145,12 +147,12 @@ public enum CurrencyCode {
                 String intPart = body.substring(0, firstComma);
                 String fracPart = body.substring(firstComma + 1);
                 if (!ASCII_DIGITS.matcher(intPart).matches() || !ASCII_DIGITS.matcher(fracPart).matches()) {
-                    throw new IllegalArgumentException("Invalid number: " + raw);
+                    throw UserFacingException.invalidInput("error.number_invalid", "Invalid number: " + raw, raw);
                 }
                 normalized = intPart + "." + fracPart;
             } else {
                 if (!GROUPED_COMMA.matcher(body).matches()) {
-                    throw new IllegalArgumentException("Invalid number: " + raw);
+                    throw UserFacingException.invalidInput("error.number_invalid", "Invalid number: " + raw, raw);
                 }
                 normalized = body.replace(",", "");
             }
@@ -159,18 +161,18 @@ public enum CurrencyCode {
                 String intPart = body.substring(0, firstDot);
                 String fracPart = body.substring(firstDot + 1);
                 if (!ASCII_DIGITS.matcher(intPart).matches() || !ASCII_DIGITS.matcher(fracPart).matches()) {
-                    throw new IllegalArgumentException("Invalid number: " + raw);
+                    throw UserFacingException.invalidInput("error.number_invalid", "Invalid number: " + raw, raw);
                 }
                 normalized = body;
             } else {
                 if (!GROUPED_DOT.matcher(body).matches()) {
-                    throw new IllegalArgumentException("Invalid number: " + raw);
+                    throw UserFacingException.invalidInput("error.number_invalid", "Invalid number: " + raw, raw);
                 }
                 normalized = body.replace(".", "");
             }
         } else {
             if (!ASCII_DIGITS.matcher(body).matches()) {
-                throw new IllegalArgumentException("Invalid number: " + raw);
+                throw UserFacingException.invalidInput("error.number_invalid", "Invalid number: " + raw, raw);
             }
             normalized = body;
         }

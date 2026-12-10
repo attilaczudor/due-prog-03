@@ -348,8 +348,7 @@ public final class InventoryView extends JPanel implements NavigableView {
                     }
                     summaryLabel.setText(summary);
                 },
-                ex -> JOptionPane.showMessageDialog(this, ex.getMessage(),
-                        i18n.t("common.error"), JOptionPane.ERROR_MESSAGE));
+                ex -> UiErrors.show(this, ex, i18n));
     }
 
     private List<InventoryPackage> getSelectedPackages() {
@@ -481,7 +480,7 @@ public final class InventoryView extends JPanel implements NavigableView {
                 }
                 refreshData();
             } catch (Exception ex) {
-                JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+                UiErrors.show(this, ex, i18n);
             }
         });
     }
@@ -526,7 +525,7 @@ public final class InventoryView extends JPanel implements NavigableView {
                     ctx.getSession().requireCurrentUser().id());
             refreshData();
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+            UiErrors.show(this, ex, i18n);
         }
     }
 
@@ -549,8 +548,7 @@ public final class InventoryView extends JPanel implements NavigableView {
                     },
                     saved -> JOptionPane.showMessageDialog(this, i18n.t("print.exported", saved.toAbsolutePath()),
                             i18n.t("common.success"), JOptionPane.INFORMATION_MESSAGE),
-                    ex -> JOptionPane.showMessageDialog(this, ex.getMessage(),
-                            i18n.t("common.error"), JOptionPane.ERROR_MESSAGE));
+                    ex -> UiErrors.show(this, ex, i18n));
         }
     }
 

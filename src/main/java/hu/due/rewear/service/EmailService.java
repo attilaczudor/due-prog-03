@@ -4,6 +4,7 @@ import hu.due.rewear.config.DatabaseManager;
 import hu.due.rewear.dao.EmailDao;
 import hu.due.rewear.dao.SettingsDao;
 import hu.due.rewear.dao.UserDao;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.EmailMessage;
 import hu.due.rewear.model.EmailSettings;
 import hu.due.rewear.model.RoleCode;
@@ -86,7 +87,8 @@ public final class EmailService {
 
     private void requireMailAdministrator() {
         if (!session.isSuperAdmin()) {
-            throw new IllegalStateException("Only Super Admin can manage mail gateway credentials.");
+            throw UserFacingException.invalidState("error.access_denied",
+                    "Only Super Admin can manage mail gateway credentials.");
         }
     }
 
@@ -101,7 +103,8 @@ public final class EmailService {
      */
     public int syncAllUserEmailsToDomain() {
         if (!session.isSuperAdmin()) {
-            throw new IllegalStateException("Only Super Admin can synchronize user email addresses.");
+            throw UserFacingException.invalidState("error.access_denied",
+                    "Only Super Admin can synchronize user email addresses.");
         }
         int updated = db.executeInImmediateTransaction(conn -> {
             EmailSettings cfg = settingsDao.getStoredEmailSettings(conn);
@@ -127,10 +130,11 @@ public final class EmailService {
      */
     public boolean sendEmail(User sender, String toRaw, String ccRaw, String subject, String body, String attachmentPath) {
         if (sender == null) {
-            throw new IllegalArgumentException("Sender is required.");
+            throw UserFacingException.invalidInput("error.email.sender_required", "Sender is required.");
         }
         if (toRaw == null || toRaw.isBlank()) {
-            throw new IllegalArgumentException("At least one recipient (To) is required.");
+            throw UserFacingException.invalidInput("error.email.recipient_required",
+                    "At least one recipient (To) is required.");
         }
         String cleanSubject = (subject == null || subject.isBlank()) ? "(No Subject)" : subject.trim();
         String cleanBody = body == null ? "" : body.trim();
@@ -157,7 +161,7 @@ public final class EmailService {
         }
 
         if (hasExternal && isInternalOnlyRole(sender.roleCode())) {
-            throw new IllegalArgumentException(
+            throw UserFacingException.invalidInput("error.access_denied",
                     "Operators and Forklift Drivers can only send emails to internal company team members (@"
                             + cfg.companyDomain() + ").");
         }
@@ -210,10 +214,10 @@ public final class EmailService {
     /** Simulates an incoming external email (e.g. from a B2B customer/supplier via IMAP) into {@code recipient}'s Inbox. */
     public void simulateIncomingExternalEmail(User recipient, String fromAddress, String subject, String body) {
         if (recipient == null) {
-            throw new IllegalArgumentException("Recipient is required.");
+            throw UserFacingException.invalidInput("error.email.recipient_required", "Recipient is required.");
         }
         if (isInternalOnlyRole(recipient.roleCode())) {
-            throw new IllegalArgumentException(
+            throw UserFacingException.invalidInput("error.access_denied",
                     "Operators and Forklift Drivers cannot receive external emails.");
         }
         EmailSettings cfg = settingsDao.getEmailSettings();

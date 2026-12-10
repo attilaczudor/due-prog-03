@@ -162,7 +162,9 @@ public final class OrderHandoverDialog extends JDialog {
             reloadItems();
             scanField.requestFocusInWindow();
         } catch (Exception ex) {
-            String message = ex instanceof AmbiguousQrCodeException ? i18n.t("scanner.status.ambiguous") : ex.getMessage();
+            String message = ex instanceof AmbiguousQrCodeException
+                    ? i18n.t("scanner.status.ambiguous")
+                    : UiErrors.format(ex, i18n);
             feedbackLabel.setText("! " + message);
             JOptionPane.showMessageDialog(this, message, i18n.t("common.warning"), JOptionPane.WARNING_MESSAGE);
             scanField.selectAll();
@@ -180,7 +182,7 @@ public final class OrderHandoverDialog extends JDialog {
                     i18n.t("common.success"), JOptionPane.INFORMATION_MESSAGE);
             dispose();
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+            UiErrors.show(this, ex, i18n);
         }
     }
 

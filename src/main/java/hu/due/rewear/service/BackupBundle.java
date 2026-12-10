@@ -1,5 +1,6 @@
 package hu.due.rewear.service;
 
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.util.BusinessClock;
 
 import java.io.File;
@@ -134,12 +135,14 @@ final class BackupBundle {
                 try {
                     total = Math.addExact(total, entry.size());
                 } catch (ArithmeticException ex) {
-                    throw new IOException("Backup bundle is too large to restore.", ex);
+                    throw UserFacingException.io("error.backup.insufficient_space",
+                            "Backup bundle is too large to restore.", ex);
                 }
             }
             long usable = Files.getFileStore(root).getUsableSpace();
             if (total > usable) {
-                throw new IOException("Not enough free disk space to restore this backup (" + total + " bytes needed).");
+                throw UserFacingException.io("error.backup.insufficient_space",
+                        "Not enough free disk space to restore this backup (" + total + " bytes needed).");
             }
 
             for (Map.Entry<String, Declared> e : declared.entrySet()) {

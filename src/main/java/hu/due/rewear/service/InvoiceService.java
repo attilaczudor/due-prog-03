@@ -7,6 +7,8 @@ import hu.due.rewear.dao.InvoiceDao;
 import hu.due.rewear.dao.OrderDao;
 import hu.due.rewear.dao.OrderItemDao;
 import hu.due.rewear.i18n.I18nManager;
+import hu.due.rewear.i18n.LocalizedError;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.CompanyProfile;
 import hu.due.rewear.model.CurrencyCode;
 import hu.due.rewear.model.CurrencyDef;
@@ -72,15 +74,40 @@ public final class InvoiceService {
         }
     }
 
-    public static final class OrderChangedException extends IllegalStateException {
+    public static final class OrderChangedException extends IllegalStateException
+            implements LocalizedError {
         public OrderChangedException() {
             super("The order changed while the invoice was open.");
         }
+
+        @Override
+        public String messageKey() {
+            return "error.invoice.order_changed";
+        }
+
+        @Override
+        public Object[] messageArgs() {
+            return new Object[0];
+        }
     }
 
-    public static final class InvalidVatException extends IllegalArgumentException {
-        private InvalidVatException(String message) {
+    public static final class InvalidVatException extends IllegalArgumentException
+            implements LocalizedError {
+        private final String messageKey;
+
+        private InvalidVatException(String messageKey, String message) {
             super(message);
+            this.messageKey = messageKey;
+        }
+
+        @Override
+        public String messageKey() {
+            return messageKey;
+        }
+
+        @Override
+        public Object[] messageArgs() {
+            return new Object[0];
         }
     }
 
@@ -219,10 +246,12 @@ public final class InvoiceService {
             if (existing != null && existing.status() != InvoiceStatus.DRAFT) return existing.id();
             if (!reviewed.equals(reviewOrder(conn, order.id()))) throw new OrderChangedException();
             if (order.deliveryDate() != null && order.status() != OrderStatus.SHIPPED) {
-                throw new IllegalStateException("Complete the verified order handover before invoicing.");
+                throw UserFacingException.invalidState("error.invoice.handover_required",
+                        "Complete the verified order handover before invoicing.");
             }
             if (order.status() == OrderStatus.CANCELLED || orderItems.isEmpty()) {
-                throw new IllegalArgumentException("An active order with at least one line is required.");
+                throw UserFacingException.invalidInput("error.invoice.order_lines_required",
+                        "An active order with at least one line is required.");
             }
             validateConfiguredVatPair(conn, taxCode, vatRate);
             if (existing != null) {
@@ -378,12 +407,14 @@ public final class InvoiceService {
     public Invoice saveManualEntry(ManualEntry entry, ReceiptVaultService receipts) throws IOException {
         long actor = requireAccess(entry.userId());
         if (entry.tax() == null || entry.tax().ratePercent() == null) {
-            throw new InvalidVatException("Choose a VAT type with a configured rate.");
+            throw new InvalidVatException("error.invoice.vat_configured_required",
+                    "Choose a VAT type with a configured rate.");
         }
         List<InvoiceLineInput> lines = entry.lines() == null ? List.of() : entry.lines();
         if (lines.isEmpty()) {
             if (entry.totalNet() == null || entry.totalNet().signum() < 0) {
-                throw new IllegalArgumentException("Enter a non-negative net total or add invoice lines.");
+                throw UserFacingException.invalidInput("error.invoice.net_or_lines_required",
+                        "Enter a non-negative net total or add invoice lines.");
             }
             lines = List.of(new InvoiceLineInput(entry.category().name(), BigDecimal.ONE, "db", entry.totalNet()));
         }
@@ -403,10 +434,11 @@ public final class InvoiceService {
                                    ReceiptVaultService receipts, Path attachment) {
         String partnerName = partner.name();
         if (partnerName == null || partnerName.isBlank()) {
-            throw new IllegalArgumentException("Partner name is required.");
+            throw UserFacingException.invalidInput("error.invoice.partner_required", "Partner name is required.");
         }
         if (lines == null || lines.isEmpty()) {
-            throw new IllegalArgumentException("At least one invoice line item is required.");
+            throw UserFacingException.invalidInput("error.invoice.lines_required",
+                    "At least one invoice line item is required.");
         }
         String cur = (currencyCode != null && !currencyCode.isBlank()) ? currencyCode.trim().toUpperCase(Locale.ROOT) : "EUR";
         int decimals = financeConfigDao.decimalPlacesFor(cur);
@@ -420,10 +452,11 @@ public final class InvoiceService {
         BigDecimal net = BigDecimal.ZERO;
         for (InvoiceLineInput line : lines) {
             if (line == null || line.quantity() == null || line.quantity().compareTo(BigDecimal.ZERO) <= 0) {
-                throw new IllegalArgumentException("Quantity must be positive.");
+                throw UserFacingException.invalidInput("error.invoice.quantity_positive", "Quantity must be positive.");
             }
             if (line.unitPrice() == null || line.unitPrice().compareTo(BigDecimal.ZERO) < 0) {
-                throw new IllegalArgumentException("Unit price must be >= 0.");
+                throw UserFacingException.invalidInput("error.invoice.unit_price_non_negative",
+                        "Unit price must be >= 0.");
             }
             String desc = (line.description() != null && !line.description().isBlank())
                     ? line.description().trim() : category.name();
@@ -445,7 +478,8 @@ public final class InvoiceService {
 
         String manualNumber = optionalInvoiceNumber == null ? "" : optionalInvoiceNumber.trim();
         if (direction == InvoiceDirection.OUTGOING && GENERATED_OUTGOING_NUMBER.matcher(manualNumber).lookingAt()) {
-            throw new IllegalArgumentException("Only the application may assign numbers in the outgoing invoice and credit note series.");
+            throw UserFacingException.invalidInput("error.invoice.number_series_reserved",
+                    "Only the application may assign numbers in the outgoing invoice and credit note series.");
         }
 
         final BigDecimal finalNet = net;
@@ -472,7 +506,8 @@ public final class InvoiceService {
 
     private static BigDecimal normalizeVatRate(BigDecimal rate) {
         if (rate == null || rate.signum() < 0) {
-            throw new InvalidVatException("VAT rates must be present and non-negative.");
+            throw new InvalidVatException("error.invoice.vat_non_negative",
+                    "VAT rates must be present and non-negative.");
         }
         return rate.setScale(2, RoundingMode.HALF_UP);
     }
@@ -482,13 +517,15 @@ public final class InvoiceService {
         return financeConfigDao.findTaxTypes(false).stream()
                 .filter(tax -> tax.ratePercent().compareTo(rate) == 0)
                 .min(java.util.Comparator.comparing(tax -> !preferred.equalsIgnoreCase(tax.code())))
-                .orElseThrow(() -> new InvalidVatException("Choose a configured VAT rate."));
+                .orElseThrow(() -> new InvalidVatException("error.invoice.vat_configured_required",
+                        "Choose a configured VAT rate."));
     }
 
     private void validateConfiguredVatPair(Connection conn, String code, BigDecimal rate) throws SQLException {
         var configured = financeConfigDao.findTaxTypeByCode(conn, code);
         if (configured.isPresent() && configured.get().ratePercent().compareTo(rate) != 0) {
-            throw new InvalidVatException("The selected tax code and VAT rate do not match the configuration.");
+            throw new InvalidVatException("error.invoice.vat_mismatch",
+                    "The selected tax code and VAT rate do not match the configuration.");
         }
     }
 
@@ -553,15 +590,21 @@ public final class InvoiceService {
         PartnerType needed = direction == InvoiceDirection.OUTGOING ? PartnerType.CUSTOMER : PartnerType.SUPPLIER;
         if (partner.id() == null) {
             if (!customerDao.findByTaxNumber(conn, partner.taxNumber()).isEmpty()) {
-                throw new IllegalArgumentException("A partner already uses this tax number. Select that partner first.");
+                throw UserFacingException.invalidInput("error.invoice.tax_number_duplicate",
+                        "A partner already uses this tax number. Select that partner first.");
             }
             return customerDao.insert(conn, partner.name(), needed, null, partner.email(), null, partner.address(),
                     partner.taxNumber(), partner.country(), currency, BusinessClock.now());
         }
         Customer existing = customerDao.findById(conn, partner.id())
-                .filter(Customer::active).orElseThrow(() -> new IllegalArgumentException("Select an active partner."));
+                .filter(Customer::active)
+                .orElseThrow(() -> UserFacingException.invalidInput("error.invoice.partner_required",
+                        "Select an active partner."));
         if (existing.partnerType() != needed && existing.partnerType() != PartnerType.BOTH) {
-            if (!partner.allowBoth()) throw new IllegalArgumentException("Confirm the additional partner role.");
+            if (!partner.allowBoth()) {
+                throw UserFacingException.invalidInput("error.invoice.confirm_partner_role",
+                        "Confirm the additional partner role.");
+            }
             customerDao.enableBothRoles(conn, existing.id());
         }
         return existing.id();
@@ -582,14 +625,17 @@ public final class InvoiceService {
             Invoice orig = invoiceDao.findById(conn, originalInvoiceId)
                     .orElseThrow(() -> new IllegalArgumentException("Invoice not found: " + originalInvoiceId));
             if (orig.category() == InvoiceCategory.CREDIT_NOTE) {
-                throw new IllegalStateException("Cannot issue a credit note for an existing credit note.");
+                throw UserFacingException.invalidState("error.invoice.credit_note_on_credit_note",
+                        "Cannot issue a credit note for an existing credit note.");
             }
             if (orig.status() == InvoiceStatus.CANCELLED) {
-                throw new IllegalStateException("Invoice " + orig.invoiceNumber() + " is already cancelled.");
+                throw UserFacingException.invalidState("error.invoice.already_cancelled",
+                        "Invoice " + orig.invoiceNumber() + " is already cancelled.", orig.invoiceNumber());
             }
             String refPrefix = creditNoteReference(orig);
             if (invoiceDao.hasCreditNoteFor(conn, originalInvoiceId, refPrefix)) {
-                throw new IllegalStateException("Invoice " + orig.invoiceNumber() + " already has a credit note.");
+                throw UserFacingException.invalidState("error.invoice.already_credited",
+                        "Invoice " + orig.invoiceNumber() + " already has a credit note.", orig.invoiceNumber());
             }
             List<InvoiceItem> origItems = invoiceDao.findItemsByInvoiceId(conn, originalInvoiceId);
             boolean wasPaid = orig.status() == InvoiceStatus.PAID;

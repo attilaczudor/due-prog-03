@@ -2,6 +2,7 @@ package hu.due.rewear.service;
 
 import hu.due.rewear.config.DatabaseManager;
 import hu.due.rewear.config.StationSigningKeys;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.service.LocalPutawayExchange.Move;
 import hu.due.rewear.service.LocalPutawayExchange.Outcome;
 import hu.due.rewear.service.LocalPutawayExchange.Station;
@@ -54,11 +55,11 @@ public final class PutawayTransfer {
 
         static Contact parse(String code) {
             if (code == null || code.length() > 256) {
-                throw new IllegalArgumentException("Invalid station code.");
+                throw UserFacingException.invalidInput("error.putaway.invalid_station", "Invalid station code.");
             }
             var parts = code.strip().split(":", -1);
             if (parts.length != 3) {
-                throw new IllegalArgumentException("Invalid station code.");
+                throw UserFacingException.invalidInput("error.putaway.invalid_station", "Invalid station code.");
             }
             return new Contact(new Station(UUID.fromString(parts[0]), UUID.fromString(parts[1])), decode(parts[2]));
         }
@@ -194,13 +195,16 @@ public final class PutawayTransfer {
         try {
             batch = PutawayTransferFile.verify(bytes, peer.key());
         } catch (IOException ex) {
-            throw new IllegalArgumentException("The signed putaway file is invalid.", ex);
+            throw UserFacingException.invalidInput("error.putaway.invalid_file",
+                    "The signed putaway file is invalid.", ex);
         }
         if (!local.stationId().equals(batch.recipient())) {
-            throw new IllegalArgumentException("This file is addressed to a different station.");
+            throw UserFacingException.invalidInput("error.putaway.wrong_station",
+                    "This file is addressed to a different station.");
         }
         if (batch.after() > peer.cursor()) {
-            throw new IllegalArgumentException("An earlier putaway transfer is required.");
+            throw UserFacingException.invalidInput("error.putaway.earlier_transfer_required",
+                    "An earlier putaway transfer is required.");
         }
         return batch;
     }

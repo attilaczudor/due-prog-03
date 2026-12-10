@@ -1,5 +1,7 @@
 package hu.due.rewear.model;
 
+import hu.due.rewear.i18n.UserFacingException;
+
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -16,7 +18,8 @@ public record SmartFolder(long id, String name, String icon, Map<Field, List<Str
     public SmartFolder {
         name = name.strip();
         if (name.isEmpty() || name.length() > 80) {
-            throw new IllegalArgumentException("Folder name must contain 1–80 characters.");
+            throw UserFacingException.invalidInput("error.smart_folder_name",
+                    "Folder name must contain 1–80 characters.");
         }
         var copy = new java.util.EnumMap<Field, List<String>>(Field.class);
         rules.forEach((field, values) -> copy.put(field, List.copyOf(values)));

@@ -4,6 +4,7 @@ import hu.due.rewear.config.DatabaseManager;
 import hu.due.rewear.dao.DowntimeDao;
 import hu.due.rewear.dao.DowntimeDao.Scope;
 import hu.due.rewear.i18n.I18nManager;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.DowntimeEvent;
 import hu.due.rewear.model.DowntimeReason;
 import hu.due.rewear.model.LossGroup;
@@ -144,17 +145,20 @@ public final class DowntimeService {
         Instant now = BusinessClock.clock().instant().truncatedTo(ChronoUnit.SECONDS);
         Instant started = startedAt == null ? now : startedAt.truncatedTo(ChronoUnit.SECONDS);
         if (started.isAfter(now)) {
-            throw new IllegalArgumentException(I18nManager.getInstance().t("downtime.future_time"));
+            throw UserFacingException.invalidInput("downtime.future_time",
+                    I18nManager.getInstance().t("downtime.future_time"));
         }
         if (started.isBefore(now.minus(Duration.ofDays(1)))) {
-            throw new IllegalArgumentException("A stoppage that started more than a day ago is over by now."
-                    + " Record it with the time it started again.");
+            throw UserFacingException.invalidInput("error.downtime.too_old",
+                    "A stoppage that started more than a day ago is over by now."
+                            + " Record it with the time it started again.");
         }
         LocalDate day = LocalDateTime.ofInstant(started, BusinessClock.ZONE).toLocalDate();
         Long reason = reasonId == null ? null : activeReason(reasonId).id();
         long id = db.executeInImmediateTransaction(conn -> {
             if (downtime.hasOverlap(conn, teamId, sorterId, started, null)) {
-                throw new IllegalStateException(I18nManager.getInstance().t("downtime.overlapping_period"));
+                throw UserFacingException.invalidState("downtime.overlapping_period",
+                        I18nManager.getInstance().t("downtime.overlapping_period"));
             }
             int people = downtime.peopleAffected(conn, teamId, sorterId, day);
             return downtime.insertEvent(conn, day, teamId, sorterId, stationId, started,
@@ -171,14 +175,15 @@ public final class DowntimeService {
         DowntimeEvent event = downtime.findEvent(eventId)
                 .orElseThrow(() -> new IllegalArgumentException("No such stoppage."));
         if (!event.running()) {
-            throw new IllegalStateException("This stoppage was already closed.");
+            throw UserFacingException.invalidState("error.downtime.already_closed", "This stoppage was already closed.");
         }
         DowntimeReason reason = activeReason(reasonId);
         int minutes = minutesBetween(event.startedInstant(), now);
         db.runInTransaction(conn -> {
             if (downtime.closeEvent(conn, eventId, now, minutes, reason.id(), blankToNull(note),
                     actor.id(), now) != 1) {
-                throw new IllegalStateException("This stoppage was already closed.");
+                throw UserFacingException.invalidState("error.downtime.already_closed",
+                        "This stoppage was already closed.");
             }
         });
         LOG.info("Downtime {} closed by {} after {} min as {}", eventId, actor.username(), minutes,
@@ -193,20 +198,23 @@ public final class DowntimeService {
                     LocalDateTime endedAt, long reasonId, String note) {
         User actor = requireSupervisor();
         if (startedAt == null || endedAt == null) {
-            throw new IllegalArgumentException("Give the time it started and the time it started again.");
+            throw UserFacingException.invalidInput("error.downtime.start_end_required",
+                    "Give the time it started and the time it started again.");
         }
         Instant started = recordedInstant(startedAt);
         Instant ended = recordedInstant(endedAt);
         Instant now = BusinessClock.clock().instant().truncatedTo(ChronoUnit.SECONDS);
         if (started.isAfter(now) || ended.isAfter(now)) {
-            throw new IllegalArgumentException(I18nManager.getInstance().t("downtime.future_time"));
+            throw UserFacingException.invalidInput("downtime.future_time",
+                    I18nManager.getInstance().t("downtime.future_time"));
         }
         DowntimeReason reason = activeReason(reasonId);
         int minutes = minutesBetween(started, ended);
         LocalDate day = startedAt.toLocalDate();
         long id = db.executeInImmediateTransaction(conn -> {
             if (downtime.hasOverlap(conn, teamId, sorterId, started, ended)) {
-                throw new IllegalStateException(I18nManager.getInstance().t("downtime.overlapping_period"));
+                throw UserFacingException.invalidState("downtime.overlapping_period",
+                        I18nManager.getInstance().t("downtime.overlapping_period"));
             }
             int people = downtime.peopleAffected(conn, teamId, sorterId, day);
             return downtime.insertEvent(conn, day, teamId, sorterId, stationId, started, ended,
@@ -313,12 +321,14 @@ public final class DowntimeService {
         User actor = requireReasonKeeper();
         String reference = code == null ? "" : code.strip().toUpperCase(java.util.Locale.ROOT);
         if (reference.isEmpty() || reference.length() > 16) {
-            throw new IllegalArgumentException("Give the reason a code of up to 16 characters.");
+            throw UserFacingException.invalidInput("error.downtime.reason_code_length",
+                    "Give the reason a code of up to 16 characters.");
         }
         requireText(nameEn, "an English wording");
         requireText(nameHu, "a Hungarian wording");
         if (group == null) {
-            throw new IllegalArgumentException("Choose which kind of loss this is.");
+            throw UserFacingException.invalidInput("error.downtime.loss_group_required",
+                    "Choose which kind of loss this is.");
         }
         LocalDateTime now = BusinessClock.now();
         return db.executeInTransaction(conn ->
@@ -333,12 +343,13 @@ public final class DowntimeService {
         requireText(nameEn, "an English wording");
         requireText(nameHu, "a Hungarian wording");
         if (group == null) {
-            throw new IllegalArgumentException("Choose which kind of loss this is.");
+            throw UserFacingException.invalidInput("error.downtime.loss_group_required",
+                    "Choose which kind of loss this is.");
         }
         db.runInTransaction(conn -> {
             if (downtime.updateReason(conn, reasonId, group, nameEn.strip(), nameHu.strip(),
                     attributable) != 1) {
-                throw new IllegalArgumentException("No such reason.");
+                throw UserFacingException.invalidInput("error.downtime.reason_not_found", "No such reason.");
             }
         });
     }
@@ -353,7 +364,7 @@ public final class DowntimeService {
         LocalDateTime now = BusinessClock.now();
         db.runInTransaction(conn -> {
             if (downtime.retireReason(conn, reasonId, now) != 1) {
-                throw new IllegalArgumentException("That reason is not in use.");
+                throw UserFacingException.invalidInput("error.downtime.reason_not_active", "That reason is not in use.");
             }
         });
     }
@@ -362,7 +373,8 @@ public final class DowntimeService {
         requireReasonKeeper();
         db.runInTransaction(conn -> {
             if (downtime.reinstateReason(conn, reasonId) != 1) {
-                throw new IllegalArgumentException("That reason is already in use.");
+                throw UserFacingException.invalidInput("error.downtime.reason_already_active",
+                        "That reason is already in use.");
             }
         });
     }
@@ -371,9 +383,11 @@ public final class DowntimeService {
 
     private DowntimeReason activeReason(long reasonId) {
         DowntimeReason reason = downtime.findReason(reasonId)
-                .orElseThrow(() -> new IllegalArgumentException("Choose a reason for the stoppage."));
+                .orElseThrow(() -> UserFacingException.invalidInput("downtime.reason_required",
+                        "Choose a reason for the stoppage."));
         if (!reason.active()) {
-            throw new IllegalArgumentException("That reason has been retired. Choose one of the current ones.");
+            throw UserFacingException.invalidInput("error.downtime.reason_retired",
+                    "That reason has been retired. Choose one of the current ones.");
         }
         return reason;
     }
@@ -381,7 +395,8 @@ public final class DowntimeService {
     private static Instant recordedInstant(LocalDateTime local) {
         var offsets = BusinessClock.ZONE.getRules().getValidOffsets(local);
         if (offsets.size() != 1) {
-            throw new IllegalArgumentException(I18nManager.getInstance().t("downtime.clock_change_time"));
+            throw UserFacingException.invalidInput("downtime.clock_change_time",
+                    I18nManager.getInstance().t("downtime.clock_change_time"));
         }
         return local.toInstant(offsets.get(0)).truncatedTo(ChronoUnit.SECONDS);
     }
@@ -389,12 +404,12 @@ public final class DowntimeService {
     private static int minutesBetween(Instant from, Instant to) {
         long minutes = Duration.between(from, to).toMinutes();
         if (minutes < 1) {
-            throw new IllegalArgumentException("A stoppage has to have started before it ended, and last at"
-                    + " least a minute.");
+            throw UserFacingException.invalidInput("error.downtime.end_after_start",
+                    "A stoppage has to have started before it ended, and last at least a minute.");
         }
         if (minutes > 24 * 60) {
-            throw new IllegalArgumentException("A stoppage longer than a day is a shift that did not run."
-                    + " Record it a day at a time.");
+            throw UserFacingException.invalidInput("error.downtime.longer_than_day",
+                    "A stoppage longer than a day is a shift that did not run. Record it a day at a time.");
         }
         return (int) minutes;
     }
@@ -405,7 +420,8 @@ public final class DowntimeService {
 
     private static void requireText(String value, String what) {
         if (value == null || value.isBlank()) {
-            throw new IllegalArgumentException("Give the reason " + what + ".");
+            throw UserFacingException.invalidInput("error.downtime.reason_text_required",
+                    "Give the reason " + what + ".");
         }
     }
 
@@ -413,7 +429,8 @@ public final class DowntimeService {
     private User requireSupervisor() {
         User actor = session.requireCurrentUser();
         if (!actor.roleCode().runsProduction()) {
-            throw new IllegalStateException("Only the production leaders may record stoppages.");
+            throw UserFacingException.invalidState("error.access_denied",
+                    "Only the production leaders may record stoppages.");
         }
         return actor;
     }
@@ -425,8 +442,8 @@ public final class DowntimeService {
     private User requireReasonKeeper() {
         User actor = session.requireCurrentUser();
         if (!RoleCode.MANAGEMENT.contains(actor.roleCode()) && actor.roleCode() != RoleCode.PRODUCTION_LEAD) {
-            throw new IllegalStateException("Only management or the production lead may change the reason"
-                    + " list.");
+            throw UserFacingException.invalidState("error.access_denied",
+                    "Only management or the production lead may change the reason list.");
         }
         return actor;
     }
@@ -442,11 +459,13 @@ public final class DowntimeService {
         }
         if (actor.roleCode() == RoleCode.SORTER) {
             if (scope.sorterId() != null && scope.sorterId() != actor.id()) {
-                throw new IllegalStateException("Your own figures are the ones you can see.");
+                throw UserFacingException.invalidState("error.access_denied",
+                        "Your own figures are the ones you can see.");
             }
             return new Scope(scope.from(), scope.to(), null, actor.id());
         }
-        throw new IllegalStateException("Only the sorting floor and its leaders may read stoppage figures.");
+        throw UserFacingException.invalidState("error.access_denied",
+                "Only the sorting floor and its leaders may read stoppage figures.");
     }
 
     public Optional<DowntimeEvent> find(long eventId) {

@@ -2,6 +2,7 @@ package hu.due.rewear.ui;
 
 import hu.due.rewear.config.AppContext;
 import hu.due.rewear.config.ThemeManager;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.HandoverIssue;
 import hu.due.rewear.model.RotaShift.ShiftCode;
 import hu.due.rewear.model.ShiftHandover;
@@ -211,9 +212,8 @@ public final class HandoverView extends JPanel implements NavigableView {
         return Objects.requireNonNull((ShiftCode) shiftBox.getSelectedItem());
     }
 
-    private static String errorSummary(RuntimeException ex) {
-        String msg = ex.getMessage();
-        return msg == null || msg.isBlank() ? ex.getClass().getSimpleName() : msg;
+    private String errorSummary(RuntimeException ex) {
+        return UiErrors.format(ex, ctx.getI18n());
     }
 
     void pinShiftForTest(String dayText, String shiftName) {
@@ -302,14 +302,14 @@ public final class HandoverView extends JPanel implements NavigableView {
 
     private void acknowledge() {
         if (shown == null) {
-            throw new IllegalStateException(t("handover.none"));
+            throw UserFacingException.invalidState("handover.none", t("handover.none"));
         }
         service.acknowledge(shown.id());
     }
 
     private void addIssue() {
         if (shown == null) {
-            throw new IllegalStateException(t("handover.none"));
+            throw UserFacingException.invalidState("handover.none", t("handover.none"));
         }
         var summary = new JTextField(30);
         var owners = owners();
@@ -330,7 +330,7 @@ public final class HandoverView extends JPanel implements NavigableView {
     private void resolve() {
         int row = TableSorting.selectedModelRow(issuesTable);
         if (row < 0 || row >= issueRows.size()) {
-            throw new IllegalStateException(t("handover.select_issue"));
+            throw UserFacingException.invalidState("handover.select_issue", t("handover.select_issue"));
         }
         HandoverIssue issue = issueRows.get(row);
         var what = new JTextField(30);
@@ -368,7 +368,7 @@ public final class HandoverView extends JPanel implements NavigableView {
         int index = owners.getSelectedIndex();
         List<User> candidates = activeUsers();
         if (index < 0 || index >= candidates.size()) {
-            throw new IllegalArgumentException(t("handover.owner_required"));
+            throw UserFacingException.invalidInput("handover.owner_required", t("handover.owner_required"));
         }
         return candidates.get(index).id();
     }

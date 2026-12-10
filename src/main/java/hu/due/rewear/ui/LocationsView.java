@@ -3,6 +3,7 @@ package hu.due.rewear.ui;
 import hu.due.rewear.config.AppContext;
 import hu.due.rewear.config.ThemeManager;
 import hu.due.rewear.i18n.I18nManager;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.InventoryPackage;
 import hu.due.rewear.model.LocationType;
 import hu.due.rewear.model.PackageFilter;
@@ -192,7 +193,7 @@ public final class LocationsView extends JPanel implements NavigableView {
             LocationType locType = (LocationType) typeCombo.getSelectedItem();
             BigDecimal cap = UiParse.decimal(capField, i18n);
             if (code.isEmpty() || zone.isEmpty() || aisle.isEmpty() || shelf.isEmpty() || cap.compareTo(BigDecimal.ZERO) <= 0) {
-                throw new IllegalArgumentException(i18n.t("validation.location_fields_required"));
+                throw UserFacingException.of("validation.location_fields_required");
             }
             if (existing == null) {
                 ctx.getLocationDao().insert(code, zone, aisle, shelf, locType, cap);

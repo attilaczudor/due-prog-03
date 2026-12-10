@@ -8,6 +8,8 @@ import hu.due.rewear.dao.OrderDemandDao;
 import hu.due.rewear.dao.OrderDemandDao.Product;
 import hu.due.rewear.dao.OrderItemDao;
 import hu.due.rewear.dao.StockMovementDao;
+import hu.due.rewear.i18n.LocalizedError;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.CurrencyCode;
 import hu.due.rewear.model.CurrencyDef;
 import hu.due.rewear.model.InventoryPackage;
@@ -52,9 +54,20 @@ public final class OrderService {
         public int shortage() { return Math.max(0, line.quantity() - reserved - available); }
     }
 
-    public static final class ActiveInvoiceException extends IllegalStateException {
+    public static final class ActiveInvoiceException extends IllegalStateException
+            implements LocalizedError {
         public ActiveInvoiceException() {
             super("Credit the linked invoice before changing the order.");
+        }
+
+        @Override
+        public String messageKey() {
+            return "orders.active_invoice";
+        }
+
+        @Override
+        public Object[] messageArgs() {
+            return new Object[0];
         }
     }
 
@@ -116,7 +129,8 @@ public final class OrderService {
                                     LocalDate deliveryDate, Map<Product, Integer> products, long userId) {
         if (source == null || source.isBlank() || externalId == null || externalId.isBlank()
                 || source.strip().length() > 80 || externalId.strip().length() > 120 || products.isEmpty()) {
-            throw new IllegalArgumentException("Webshop source, external order ID and ordered products are required.");
+            throw UserFacingException.invalidInput("error.order.webshop_required",
+                    "Webshop source, external order ID and ordered products are required.");
         }
         return createScheduled(customerId, currency, deliveryDate, source.strip(), externalId.strip(), products, userId);
     }
@@ -137,7 +151,10 @@ public final class OrderService {
                 ps.setString(1, code);
                 ps.setLong(2, customerId);
                 try (var rows = ps.executeQuery()) {
-                    if (!rows.next()) throw new IllegalArgumentException("Select an active buyer and currency.");
+                    if (!rows.next()) {
+                        throw UserFacingException.invalidInput("error.order.buyer_currency_required",
+                                "Select an active buyer and currency.");
+                    }
                 }
             }
             long id = orderDao.insert(conn, orderDao.generateNextOrderNumber(conn), customerId, OrderStatus.DRAFT, code,
@@ -184,13 +201,17 @@ public final class OrderService {
     }
 
     private static void validateQuantity(int quantity) {
-        if (quantity < 1 || quantity > 10_000) throw new IllegalArgumentException("Enter a package quantity from 1 to 10000.");
+        if (quantity < 1 || quantity > 10_000) {
+            throw UserFacingException.invalidInput("error.order.quantity_range",
+                    "Enter a package quantity from 1 to 10000.");
+        }
     }
 
     private void requireEditableDemand(Connection conn, long orderId) throws SQLException {
         Order order = requireOrder(conn, orderId);
         if (order.deliveryDate() == null || order.status() != OrderStatus.DRAFT || !orderItemDao.findByOrderId(conn, orderId).isEmpty()) {
-            throw new IllegalStateException("Products can be edited on a scheduled draft before allocation.");
+            throw UserFacingException.invalidState("error.order.edit_products_draft_only",
+                    "Products can be edited on a scheduled draft before allocation.");
         }
     }
 
@@ -198,20 +219,29 @@ public final class OrderService {
         Order result = db.executeInImmediateTransaction(conn -> {
             Order order = requireOrder(conn, orderId);
             if (order.deliveryDate() == null || order.status() != OrderStatus.DRAFT) {
-                throw new IllegalStateException("Only scheduled draft orders can be allocated.");
+                throw UserFacingException.invalidState("error.order.allocate_draft_only",
+                        "Only scheduled draft orders can be allocated.");
             }
             requireNoActiveInvoice(conn, orderId);
             requireAssignedCollection(order);
             var lines = demand.lines(conn, orderId);
-            if (lines.isEmpty()) throw new IllegalStateException("Add the customer's requested products first.");
+            if (lines.isEmpty()) {
+                throw UserFacingException.invalidState("error.order.demand_required",
+                        "Add the customer's requested products first.");
+            }
             var planned = new ArrayList<Long>();
             for (var line : lines) {
                 int missing = line.quantity() - demand.reservedCount(conn, orderId, line.product());
-                if (missing < 0) throw new IllegalStateException("Allocated quantity exceeds the requested quantity.");
+                if (missing < 0) {
+                    throw UserFacingException.invalidState("error.order.allocated_exceeds_requested",
+                            "Allocated quantity exceeds the requested quantity.");
+                }
                 List<Long> available = demand.available(conn, line.product(), missing);
                 if (available.size() != missing) {
-                    throw new IllegalStateException("Insufficient storage stock for " + line.description()
-                            + " (" + available.size() + "/" + missing + " packages available).");
+                    throw UserFacingException.invalidState("error.order.insufficient_stock",
+                            "Insufficient storage stock for " + line.description()
+                                    + " (" + available.size() + "/" + missing + " packages available).",
+                            line.description(), missing, available.size());
                 }
                 planned.addAll(available);
             }
@@ -244,21 +274,29 @@ public final class OrderService {
     private void requireDemandComplete(Connection conn, Order order) throws SQLException {
         if (order.deliveryDate() == null) return;
         var lines = demand.lines(conn, order.id());
-        if (lines.isEmpty()) throw new IllegalStateException("Add the customer's requested products first.");
+        if (lines.isEmpty()) {
+            throw UserFacingException.invalidState("error.order.demand_required",
+                    "Add the customer's requested products first.");
+        }
         int allocated = 0;
         for (var line : lines) {
             int count = demand.reservedCount(conn, order.id(), line.product());
-            if (count != line.quantity()) throw new IllegalStateException("Complete the requested quantity for " + line.description() + ".");
+            if (count != line.quantity()) {
+                throw UserFacingException.invalidState("error.order.complete_requested_quantity",
+                        "Complete the requested quantity for " + line.description() + ".", line.description());
+            }
             allocated += count;
         }
         if (allocated != orderItemDao.findByOrderId(conn, order.id()).size()) {
-            throw new IllegalStateException("The allocation contains additional packages.");
+            throw UserFacingException.invalidState("error.order.extra_allocated_packages",
+                    "The allocation contains additional packages.");
         }
     }
 
     private static void requireAssignedCollection(Order order) {
         if (order.assignedForkliftId() == null || order.dispatchLocationId() == null) {
-            throw new IllegalStateException("Assign a fulfilment driver and collection dock first.");
+            throw UserFacingException.invalidState("error.order.assign_driver_and_dock",
+                    "Assign a fulfilment driver and collection dock first.");
         }
     }
 
@@ -268,22 +306,27 @@ public final class OrderService {
             Order order = orderDao.findById(conn, orderId)
                     .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
             if (order.status() != OrderStatus.DRAFT && order.status() != OrderStatus.PACKING) {
-                throw new IllegalStateException("Cannot add packages to order in status: " + order.status());
+                throw UserFacingException.invalidState("error.order.cannot_add_status",
+                        "Cannot add packages to order in status: " + order.status(),
+                        UserFacingException.key("status.order." + order.status().name()));
             }
             requireNoActiveInvoice(conn, orderId);
             InventoryPackage available = packageDao.findById(conn, packageId)
                     .orElseThrow(() -> new IllegalArgumentException("Package not found: " + packageId));
             if (available.status() != PackageStatus.IN_STOCK) {
-                throw new IllegalStateException("Package " + available.qrCode() + " is not in stock.");
+                throw UserFacingException.invalidState("error.order.package_not_in_stock",
+                        "Package " + available.qrCode() + " is not in stock.", available.qrCode());
             }
             if (order.deliveryDate() != null) {
                 var product = new Product(available.targetGroupId(), available.garmentTypeId(),
                         available.qualityGradeId(), available.packageTypeId());
                 var line = demand.lines(conn, order.id()).stream().filter(item -> item.product().equals(product)).findFirst()
-                        .orElseThrow(() -> new IllegalStateException("This product was not requested on this order."));
+                        .orElseThrow(() -> UserFacingException.invalidState("error.order.extra_allocated_packages",
+                                "This product was not requested on this order."));
                 if (demand.reservedCount(conn, orderId, product) >= line.quantity()
                         || !demand.isActiveStorage(conn, available.locationId())) {
-                    throw new IllegalStateException("The requested quantity is complete or the package is outside active storage.");
+                    throw UserFacingException.invalidState("error.order.allocation_complete_or_outside",
+                            "The requested quantity is complete or the package is outside active storage.");
                 }
             }
             reservePackage(conn, order, available, customPricePerKg, userId, now);
@@ -316,11 +359,14 @@ public final class OrderService {
                                 long userId, LocalDateTime now) throws SQLException {
         int decimals = order.currencyDecimals();
         BigDecimal price = customPricePerKg != null ? customPricePerKg : pkg.effectivePricePerKg(order.effectiveCurrencyCode());
-        if (price == null || price.signum() < 0) throw new IllegalArgumentException("Price per kg must be >= 0");
+        if (price == null || price.signum() < 0) {
+            throw UserFacingException.invalidInput("error.order.price_non_negative", "Price per kg must be >= 0");
+        }
         BigDecimal unitPrice = CurrencyDef.roundForScale(price, decimals);
         BigDecimal lineTotal = CurrencyDef.roundForScale(pkg.weightKg().multiply(unitPrice), decimals);
         if (!packageDao.transition(conn, pkg.id(), PackageStatus.IN_STOCK, PackageStatus.RESERVED, now)) {
-            throw new IllegalStateException("Package " + pkg.qrCode() + " is no longer in stock.");
+            throw UserFacingException.invalidState("error.order.package_not_in_stock",
+                    "Package " + pkg.qrCode() + " is no longer in stock.", pkg.qrCode());
         }
         orderItemDao.insert(conn, order.id(), pkg.id(), unitPrice, lineTotal);
         movementDao.insert(conn, pkg.id(), MovementType.RESERVE, pkg.locationId(), pkg.locationId(), userId,
@@ -332,7 +378,8 @@ public final class OrderService {
         Order updated = db.executeInImmediateTransaction(conn -> {
             Order order = requireOrder(conn, orderId);
             if (order.deliveryDate() != null && (order.status() != OrderStatus.DRAFT)) {
-                throw new IllegalStateException("Change collection assignment before the order starts packing.");
+                throw UserFacingException.invalidState("error.order.collection_before_packing",
+                        "Change collection assignment before the order starts packing.");
             }
             if (forkliftUserId != null) {
                 try (var ps = conn.prepareStatement("""
@@ -340,7 +387,10 @@ public final class OrderService {
                         """)) {
                     ps.setLong(1, forkliftUserId);
                     try (var rows = ps.executeQuery()) {
-                        if (!rows.next()) throw new IllegalArgumentException("Select an active forklift driver.");
+                        if (!rows.next()) {
+                            throw UserFacingException.invalidInput("error.order.driver_required",
+                                    "Select an active forklift driver.");
+                        }
                     }
                 }
             }
@@ -348,7 +398,10 @@ public final class OrderService {
                 try (var ps = conn.prepareStatement("SELECT 1 FROM warehouse_locations WHERE id=? AND active=1 AND location_type='DISPATCH_ZONE'")) {
                     ps.setLong(1, dispatchLocationId);
                     try (var rows = ps.executeQuery()) {
-                        if (!rows.next()) throw new IllegalArgumentException("Select an active collection dock.");
+                        if (!rows.next()) {
+                            throw UserFacingException.invalidInput("error.order.dock_required",
+                                    "Select an active collection dock.");
+                        }
                     }
                 }
             }
@@ -372,7 +425,9 @@ public final class OrderService {
         Order updated = orderDao.findById(orderId)
                 .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
         if (!recorded && (updated.status() == OrderStatus.SHIPPED || updated.status() == OrderStatus.CANCELLED)) {
-            throw new IllegalStateException("Cannot mark customer arrived for order in status: " + updated.status());
+            throw UserFacingException.invalidState("error.order.cannot_arrive_status",
+                    "Cannot mark customer arrived for order in status: " + updated.status(),
+                    UserFacingException.key("status.order." + updated.status().name()));
         }
         if (recorded && notificationService != null) {
             String dock = updated.dispatchLocationCode() != null ? updated.dispatchLocationCode() : "DOCK-01";
@@ -398,16 +453,21 @@ public final class OrderService {
      */
     public OrderItem scanOrderItemForHandover(long orderId, String rawQrCode, long managerUserId) {
         if (rawQrCode == null || rawQrCode.isBlank()) {
-            throw new IllegalArgumentException("Scan or enter a package QR code.");
+            throw UserFacingException.invalidInput("error.order.scan_qr_required", "Scan or enter a package QR code.");
         }
         String code = rawQrCode.trim();
         return db.executeInImmediateTransaction(conn -> {
             Order order = orderDao.findById(conn, orderId)
                     .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
             if (order.status() != OrderStatus.DRAFT && order.status() != OrderStatus.PACKING) {
-                throw new IllegalStateException("Order is not open for handover (status: " + order.status() + ").");
+                throw UserFacingException.invalidState("error.order.not_open_handover",
+                        "Order is not open for handover (status: " + order.status() + ").",
+                        UserFacingException.key("status.order." + order.status().name()));
             }
-            if (!order.isCustomerArrived()) throw new IllegalStateException("Mark the customer as arrived before scanning packages.");
+            if (!order.isCustomerArrived()) {
+                throw UserFacingException.invalidState("error.order.arrive_before_scan",
+                        "Mark the customer as arrived before scanning packages.");
+            }
             if (order.deliveryDate() != null) {
                 requireAssignedCollection(order);
                 requireDemandComplete(conn, order);
@@ -453,15 +513,19 @@ public final class OrderService {
                 }
             }
         }
-        throw new IllegalStateException("Only warehouse management and the assigned fulfilment driver can verify loading.");
+        throw UserFacingException.invalidState("error.order.verify_loading_permission",
+                "Only warehouse management and the assigned fulfilment driver can verify loading.");
     }
 
     private static void validatePickupPackage(Order order, InventoryPackage pkg) {
         if (pkg.status() != PackageStatus.RESERVED) {
-            throw new IllegalStateException("Package " + pkg.qrCode() + " is no longer reserved.");
+            throw UserFacingException.invalidState("error.order.package_not_reserved",
+                    "Package " + pkg.qrCode() + " is no longer reserved.", pkg.qrCode());
         }
         if (order.dispatchLocationId() != null && pkg.locationId() != order.dispatchLocationId()) {
-            throw new IllegalStateException("Package " + pkg.qrCode() + " must be at " + order.dispatchLocationCode() + ".");
+            throw UserFacingException.invalidState("error.order.package_wrong_dock",
+                    "Package " + pkg.qrCode() + " must be at " + order.dispatchLocationCode() + ".",
+                    pkg.qrCode(), order.dispatchLocationCode());
         }
     }
 
@@ -480,7 +544,9 @@ public final class OrderService {
         return db.executeInImmediateTransaction(conn -> {
             Order order = requireOrder(conn, orderId);
             if (order.status() != OrderStatus.DRAFT && order.status() != OrderStatus.PACKING) {
-                throw new IllegalStateException("Cannot change currency for order in status: " + order.status());
+                throw UserFacingException.invalidState("error.order.cannot_change_currency_status",
+                        "Cannot change currency for order in status: " + order.status(),
+                        UserFacingException.key("status.order." + order.status().name()));
             }
             if (order.effectiveCurrencyCode().equalsIgnoreCase(cur)) {
                 return order;
@@ -505,12 +571,14 @@ public final class OrderService {
      */
     public Order updateOrderItemPrice(long orderId, long orderItemId, BigDecimal newPricePerKg) {
         if (newPricePerKg == null || newPricePerKg.compareTo(BigDecimal.ZERO) < 0) {
-            throw new IllegalArgumentException("Price per kg must be >= 0");
+            throw UserFacingException.invalidInput("error.order.price_non_negative", "Price per kg must be >= 0");
         }
         return db.executeInImmediateTransaction(conn -> {
             Order order = requireOrder(conn, orderId);
             if (order.status() != OrderStatus.DRAFT && order.status() != OrderStatus.PACKING) {
-                throw new IllegalStateException("Cannot edit prices on order in status: " + order.status());
+                throw UserFacingException.invalidState("error.order.cannot_edit_prices_status",
+                        "Cannot edit prices on order in status: " + order.status(),
+                        UserFacingException.key("status.order." + order.status().name()));
             }
             requireNoActiveInvoice(conn, orderId);
             OrderItem target = orderItemDao.findByOrderId(conn, orderId).stream()
@@ -536,7 +604,9 @@ public final class OrderService {
             Order order = orderDao.findById(conn, orderId)
                     .orElseThrow(() -> new IllegalArgumentException("Order not found: " + orderId));
             if (order.status() != OrderStatus.DRAFT && order.status() != OrderStatus.PACKING) {
-                throw new IllegalStateException("Cannot modify order in status: " + order.status());
+                throw UserFacingException.invalidState("error.order.cannot_modify_status",
+                        "Cannot modify order in status: " + order.status(),
+                        UserFacingException.key("status.order." + order.status().name()));
             }
             requireNoActiveInvoice(conn, orderId);
             OrderItem target = orderItemDao.findByOrderId(conn, orderId).stream()
@@ -593,11 +663,14 @@ public final class OrderService {
             if (current == OrderStatus.SHIPPED && targetStatus == OrderStatus.CANCELLED) {
                 // The packages are on a lorry. Cancelling would put them back on sale; reopening the shipment
                 // first brings them back as reserved, and only then can the order be cancelled.
-                throw new IllegalStateException("A shipped order is reopened before it is cancelled.");
+                throw UserFacingException.invalidState("error.order.reopen_before_cancel",
+                        "A shipped order is reopened before it is cancelled.");
             }
             List<OrderItem> items = orderItemDao.findByOrderId(conn, orderId);
             if ((targetStatus == OrderStatus.PACKING || targetStatus == OrderStatus.SHIPPED) && items.isEmpty()) {
-                throw new IllegalStateException("Cannot transition an empty order to " + targetStatus);
+                throw UserFacingException.invalidState("error.order.empty_transition",
+                        "Cannot transition an empty order to " + targetStatus,
+                        UserFacingException.key("status.order." + targetStatus.name()));
             }
             if (order.deliveryDate() != null && (targetStatus == OrderStatus.PACKING || targetStatus == OrderStatus.SHIPPED)) {
                 requireAssignedCollection(order);
@@ -605,21 +678,26 @@ public final class OrderService {
             }
             if (targetStatus == OrderStatus.SHIPPED && (verifiedHandover || order.deliveryDate() != null)) {
                 verifyHandoverActor(conn, order, userId);
-                if (!order.isCustomerArrived()) throw new IllegalStateException("Mark the customer as arrived before shipping.");
+                if (!order.isCustomerArrived()) {
+                    throw UserFacingException.invalidState("error.order.arrive_before_ship",
+                            "Mark the customer as arrived before shipping.");
+                }
             }
             boolean requiresScans = verifiedHandover || order.deliveryDate() != null || order.assignedForkliftId() != null
                     || order.dispatchLocationId() != null || order.isCustomerArrived();
             if (targetStatus == OrderStatus.SHIPPED && requiresScans
                     && (current == OrderStatus.CANCELLED || items.stream().anyMatch(item -> !item.handoverScanned()))) {
-                throw new IllegalStateException("Complete the QR scan for every package in the pickup handover before shipping.");
+                throw UserFacingException.invalidState("error.order.handover_scan_incomplete",
+                        "Complete the QR scan for every package in the pickup handover before shipping.");
             }
             // If restoring from CANCELLED, verify all allocated packages are still IN_STOCK atomically inside the write tx
             if (current == OrderStatus.CANCELLED) {
                 for (OrderItem item : items) {
                     InventoryPackage pkg = packageDao.findById(conn, item.packageId()).orElseThrow();
                     if (pkg.status() != PackageStatus.IN_STOCK) {
-                        throw new IllegalStateException("Cannot restore order: package " + pkg.qrCode()
-                                + " is currently " + pkg.status());
+                        throw UserFacingException.invalidState("error.order.cannot_restore_package",
+                                "Cannot restore order: package " + pkg.qrCode()
+                                        + " is currently " + pkg.status(), pkg.qrCode());
                     }
                 }
             }
@@ -630,12 +708,15 @@ public final class OrderService {
                     if (requiresScans) {
                         validatePickupPackage(order, pkg);
                     } else if (current != OrderStatus.CANCELLED && pkg.status() != PackageStatus.RESERVED) {
-                        throw new IllegalStateException("Package " + pkg.qrCode() + " is no longer reserved.");
+                        throw UserFacingException.invalidState("error.order.package_not_reserved",
+                                "Package " + pkg.qrCode() + " is no longer reserved.", pkg.qrCode());
                     }
                     PackageStatus from = current == OrderStatus.CANCELLED ? PackageStatus.IN_STOCK : PackageStatus.RESERVED;
                     if (!packageDao.transition(conn, pkg.id(), from, PackageStatus.SHIPPED, now)) {
-                        throw new IllegalStateException("Package " + pkg.qrCode() + " is " + pkg.status()
-                                + ", not " + from + ", and cannot be shipped.");
+                        throw UserFacingException.invalidState("error.order.package_status_conflict",
+                                "Package " + pkg.qrCode() + " is " + pkg.status()
+                                        + ", not " + from + ", and cannot be shipped.",
+                                pkg.qrCode(), UserFacingException.key("status.package." + pkg.status().name()));
                     }
                     movementDao.insert(conn, pkg.id(), MovementType.SHIP, pkg.locationId(), null,
                             userId, "Shipped on " + order.orderNumber(), now);
@@ -663,8 +744,10 @@ public final class OrderService {
                         InventoryPackage pkg = packageDao.findById(conn, item.packageId()).orElseThrow();
                         PackageStatus from = current == OrderStatus.SHIPPED ? PackageStatus.SHIPPED : PackageStatus.IN_STOCK;
                         if (!packageDao.transition(conn, pkg.id(), from, PackageStatus.RESERVED, now)) {
-                            throw new IllegalStateException("Package " + pkg.qrCode() + " is " + pkg.status()
-                                    + ", not " + from + ", so the order cannot be reopened.");
+                            throw UserFacingException.invalidState("error.order.package_status_conflict",
+                                    "Package " + pkg.qrCode() + " is " + pkg.status()
+                                            + ", not " + from + ", so the order cannot be reopened.",
+                                    pkg.qrCode(), UserFacingException.key("status.package." + pkg.status().name()));
                         }
                         movementDao.insert(conn, pkg.id(), MovementType.RESERVE, pkg.locationId(), pkg.locationId(),
                                 userId, reason, now);
@@ -687,7 +770,8 @@ public final class OrderService {
     public Order startPacking(long orderId) {
         Order result = changeOrderStatus(orderId, OrderStatus.PACKING, null, false, order -> {
             if (order.status() != OrderStatus.DRAFT) {
-                throw new IllegalStateException("Only DRAFT orders can transition to PACKING.");
+                throw UserFacingException.invalidState("error.order.draft_to_packing_only",
+                        "Only DRAFT orders can transition to PACKING.");
             }
         });
         if (notificationService != null && result.deliveryDate() != null) {
@@ -699,7 +783,9 @@ public final class OrderService {
     public Order shipOrder(long orderId, long userId) {
         return changeOrderStatus(orderId, OrderStatus.SHIPPED, userId, false, order -> {
             if (order.status() != OrderStatus.DRAFT && order.status() != OrderStatus.PACKING) {
-                throw new IllegalStateException("Cannot ship order in status: " + order.status());
+                throw UserFacingException.invalidState("error.order.cannot_ship_status",
+                        "Cannot ship order in status: " + order.status(),
+                        UserFacingException.key("status.order." + order.status().name()));
             }
         });
     }
@@ -707,7 +793,9 @@ public final class OrderService {
     public Order cancelOrder(long orderId, long userId) {
         return changeOrderStatus(orderId, OrderStatus.CANCELLED, userId, false, order -> {
             if (order.status() != OrderStatus.DRAFT && order.status() != OrderStatus.PACKING) {
-                throw new IllegalStateException("Cannot cancel order in status: " + order.status());
+                throw UserFacingException.invalidState("error.order.cannot_cancel_status",
+                        "Cannot cancel order in status: " + order.status(),
+                        UserFacingException.key("status.order." + order.status().name()));
             }
         });
     }

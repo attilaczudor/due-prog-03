@@ -3,6 +3,7 @@ package hu.due.rewear.ui;
 import hu.due.rewear.config.AppContext;
 import hu.due.rewear.config.ThemeManager;
 import hu.due.rewear.dao.FinanceConfigDao.ReferencedCodeException;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.CompanyProfile;
 import hu.due.rewear.model.CurrencyDef;
 import hu.due.rewear.model.TaxType;
@@ -224,11 +225,11 @@ final class InvoiceSettingsPanel extends JPanel {
 
     private void saveCompany() {
         try {
-            if (companyName.getText().isBlank()) throw new IllegalArgumentException(t("validation.company_required"));
+            if (companyName.getText().isBlank()) throw UserFacingException.of("validation.company_required");
             var address = new CompanyProfile.Address(street.getText(), city.getText(), postalCode.getText());
             String email = ctx.getSession().isSuperAdmin() ? companyEmail.getText().strip() : null;
             if (email != null && !email.matches("[^\\s,;@]+@[^\\s,;@]+\\.[^\\s,;@]+")) {
-                throw new IllegalArgumentException(t("invoice.settings.invalid_email"));
+                throw UserFacingException.of("invoice.settings.invalid_email");
             }
             ctx.getSettingsDao().saveInvoiceCompanyProfile(companyName.getText(), address, companyTax.getText(), email, readIbans());
             JOptionPane.showMessageDialog(this, t("invoice.settings.company_saved"), t("common.success"), JOptionPane.INFORMATION_MESSAGE);
@@ -334,7 +335,7 @@ final class InvoiceSettingsPanel extends JPanel {
     }
 
     private void requireNames(JTextField en, JTextField hu) {
-        if (en.getText().isBlank() || hu.getText().isBlank()) throw new IllegalArgumentException(t("validation.names_bilingual_required"));
+        if (en.getText().isBlank() || hu.getText().isBlank()) throw UserFacingException.of("validation.names_bilingual_required");
     }
 
     void applyTranslations() {
@@ -370,5 +371,5 @@ final class InvoiceSettingsPanel extends JPanel {
 
     private String yesNo(boolean value) { return t(value ? "common.yes" : "common.no").toUpperCase(Locale.ROOT); }
     private String t(String key, Object... args) { return ctx.getI18n().t(key, args); }
-    private void showError(RuntimeException ex) { JOptionPane.showMessageDialog(this, ex.getMessage(), t("common.error"), JOptionPane.ERROR_MESSAGE); }
+    private void showError(RuntimeException ex) { UiErrors.show(this, ex, ctx.getI18n()); }
 }

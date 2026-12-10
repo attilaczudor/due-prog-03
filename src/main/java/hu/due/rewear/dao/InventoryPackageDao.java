@@ -1,6 +1,7 @@
 package hu.due.rewear.dao;
 
 import hu.due.rewear.config.DatabaseManager;
+import hu.due.rewear.i18n.LocalizedError;
 import hu.due.rewear.model.CategoryWeightStat;
 import hu.due.rewear.model.InventoryPackage;
 import hu.due.rewear.model.PackageFilter;
@@ -27,9 +28,20 @@ import java.util.Locale;
  */
 public final class InventoryPackageDao {
 
-    public static final class AmbiguousQrCodeException extends IllegalArgumentException {
+    public static final class AmbiguousQrCodeException extends IllegalArgumentException
+            implements LocalizedError {
         private AmbiguousQrCodeException(String qrCode) {
             super("More than one package has QR code " + qrCode + ".");
+        }
+
+        @Override
+        public String messageKey() {
+            return "scanner.status.ambiguous";
+        }
+
+        @Override
+        public Object[] messageArgs() {
+            return new Object[0];
         }
     }
 

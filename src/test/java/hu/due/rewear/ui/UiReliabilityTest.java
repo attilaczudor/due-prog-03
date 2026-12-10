@@ -5,6 +5,7 @@ import hu.due.rewear.config.AppPreferences;
 import hu.due.rewear.config.DatabaseManager;
 import hu.due.rewear.config.ThemeManager;
 import hu.due.rewear.i18n.I18nManager;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.Invoice;
 import hu.due.rewear.model.InvoiceCategory;
 import hu.due.rewear.model.InvoiceDirection;
@@ -174,14 +175,14 @@ class UiReliabilityTest {
             List<String> messages = new ArrayList<>();
             List<Integer> types = new ArrayList<>();
             sorting.runGuardedAction(
-                    () -> { throw new IllegalStateException("Bag weight failed"); },
+                    () -> { throw UserFacingException.invalidState("error.sorting.weight_decimals", "Bag weight failed"); },
                     () -> refreshRan.set(true),
                     (msg, type) -> {
                         messages.add(msg);
                         types.add(type);
                     });
             assertFalse(refreshRan.get(), "Refresh must not run after a failed write");
-            assertEquals(List.of("Bag weight failed"), messages);
+            assertEquals(List.of(ctx.getI18n().t("error.sorting.weight_decimals")), messages);
             assertEquals(List.of(JOptionPane.ERROR_MESSAGE), types);
 
             messages.clear();
@@ -194,33 +195,36 @@ class UiReliabilityTest {
                         types.add(type);
                     });
             assertEquals(1, messages.size());
-            assertTrue(messages.get(0).contains("SQLITE_BUSY")
-                            && messages.get(0).contains("saved"),
-                    "Refresh failure must say the change was saved: " + messages.get(0));
+            assertTrue(messages.get(0).contains("saved")
+                            && messages.get(0).contains(ctx.getI18n().t("common.unexpected_error"))
+                            && !messages.get(0).contains("SQLITE_BUSY"),
+                    "Refresh failure must say the change was saved without leaking raw internals: " + messages.get(0));
             assertEquals(List.of(JOptionPane.WARNING_MESSAGE), types);
 
             // StocktakeView
             StocktakeView stocktake = new StocktakeView(ctx);
             AtomicBoolean stocktakeRefreshRan = new AtomicBoolean();
-            stocktake.guarded(() -> { throw new IllegalStateException("Count failed"); },
+            stocktake.guarded(() -> { throw UserFacingException.invalidState("error.stocktake.already_closed", "Count failed"); },
                     () -> stocktakeRefreshRan.set(true));
             assertFalse(stocktakeRefreshRan.get(), "Refresh must not run after a failed count");
-            assertTrue(stocktake.feedbackText().contains("Count failed"));
+            assertTrue(stocktake.feedbackText().contains(ctx.getI18n().t("error.stocktake.already_closed")));
 
             stocktake.guarded(() -> { /* write succeeded */ }, () -> { throw new IllegalStateException("locked"); });
-            assertTrue(stocktake.feedbackText().contains("saved") && stocktake.feedbackText().contains("locked"),
+            assertTrue(stocktake.feedbackText().contains("saved")
+                            && stocktake.feedbackText().contains(ctx.getI18n().t("common.unexpected_error")),
                     "StocktakeView must report refresh failure distinctly from write failure: " + stocktake.feedbackText());
 
             // HandoverView
             HandoverView handover = new HandoverView(ctx);
             AtomicBoolean handoverRefreshRan = new AtomicBoolean();
-            handover.guarded(() -> { throw new IllegalArgumentException("Bad handover input"); },
+            handover.guarded(() -> { throw UserFacingException.invalidInput("error.handover.shift_required", "Bad handover input"); },
                     () -> handoverRefreshRan.set(true));
             assertFalse(handoverRefreshRan.get());
-            assertTrue(handover.feedbackText().contains("Bad handover input"));
+            assertTrue(handover.feedbackText().contains(ctx.getI18n().t("error.handover.shift_required")));
 
             handover.guarded(() -> { /* write succeeded */ }, () -> { throw new IllegalStateException("disk busy"); });
-            assertTrue(handover.feedbackText().contains("saved") && handover.feedbackText().contains("disk busy"),
+            assertTrue(handover.feedbackText().contains("saved")
+                            && handover.feedbackText().contains(ctx.getI18n().t("common.unexpected_error")),
                     "HandoverView must report refresh failure distinctly from write failure: " + handover.feedbackText());
         });
     }

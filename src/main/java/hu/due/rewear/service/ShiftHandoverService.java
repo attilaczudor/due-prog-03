@@ -5,6 +5,7 @@ import hu.due.rewear.dao.ShiftHandoverDao;
 import hu.due.rewear.dao.ShiftHandoverDao.ShiftFigures;
 import hu.due.rewear.dao.UserDao;
 import hu.due.rewear.i18n.I18nManager;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.AppModule;
 import hu.due.rewear.model.AppNotification;
 import hu.due.rewear.model.HandoverIssue;
@@ -133,15 +134,16 @@ public final class ShiftHandoverService {
     public long submit(NewHandover input) {
         User actor = requireSupervisor();
         if (input == null || input.workDay() == null || input.shift() == null) {
-            throw new IllegalArgumentException("Say which shift this is.");
+            throw UserFacingException.invalidInput("error.handover.shift_required", "Say which shift this is.");
         }
         if (input.shift() == ShiftCode.OFF) {
-            throw new IllegalArgumentException("A day off has nothing to hand over.");
+            throw UserFacingException.invalidInput("error.handover.day_off", "A day off has nothing to hand over.");
         }
         LocalDateTime now = BusinessClock.now();
         LocalDateTime[] window = window(new ShiftSlot(input.workDay(), input.shift()));
         if (now.isBefore(window[1])) {
-            throw new IllegalArgumentException(I18nManager.getInstance().t("handover.before_close"));
+            throw UserFacingException.invalidInput("handover.before_close",
+                    I18nManager.getInstance().t("handover.before_close"));
         }
         String equipment = required(input.equipmentStatus(), "the state of the equipment", FIELD_LIMIT);
         String staffing = required(input.staffingNotes(), "who was in and who was not", FIELD_LIMIT);
@@ -149,18 +151,22 @@ public final class ShiftHandoverService {
         String mustKnow = required(input.mustKnow(),
                 "the one thing the next shift has to do before the line starts", MUST_KNOW_LIMIT);
         if (handovers.find(input.workDay(), input.shift()).isPresent()) {
-            throw new IllegalStateException("That shift has already been handed over.");
+            throw UserFacingException.invalidState("error.handover.already_handed_over",
+                    "That shift has already been handed over.");
         }
         List<NewIssue> issues = input.issues() == null ? List.of() : input.issues();
         for (NewIssue issue : issues) {
             required(issue.summary(), "what the issue is", FIELD_LIMIT);
             User owner = users.findById(issue.ownerId())
-                    .orElseThrow(() -> new IllegalArgumentException("Give every issue an owner by name."));
+                    .orElseThrow(() -> UserFacingException.invalidInput("handover.owner_required",
+                            "Give every issue an owner by name."));
             if (!owner.active()) {
-                throw new IllegalArgumentException("An issue cannot be left with somebody who has left.");
+                throw UserFacingException.invalidInput("error.handover.owner_inactive",
+                        "An issue cannot be left with somebody who has left.");
             }
             if (issue.dueOn() == null || issue.dueOn().isBefore(input.workDay())) {
-                throw new IllegalArgumentException("Give every issue a date it is wanted by.");
+                throw UserFacingException.invalidInput("error.handover.due_date_required",
+                        "Give every issue a date it is wanted by.");
             }
         }
 
@@ -205,17 +211,21 @@ public final class ShiftHandoverService {
     public void acknowledge(long handoverId) {
         User actor = requireSupervisor();
         if (!modules.isModuleEnabled(actor.roleCode(), AppModule.HANDOVER)) {
-            throw new IllegalStateException(I18nManager.getInstance().t("handover.sign_access"));
+            throw UserFacingException.invalidState("handover.sign_access",
+                    I18nManager.getInstance().t("handover.sign_access"));
         }
         ShiftHandover sheet = handovers.findById(handoverId)
-                .orElseThrow(() -> new IllegalArgumentException(I18nManager.getInstance().t("handover.none")));
+                .orElseThrow(() -> UserFacingException.invalidInput("handover.none",
+                        I18nManager.getInstance().t("handover.none")));
         if (sheet.outgoingBy() == actor.id()) {
-            throw new IllegalStateException(I18nManager.getInstance().t("handover.sign_other_supervisor"));
+            throw UserFacingException.invalidState("handover.sign_other_supervisor",
+                    I18nManager.getInstance().t("handover.sign_other_supervisor"));
         }
         LocalDateTime now = BusinessClock.now();
         db.runInTransaction(conn -> {
             if (handovers.acknowledge(conn, handoverId, actor.id(), now) != 1) {
-                throw new IllegalStateException(I18nManager.getInstance().t("handover.sign_already_signed"));
+                throw UserFacingException.invalidState("handover.sign_already_signed",
+                        I18nManager.getInstance().t("handover.sign_already_signed"));
             }
         });
     }
@@ -229,15 +239,18 @@ public final class ShiftHandoverService {
     public long addIssue(long handoverId, NewIssue issue) {
         requireSupervisor();
         ShiftHandover handover = handovers.findById(handoverId)
-                .orElseThrow(() -> new IllegalArgumentException("No such handover."));
+                .orElseThrow(() -> UserFacingException.invalidInput("handover.none", "No such handover."));
         String summary = required(issue == null ? null : issue.summary(), "what the issue is", FIELD_LIMIT);
         User owner = users.findById(issue.ownerId())
-                .orElseThrow(() -> new IllegalArgumentException("Give every issue an owner by name."));
+                .orElseThrow(() -> UserFacingException.invalidInput("handover.owner_required",
+                        "Give every issue an owner by name."));
         if (!owner.active()) {
-            throw new IllegalArgumentException("An issue cannot be left with somebody who has left.");
+            throw UserFacingException.invalidInput("error.handover.owner_inactive",
+                    "An issue cannot be left with somebody who has left.");
         }
         if (issue.dueOn() == null || issue.dueOn().isBefore(handover.workDay())) {
-            throw new IllegalArgumentException("Give every issue a date it is wanted by.");
+            throw UserFacingException.invalidInput("error.handover.due_date_required",
+                    "Give every issue a date it is wanted by.");
         }
         LocalDateTime now = BusinessClock.now();
         return db.executeInTransaction(conn ->
@@ -250,7 +263,7 @@ public final class ShiftHandoverService {
         LocalDateTime now = BusinessClock.now();
         db.runInTransaction(conn -> {
             if (handovers.resolveIssue(conn, issueId, actor.id(), outcome, now) != 1) {
-                throw new IllegalStateException("That issue is already closed.");
+                throw UserFacingException.invalidState("error.handover.issue_closed", "That issue is already closed.");
             }
         });
     }
@@ -344,11 +357,12 @@ public final class ShiftHandoverService {
     private static String required(String value, String what, int limit) {
         String text = value == null ? "" : value.strip();
         if (text.isEmpty()) {
-            throw new IllegalArgumentException("Write down " + what + " — one word is enough, a blank is not.");
+            throw UserFacingException.invalidInput("error.handover.text_required",
+                    "Write down " + what + " — one word is enough, a blank is not.");
         }
         if (text.length() > limit) {
-            throw new IllegalArgumentException("Keep it to " + limit + " characters; this is read in ten"
-                    + " minutes at a shift change.");
+            throw UserFacingException.invalidInput("error.handover.text_too_long",
+                    "Keep it to " + limit + " characters; this is read in ten minutes at a shift change.", limit);
         }
         return text;
     }
@@ -357,7 +371,8 @@ public final class ShiftHandoverService {
     private User requireSupervisor() {
         User actor = session.requireCurrentUser();
         if (!actor.roleCode().runsProduction()) {
-            throw new IllegalStateException("Only the shift and production leaders may hand a shift over.");
+            throw UserFacingException.invalidState("error.access_denied",
+                    "Only the shift and production leaders may hand a shift over.");
         }
         return actor;
     }

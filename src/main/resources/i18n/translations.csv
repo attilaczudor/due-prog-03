@@ -1223,3 +1223,198 @@ file.filter.backup_zip,ReWear backup (*.zip),ReWear mentés (*.zip)
 file.filter.backup_all,"ReWear backup (*.zip, *.db)","ReWear mentés (*.zip, *.db)"
 file.filter.pdf,PDF Documents (*.pdf),PDF dokumentumok (*.pdf)
 file.filter.png,PNG Image (*.png),PNG kép (*.png)
+common.unexpected_error,An unexpected error occurred. Details were written to the application log.,Váratlan hiba történt. A részletek az alkalmazás naplójába kerültek.
+error.access_denied,You do not have permission for this action.,Nincs jogosultsága ehhez a művelethez.
+error.select_option,Select an available option.,Válasszon egy elérhető elemet.
+error.select_product_classification,Select an active product classification.,Válasszon egy aktív termékbesorolást.
+error.referenced_code,This item is referenced by existing records and cannot be deleted.,Erre az elemre meglévő rekordok hivatkoznak; ezért nem törölhető.
+error.amount_required,Amount is required.,Az összeg megadása kötelező.
+error.number_invalid,Invalid number: {0},Érvénytelen szám: {0}
+error.smart_folder_name,Folder name must contain 1–80 characters.,A mappa neve 1–80 karakter hosszú legyen.
+error.image_unreadable,Unsupported or unreadable image format.,Nem támogatott vagy nem olvasható képformátum.
+error.auth.username_required,Username is required.,A felhasználónév megadása kötelező.
+error.auth.full_name_required,Full name is required.,A teljes név megadása kötelező.
+error.auth.own_profile_only,Only your own profile can be updated here.,Itt csak a saját profilja módosítható.
+error.auth.profile_unavailable,Profile is no longer available.,A profil már nem érhető el.
+error.auth.already_setup,This installation is already set up.,Ez a telepítés már be van állítva.
+error.auth.company_too_long,Company name is too long (120 characters at most).,A cégnév túl hosszú (legfeljebb 120 karakter).
+error.auth.admin_name_required,Enter the administrator's name.,Adja meg az adminisztrátor nevét.
+error.auth.username_format,"Username must be 3–32 characters (letters, digits, '.', '_', '-').","A felhasználónév 3–32 karakter legyen (betűk, számok, '.', '_', '-')."
+error.auth.email_invalid,That e-mail address does not look valid.,Az e-mail cím formátuma érvénytelen.
+error.auth.password_min_length,Password must be at least {0} characters long.,A jelszónak legalább {0} karakter hosszúnak kell lennie.
+error.auth.password_too_long,Password is too long (72 bytes at most).,A jelszó túl hosszú (legfeljebb 72 bájt).
+error.auth.password_common,That password is too common or is a published demo password.,Ez a jelszó túl gyakori vagy nyilvános demó jelszó.
+error.auth.password_contains_username,The password must not contain the username.,A jelszó nem tartalmazhatja a felhasználónevet.
+error.invoice.credit_note_locked,Credit note {0} is a finished document; its status cannot be changed.,A(z) {0} jóváíró számla lezárt bizonylat; az állapota nem módosítható.
+error.invoice.cancelled_locked,Invoice {0} is cancelled and cannot be changed.,A(z) {0} számla sztornózva van; ezért nem módosítható.
+error.invoice.cancel_via_credit_note,"An invoice is cancelled by issuing a credit note, not by changing its status.","Számlát jóváíró számla kiállításával lehet sztornózni, nem állapotváltással."
+error.invoice.issued_no_draft,Invoice {0} has been issued and cannot go back to draft. Issue a credit note to cancel it.,A(z) {0} számla már ki lett állítva; ezért nem állítható vissza piszkozatba. Sztornózáshoz állítson ki jóváíró számlát.
+error.invoice.reversed_payment_locked,"Invoice {0} is reversed by a credit note, so its payment cannot be withdrawn.","A(z) {0} számlát jóváíró számla sztornózta, így a fizetése nem vonható vissza."
+error.invoice.overdue_automatic,Overdue is set automatically from the due date.,A lejárt állapot a fizetési határidő alapján automatikusan áll be.
+error.invoice.invalid_transition,Invoice {0} cannot move from {1} to {2}.,A(z) {0} számla nem állítható át erről az állapotról ({1}) erre: {2}.
+error.invoice.order_changed,The order changed while being reviewed. Reload and try again.,A rendelés az ellenőrzés közben megváltozott. Frissítsen és próbálja újra.
+error.invoice.handover_required,Complete the verified order handover before invoicing.,Számlázás előtt fejezze be az ellenőrzött rendelésátadást.
+error.invoice.order_lines_required,An active order with at least one line is required.,Legalább egy tételt tartalmazó aktív rendelés szükséges.
+error.invoice.vat_configured_required,Choose a VAT type with a configured rate.,Válasszon beállított kulccsal rendelkező ÁFA típust.
+error.invoice.net_or_lines_required,Enter a non-negative net total or add invoice lines.,Adjon meg nem negatív nettó végösszeget vagy vegyen fel számlatételeket.
+error.invoice.partner_required,Partner name is required.,A partner neve kötelező.
+error.invoice.lines_required,At least one invoice line item is required.,Legalább egy számlatétel megadása kötelező.
+error.invoice.quantity_positive,Quantity must be positive.,A mennyiségnek pozitívnak kell lennie.
+error.invoice.unit_price_non_negative,Unit price must be 0 or greater.,Az egységár nem lehet negatív.
+error.invoice.number_series_reserved,Only the application may assign numbers in the outgoing invoice and credit note series.,A kimenő és jóváíró számlasorozat sorszámait kizárólag az alkalmazás oszthatja ki.
+error.invoice.vat_non_negative,VAT rates must be present and non-negative.,Az ÁFA kulcs megadása kötelező és nem lehet negatív.
+error.invoice.vat_mismatch,The selected tax code and VAT rate do not match the configuration.,A kiválasztott adókód és ÁFA kulcs nem egyezik a beállításokkal.
+error.invoice.tax_number_duplicate,A partner already uses this tax number. Select that partner first.,Ezt az adószámot már használja egy partner. Előbb válassza ki azt a partnert.
+error.invoice.confirm_partner_role,Confirm the additional partner role.,Erősítse meg a kiegészítő partner szerepkört.
+error.invoice.credit_note_on_credit_note,Cannot issue a credit note for an existing credit note.,Jóváíró számlára nem állítható ki újabb jóváíró számla.
+error.invoice.already_cancelled,Invoice {0} is already cancelled.,A(z) {0} számla már sztornózva van.
+error.invoice.already_credited,Invoice {0} already has a credit note.,A(z) {0} számlához már készült jóváíró számla.
+error.invoice.receipt_unreadable,"Receipt must be a readable, non-empty file.","A bizonylat olvasható, nem üres fájl kell legyen."
+error.invoice.receipt_format,"Choose a PDF, PNG, or JPEG receipt.","Válasszon PDF, PNG vagy JPEG formátumú bizonylatot."
+error.invoice.receipt_mismatch,Receipt contents do not match the selected file format.,A bizonylat tartalma nem egyezik a kiválasztott fájlformátummal.
+error.invoice.receipt_changed,The invoice receipt changed. Reload the invoice and try again.,A számla bizonylata időközben megváltozott. Frissítse a számlát és próbálja újra.
+error.order.buyer_currency_required,Select an active buyer and currency.,Válasszon aktív vevőt és pénznemet.
+error.order.quantity_range,Enter a package quantity from 1 to 10000.,Adjon meg 1 és 10000 közötti csomagmennyiséget.
+error.order.edit_products_draft_only,Products can be edited on a scheduled draft before allocation.,A termékek csak lefoglalás előtti ütemezett piszkozat rendelésen szerkeszthetők.
+error.order.allocate_draft_only,Only scheduled draft orders can be allocated.,Csak ütemezett piszkozat rendelések foglalhatók le.
+error.order.demand_required,Add the customer's requested products first.,Először adja meg a vevő által kért termékeket.
+error.order.allocated_exceeds_requested,Allocated quantity exceeds the requested quantity.,A lefoglalt mennyiség meghaladja a kért mennyiséget.
+error.order.insufficient_stock,"Insufficient storage stock for {0}: {1} requested, {2} available.","Nincs elegendő raktári készlet a(z) {0} tételből: {1} kérve, {2} elérhető."
+error.order.complete_requested_quantity,Complete the requested quantity for {0}.,Egészítse ki a kért mennyiséget ennél a tételnél: {0}.
+error.order.extra_allocated_packages,The allocation contains additional packages.,A foglalás a kért tételeken felüli csomagokat tartalmaz.
+error.order.assign_driver_and_dock,Assign a fulfilment driver and collection dock first.,Először rendeljen ki targoncást és kiadási dokkot.
+error.order.cannot_add_status,Cannot add packages to order in status: {0},Ebben az állapotban nem adhatók csomagok a rendeléshez: {0}
+error.order.package_not_in_stock,Package {0} is not in stock.,A(z) {0} csomag nincs készleten.
+error.order.allocation_complete_or_outside,The requested quantity is complete or the package is outside active storage.,A kért mennyiség már teljes vagy a csomag aktív raktárhelyen kívül van.
+error.order.price_non_negative,Price per kg must be 0 or greater.,A kilogrammonkénti ár nem lehet negatív.
+error.order.collection_before_packing,Change collection assignment before the order starts packing.,Az összekészítés megkezdése előtt módosítsa a kiadási hozzárendelést.
+error.order.driver_required,Select an active forklift driver.,Válasszon aktív targoncást.
+error.order.dock_required,Select an active collection dock.,Válasszon aktív kiadási dokkot.
+error.order.cannot_arrive_status,Cannot mark customer arrived for order in status: {0},Ebben az állapotban nem jelölhető a vevő érkezése: {0}
+error.order.scan_qr_required,Scan or enter a package QR code.,Olvasson be vagy írjon be egy csomag QR-kódot.
+error.order.not_open_handover,Order is not open for handover (status: {0}).,A rendelés nem nyitott átadásra (állapot: {0}).
+error.order.arrive_before_scan,Mark the customer as arrived before scanning packages.,Csomagok beolvasása előtt jelölje a vevő érkezését.
+error.order.verify_loading_permission,Only warehouse management and the assigned fulfilment driver can verify loading.,A felrakodást csak a raktárvezetés és a kijelölt targoncás igazolhatja.
+error.order.package_not_reserved,Package {0} is no longer reserved.,A(z) {0} csomag már nincs lefoglalva.
+error.order.package_wrong_dock,Package {0} must be at {1}.,A(z) {0} csomagnak itt kell lennie: {1}.
+error.order.cannot_change_currency_status,Cannot change currency for order in status: {0},Ebben az állapotban nem módosítható a rendelés pénzneme: {0}
+error.order.cannot_edit_prices_status,Cannot edit prices on order in status: {0},Ebben az állapotban nem szerkeszthetők a rendelés árai: {0}
+error.order.cannot_modify_status,Cannot modify order in status: {0},Ebben az állapotban nem módosítható a rendelés: {0}
+error.order.reopen_before_cancel,A shipped order must be reopened before it is cancelled.,A kiszállított rendelést sztornózás előtt újra meg kell nyitni.
+error.order.empty_transition,Cannot transition an empty order to {0}.,Üres rendelés nem állítható ebbe az állapotba: {0}.
+error.order.arrive_before_ship,Mark the customer as arrived before shipping.,Kiszállítás előtt jelölje a vevő érkezését.
+error.order.handover_scan_incomplete,Complete the QR scan for every package in the pickup handover before shipping.,Kiszállítás előtt olvassa be az átadás minden csomagjának QR-kódját.
+error.order.cannot_restore_package,Cannot restore order: package {0} is no longer available.,A rendelés nem állítható vissza: a(z) {0} csomag már nem elérhető.
+error.order.package_status_conflict,Package {0} is in status {1} and cannot complete this transition.,A(z) {0} csomag állapota ({1}) nem engedi ezt az állapotváltást.
+error.order.draft_to_packing_only,Only draft orders can transition to packing.,Csak piszkozat rendelések állíthatók összekészítésre.
+error.order.cannot_ship_status,Cannot ship order in status: {0},Ebben az állapotban nem szállítható ki a rendelés: {0}
+error.order.cannot_cancel_status,Cannot cancel order in status: {0},Ebben az állapotban nem mondható le a rendelés: {0}
+error.order.webshop_required,"Webshop source, external order ID and ordered products are required.","A webshop forrás, a külső rendelésazonosító és a rendelt termékek megadása kötelező."
+error.order.webshop_too_large,The webshop order file is too large.,A webshop rendelésfájl túl nagy.
+error.order.webshop_columns,"Use target, product, grade, packaging and quantity for each webshop product.","Minden webshop termékhez adja meg a célcsoportot, terméket, minőséget, csomagolást és mennyiséget."
+error.order.webshop_duplicate_line,Combine duplicate webshop product lines into one quantity.,Vonja össze az azonos webshop terméksorokat egy mennyiségbe.
+error.order.webshop_missing_field,Missing webshop field: {0},Hiányzó webshop mező: {0}
+error.inventory.weight_precision,Weight is kept to the gram: at most three decimal places.,A súlyt gramm pontossággal tároljuk: legfeljebb három tizedesjegy adható meg.
+error.inventory.weight_positive,Weight must be positive.,A súlynak pozitívnak kell lennie.
+error.inventory.operator_station_only,Operators can only place new packages at an operator station.,A címkézők csak címkézőállomásra helyezhetnek új csomagot.
+error.inventory.batch_quantity_range,Batch quantity must be between 1 and 50.,A köteg mennyisége 1 és 50 között kell legyen.
+error.inventory.preview_required,At least one preview package is required.,Legalább egy előnézeti csomag szükséges.
+error.inventory.cannot_relocate_status,Cannot relocate package with status: {0},Ebben az állapotban nem helyezhető át a csomag: {0}
+error.inventory.release_order_before_discard,Release the package from its order before discarding it.,Selejtezés előtt vegye le a csomagot a rendelésről.
+error.inventory.release_order_before_edit,Release the package from its order before changing its label or weight.,A címke vagy a súly módosítása előtt vegye le a csomagot a rendelésről.
+error.transport.not_awaiting_putaway,This package is not awaiting putaway.,Ez a csomag nem betárolásra vár.
+error.transport.no_matching_order,Package {0} must match one eligible open order.,A(z) {0} csomagnak pontosan egy jogosult nyitott rendeléshez kell tartoznia.
+error.transport.assigned_other_driver,Order {0} is assigned to another driver ({1}).,A(z) {0} rendelés másik targoncáshoz van rendelve ({1}).
+error.transport.belongs_other_driver,This scheduled order belongs to another warehouse driver.,Ez az ütemezett rendelés egy másik targoncáshoz tartozik.
+error.transport.dock_capacity,Dispatch zone {0} has insufficient capacity.,A(z) {0} kiadási zóna kapacitása nem elegendő.
+error.transport.no_active_dock,No active dispatch zone is configured.,Nincs beállítva aktív kiadási zóna.
+error.stocktake.scope_conflict,"Count either one shelf or a zone, not both.","Vagy egy polcot, vagy egy zónát számoljon, ne mindkettőt."
+error.stocktake.already_open,Another stocktake is already open. Close it first.,Már van egy nyitott leltár. Előbb zárja le azt.
+error.stocktake.active_location_required,Choose an active warehouse location.,Válasszon aktív raktári helyet.
+error.stocktake.already_closed,This stocktake is already closed.,Ez a leltár már le van zárva.
+error.stocktake.package_left_warehouse,Package {0} has already left the warehouse.,A(z) {0} csomag már elhagyta a raktárt.
+error.stocktake.only_open_abandon,Only an open stocktake can be abandoned.,Csak nyitott leltár vethető el.
+error.stocktake.only_quarantined,Only a quarantined package can be released or written off.,Csak karanténban lévő csomag oldható fel vagy írható le.
+error.handover.shift_required,Select which shift this is.,Válassza ki a műszakot.
+error.handover.day_off,A day off has nothing to hand over.,Szabadnaphoz nem tartozik műszakátadás.
+error.handover.already_handed_over,That shift has already been handed over.,Ezt a műszakot már átadták.
+error.handover.owner_inactive,An issue cannot be assigned to an inactive employee.,Ügy nem rendelhető inaktív dolgozóhoz.
+error.handover.due_date_required,Enter a due date for every issue.,Minden ügyhöz adjon meg határidőt.
+error.handover.issue_closed,That issue is already closed.,Ez az ügy már le van zárva.
+error.handover.text_required,This field cannot be blank.,Ez a mező nem lehet üres.
+error.handover.text_too_long,Keep the text within {0} characters.,A szöveg legfeljebb {0} karakter hosszú lehet.
+error.downtime.too_old,A stoppage that started more than a day ago cannot be opened now.,Egy napnál régebben kezdődött állásidő már nem nyitható meg.
+error.downtime.already_closed,This stoppage was already closed.,Ezt az állásidőt már lezárták.
+error.downtime.start_end_required,Enter both the start time and the end time.,Adja meg a kezdési és a befejezési időpontot is.
+error.downtime.reason_code_length,Enter a reason code of up to 16 characters.,Adjon meg legfeljebb 16 karakteres okkódot.
+error.downtime.loss_group_required,Choose which kind of loss this is.,Válassza ki a veszteség típusát.
+error.downtime.reason_not_found,The selected downtime reason does not exist.,A kiválasztott állásidő ok nem létezik.
+error.downtime.reason_not_active,That reason is not currently active.,Ez az ok jelenleg nem aktív.
+error.downtime.reason_already_active,That reason is already active.,Ez az ok már aktív.
+error.downtime.reason_retired,That reason has been retired. Choose an active reason.,Ez az ok már inaktiválva van. Válasszon aktív okot.
+error.downtime.end_after_start,A stoppage must start before it ends and last at least one minute.,Az állásidőnek a vége előtt kell kezdődnie és legalább egy percig kell tartania.
+error.downtime.longer_than_day,A stoppage cannot be longer than 24 hours.,Az állásidő nem lehet hosszabb 24 óránál.
+error.downtime.reason_text_required,Enter the downtime reason description.,Adja meg az állásidő okának leírását.
+error.sorting.weight_decimals,Enter a valid weight in kg with up to three decimal places.,Adjon meg érvényes súlyt kg-ban legfeljebb három tizedesjeggyel.
+error.sorting.bonus_range,Enter a bonus percentage between 0 and 100.,Adjon meg 0 és 100 közötti bónusz százalékot.
+error.sorting.lot_ref_length,Enter a lot reference of up to 100 characters.,Adjon meg legfeljebb 100 karakteres tételazonosítót.
+error.sorting.material_length,Enter the material description (up to 120 characters).,Adja meg az anyag leírását (legfeljebb 120 karakter).
+error.sorting.area_length,The collection area may be up to 120 characters.,A gyűjtési terület legfeljebb 120 karakter lehet.
+error.sorting.team_name_length,Enter a team name of up to 80 characters.,Adjon meg legfeljebb 80 karakteres csapatnevet.
+error.sorting.lot_not_stored,This raw material has not been stored yet.,Ez az alapanyag még nincs betárolva.
+error.sorting.lot_used_up,This raw material lot is used up.,Ez az alapanyag-tétel elfogyott.
+error.sorting.helper_required,Assign an active helper to this sorting team.,Rendeljen aktív segédmunkást ehhez a válogató csapathoz.
+error.sorting.request_unavailable,The supply request is no longer available.,Az alapanyag-igénylés már nem érhető el.
+error.sorting.lot_required,Select the raw lot to deliver from.,Válassza ki a kiadandó alapanyag-tételt.
+error.sorting.bag_weight_qr_decimals,Enter finished bag weight with up to two decimal places for the QR label.,A kész zsák súlyát a QR-címkéhez legfeljebb két tizedesjeggyel adja meg.
+error.sorting.purchase_channel_required,Choose how the material reached the company.,Válassza ki az alapanyag beérkezési módját.
+error.sorting.purchase_price_negative,A purchase price cannot be negative.,A beszerzési ár nem lehet negatív.
+error.sorting.purchase_future_date,A lot cannot be received in the future.,Tétel nem vételezhető jövőbeli dátummal.
+error.sorting.purchase_country_code,Enter the country of origin as a two-letter code.,A származási országot kétbetűs kódként adja meg.
+error.sorting.yield_name_length,Enter a baseline name of up to 80 characters.,Adjon meg legfeljebb 80 karakteres alapérték-nevet.
+error.sorting.yield_period_order,The period start must be before its end.,Az időszak kezdete a vége előtt kell legyen.
+error.sorting.yield_past_only,A baseline can only be calculated from completed work.,Alapérték csak már elvégzett munkából számítható.
+error.sorting.yield_no_work,No sorted output was recorded between {0} and {1}.,Nem található válogatott mennyiség {0} és {1} között.
+error.payroll.department_length,Enter a department name of up to 80 characters.,Adjon meg legfeljebb 80 karakteres részlegnevet.
+error.payroll.shift_missing,Shift no longer exists.,A műszak már nem létezik.
+error.payroll.day_total_exceeded,A worker's shifts can total at most 100% in one day.,Egy dolgozó napi műszakai összesen legfeljebb 100%-ot tehetnek ki.
+error.payroll.gross_range,"Enter a gross amount from 0 to 1,000,000,000 HUF.","Adjon meg 0 és 1 000 000 000 Ft közötti bruttó összeget."
+error.payroll.percent_range,Enter a percentage up to 100 with at most two decimal places.,Adjon meg legfeljebb 100%-os értéket két tizedesjegyig.
+error.rota.day_shift_required,Choose a day and a shift.,Válasszon napot és műszakot.
+error.rota.times_within_day,Shift times must fall inside a single day.,A műszak időpontjainak egy napon belülre kell esniük.
+error.rota.note_too_long,Keep the note under 200 characters.,A megjegyzés legfeljebb 200 karakter lehet.
+error.rota.active_worker_required,Choose an active worker.,Válasszon aktív dolgozót.
+error.chat.room_name_required,Room name is required.,A szoba neve kötelező.
+error.chat.dm_other_teammate,Select another teammate for a direct message.,Közvetlen üzenethez válasszon másik kollégát.
+error.chat.message_empty,Message text cannot be empty.,Az üzenet szövege nem lehet üres.
+error.email.sender_required,Sender is required.,A feladó megadása kötelező.
+error.email.recipient_required,At least one recipient (To) is required.,Legalább egy címzett megadása kötelező.
+error.email.attachment_unreadable,The attachment must be a readable file.,A melléklet olvasható fájl kell legyen.
+error.email.attachment_type,Unsupported attachment file type ({0}).,Nem támogatott melléklet-fájltípus ({0}).
+error.email.attachment_empty,The attachment is empty.,A melléklet üres.
+error.email.attachment_too_large,The attachment is larger than {0} MB.,A melléklet nagyobb mint {0} MB.
+error.email.attachment_mismatch,The attachment contents do not match its file type.,A melléklet tartalma nem egyezik a fájltípusával.
+error.backup.overwrite_live,Backup destination cannot overwrite the active database file.,A mentési célfájl nem írhatja felül az aktív adatbázist.
+error.backup.inside_included_folder,A backup cannot be saved inside a folder it archives ({0}).,A mentés nem menthető olyan mappába amelyet maga is archivál ({0}).
+error.backup.file_missing,The selected backup file does not exist.,A kiválasztott mentési fájl nem létezik.
+error.backup.invalid_bundle,The selected file is not a valid ReWear backup bundle.,A kiválasztott fájl nem érvényes ReWear biztonsági mentés.
+error.backup.restore_live_self,The live database cannot be restored onto itself.,Az aktív adatbázis nem állítható vissza saját magára.
+error.backup.invalid_sqlite,The selected file is not a valid SQLite 3 database.,A kiválasztott fájl nem érvényes SQLite 3 adatbázis.
+error.backup.missing_tables,The backup file is missing required ReWear WMS tables.,A mentési fájlból hiányoznak a szükséges ReWear WMS táblák.
+error.backup.damaged,The backup file is damaged and failed verification.,A mentési fájl sérült és nem ment át az ellenőrzésen.
+error.backup.insufficient_space,Not enough free disk space to restore this backup.,Nincs elegendő szabad lemezterület a mentés visszaállításához.
+error.nav.verify_before_retry,Verify the existing NAV request before retrying this report.,Újraküldés előtt ellenőrizze a meglévő NAV kérést.
+error.nav.annulment_reason_required,Enter a reason for the NAV annulment.,Adja meg a NAV technikai érvénytelenítés okát.
+error.nav.cancellation_original_required,A credit note must reference the invoice it cancels.,A jóváíró számlának hivatkoznia kell a sztornózott számlára.
+error.nav.fx_rate_required,Enter an exchange rate before reporting a foreign-currency invoice to NAV.,Devizás számla NAV-bejelentése előtt adja meg az árfolyamot.
+error.nav.invalid_transition,The NAV report cannot move from {0} to {1}.,A NAV jelentés nem állítható át erről az állapotról ({0}) erre: {1}.
+error.putaway.review_changed,The held move was already reviewed. Refresh and try again.,A visszatartott mozgatást már elbírálták. Frissítsen és próbálja újra.
+error.putaway.reason_required,Enter a reason for the putaway decision.,Adja meg a betárolási döntés indokát.
+error.putaway.already_enrolled,This workspace is already enrolled.,Ez a munkaállomás már regisztrálva van.
+error.putaway.invalid_station,Invalid station code.,Érvénytelen állomáskód.
+error.putaway.invalid_file,The signed putaway transfer file is invalid.,Az aláírt betárolási átviteli fájl érvénytelen.
+error.putaway.wrong_station,This transfer file is addressed to a different station.,Ez az átviteli fájl másik állomásnak szól.
+error.putaway.earlier_transfer_required,An earlier putaway transfer must be imported first.,Először egy korábbi betárolási átvitelt kell importálni.
+error.putaway.signature_mismatch,The putaway transfer signature does not match the trusted station.,A betárolási átvitel aláírása nem egyezik a megbízható állomással.
+error.sync.decision_required,Describe what was decided and who approved it.,Írja le röviden a döntést és hogy ki hagyta jóvá.
+error.sync.already_settled,That sync disagreement has already been settled.,Ezt a szinkronizációs eltérést már lezárták.

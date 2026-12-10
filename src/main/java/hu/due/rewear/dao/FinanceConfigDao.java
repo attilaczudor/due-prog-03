@@ -1,6 +1,7 @@
 package hu.due.rewear.dao;
 
 import hu.due.rewear.config.DatabaseManager;
+import hu.due.rewear.i18n.LocalizedError;
 import hu.due.rewear.model.CountryDirectory;
 import hu.due.rewear.model.CurrencyDef;
 import hu.due.rewear.model.TaxType;
@@ -51,7 +52,8 @@ public final class FinanceConfigDao {
         }
     }
 
-    public static final class ReferencedCodeException extends IllegalStateException {
+    public static final class ReferencedCodeException extends IllegalStateException
+            implements LocalizedError {
         private final String code;
 
         private ReferencedCodeException(String code) {
@@ -60,6 +62,16 @@ public final class FinanceConfigDao {
         }
 
         public String code() { return code; }
+
+        @Override
+        public String messageKey() {
+            return "error.referenced_code";
+        }
+
+        @Override
+        public Object[] messageArgs() {
+            return new Object[0];
+        }
     }
 
     private final DatabaseManager db;

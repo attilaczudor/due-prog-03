@@ -290,8 +290,7 @@ final class AdminEmailSettingsPanel extends JPanel {
                     JOptionPane.showMessageDialog(this, result,
                             ctx.getI18n().t("admin.mail.test_btn"), JOptionPane.INFORMATION_MESSAGE);
                 },
-                ex -> JOptionPane.showMessageDialog(this, ex.getMessage(),
-                        ctx.getI18n().t("common.error"), JOptionPane.ERROR_MESSAGE));
+                ex -> UiErrors.show(this, ex, ctx.getI18n()));
     }
 
     private void handleSave() {
@@ -317,7 +316,7 @@ final class AdminEmailSettingsPanel extends JPanel {
             JOptionPane.showMessageDialog(this, i18n.t("admin.mail.saved", cfg.companyDomain()),
                     i18n.t("common.success"), JOptionPane.INFORMATION_MESSAGE);
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+            UiErrors.show(this, ex, i18n);
         }
     }
 

@@ -34,21 +34,23 @@ public final class UiFormDialog {
                 () -> JOptionPane.showOptionDialog(parent, form, title, JOptionPane.DEFAULT_OPTION,
                         JOptionPane.PLAIN_MESSAGE, null, buttons, buttons[0]) == 0,
                 action,
+                i18n,
                 message -> JOptionPane.showMessageDialog(parent, message, i18n.t("common.error"),
                         JOptionPane.ERROR_MESSAGE));
     }
 
-    static boolean runLoop(BooleanSupplier prompt, ThrowingAction action, Consumer<String> onError) {
+    static boolean runLoop(BooleanSupplier prompt, ThrowingAction action, I18nManager i18n,
+                           Consumer<String> onError) {
         Objects.requireNonNull(prompt, "prompt");
         Objects.requireNonNull(action, "action");
+        Objects.requireNonNull(i18n, "i18n");
         Objects.requireNonNull(onError, "onError");
         while (prompt.getAsBoolean()) {
             try {
                 action.run();
                 return true;
             } catch (Exception ex) {
-                String msg = ex.getMessage();
-                onError.accept(msg == null || msg.isBlank() ? ex.getClass().getSimpleName() : msg);
+                onError.accept(UiErrors.format(ex, i18n));
             }
         }
         return false;

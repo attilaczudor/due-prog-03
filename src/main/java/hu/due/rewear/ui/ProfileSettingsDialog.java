@@ -574,8 +574,7 @@ public final class ProfileSettingsDialog extends JDialog
                 pendingAvatarPng = AvatarBadge.encodeAvatarPng(file);
                 refreshAvatarPreview();
             } catch (Exception ex) {
-                JOptionPane.showMessageDialog(this, i18n.t("profile.error.image") + "\n" + ex.getMessage(),
-                        i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+                UiErrors.show(this, ex, i18n, "profile.error.image");
             }
         }
     }
@@ -650,19 +649,10 @@ public final class ProfileSettingsDialog extends JDialog
                     i18n.t("common.success"), JOptionPane.INFORMATION_MESSAGE);
             dispose();
         } catch (IllegalArgumentException ex) {
-            String error = java.util.Objects.toString(ex.getMessage(), i18n.t("common.error"));
-            String msg = switch (error) {
-                case "NAME_REQUIRED" -> i18n.t("profile.error.name_required");
-                case "INVALID_HANDLE" -> i18n.t("profile.error.handle_invalid");
-                case "HANDLE_TAKEN" -> i18n.t("profile.error.handle_taken");
-                case "WRONG_PASSWORD" -> i18n.t("profile.error.password_wrong");
-                default -> error;
-            };
-            JOptionPane.showMessageDialog(this, msg,
+            JOptionPane.showMessageDialog(this, UiErrors.format(ex, i18n),
                     i18n.t("common.error"), JOptionPane.WARNING_MESSAGE);
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(),
-                    i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+            UiErrors.show(this, ex, i18n);
         }
     }
 

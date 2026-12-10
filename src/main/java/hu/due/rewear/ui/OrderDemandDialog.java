@@ -2,6 +2,7 @@ package hu.due.rewear.ui;
 
 import hu.due.rewear.config.AppContext;
 import hu.due.rewear.dao.OrderDemandDao.Product;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.Order;
 import hu.due.rewear.model.OrderStatus;
 import hu.due.rewear.service.OrderService.Availability;
@@ -69,9 +70,12 @@ final class OrderDemandDialog extends JDialog {
                 action.run();
                 if (isDisplayable()) refresh();
             } catch (RuntimeException ex) {
-                String message = ex instanceof ActiveInvoiceException
-                        ? t("orders.active_invoice") : ex.getMessage();
-                JOptionPane.showMessageDialog(this, message, t("common.error"), JOptionPane.ERROR_MESSAGE);
+                if (ex instanceof ActiveInvoiceException) {
+                    JOptionPane.showMessageDialog(this, t("orders.active_invoice"), t("common.error"),
+                            JOptionPane.ERROR_MESSAGE);
+                } else {
+                    UiErrors.show(this, ex, ctx.getI18n());
+                }
                 refresh();
             }
         });
@@ -123,7 +127,7 @@ final class OrderDemandDialog extends JDialog {
 
     private static long id(JComboBox<Choice> combo) {
         if (combo.getSelectedItem() instanceof Choice item) return item.id();
-        throw new IllegalArgumentException("Select an active product classification.");
+        throw UserFacingException.of("error.select_product_classification");
     }
 
     private String t(String key) { return ctx.getI18n().t(key); }

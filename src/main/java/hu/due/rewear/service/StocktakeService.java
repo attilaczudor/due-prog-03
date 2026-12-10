@@ -5,6 +5,7 @@ import hu.due.rewear.dao.DaoDateUtil;
 import hu.due.rewear.dao.DaoException;
 import hu.due.rewear.dao.InventoryPackageDao;
 import hu.due.rewear.dao.StockMovementDao;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.AppModule;
 import hu.due.rewear.model.InventoryPackage;
 import hu.due.rewear.model.MovementType;
@@ -99,11 +100,13 @@ public final class StocktakeService {
         User actor = requireCounter();
         String scopeZone = zone == null || zone.isBlank() ? null : zone.strip().toUpperCase(Locale.ROOT);
         if (scopeZone != null && locationId != null) {
-            throw new IllegalArgumentException("Count either one shelf or a zone, not both.");
+            throw UserFacingException.invalidInput("error.stocktake.scope_conflict",
+                    "Count either one shelf or a zone, not both.");
         }
         long id = db.executeInImmediateTransaction(conn -> {
             if (openSessionId(conn) != null) {
-                throw new IllegalStateException("Another stocktake is already open. Close it first.");
+                throw UserFacingException.invalidState("error.stocktake.already_open",
+                        "Another stocktake is already open. Close it first.");
             }
             if (locationId != null) {
                 try (PreparedStatement ps = conn.prepareStatement(
@@ -111,7 +114,8 @@ public final class StocktakeService {
                     ps.setLong(1, locationId);
                     try (ResultSet rs = ps.executeQuery()) {
                         if (!rs.next() || rs.getInt(1) != 1) {
-                            throw new IllegalArgumentException("Choose an active warehouse location.");
+                            throw UserFacingException.invalidInput("error.stocktake.active_location_required",
+                                    "Choose an active warehouse location.");
                         }
                     }
                 }
@@ -203,26 +207,30 @@ public final class StocktakeService {
         User actor = requireCounter();
         String qr = rawQrCode == null ? "" : rawQrCode.strip();
         if (qr.isEmpty()) {
-            throw new IllegalArgumentException("Scan or enter a package QR code.");
+            throw UserFacingException.invalidInput("error.order.scan_qr_required", "Scan or enter a package QR code.");
         }
         long id = db.executeInImmediateTransaction(conn -> {
             Session stocktake = findSession(conn, sessionId)
                     .orElseThrow(() -> new IllegalArgumentException("Stocktake not found."));
             if (!stocktake.open()) {
-                throw new IllegalStateException("This stocktake is already closed.");
+                throw UserFacingException.invalidState("error.stocktake.already_closed",
+                        "This stocktake is already closed.");
             }
             InventoryPackage found = packages.findByQrCode(conn, qr)
                     .orElseThrow(() -> new IllegalArgumentException("No package with code " + qr + "."));
             if (found.status() == PackageStatus.SHIPPED || found.status() == PackageStatus.DISCARDED) {
-                throw new IllegalStateException("Package " + qr + " has already left the warehouse.");
+                throw UserFacingException.invalidState("error.stocktake.package_left_warehouse",
+                        "Package " + qr + " has already left the warehouse.", qr);
             }
             if (countedKg != null && countedKg.stripTrailingZeros().scale() > 3) {
-                throw new IllegalArgumentException("A counted weight is kept to the gram: at most three decimals.");
+                throw UserFacingException.invalidInput("error.inventory.weight_precision",
+                        "A counted weight is kept to the gram: at most three decimals.");
             }
             long expectedGrams = found.weightKg().setScale(3, java.math.RoundingMode.HALF_UP).movePointRight(3).longValueExact();
             Long counted = countedKg == null ? null : countedKg.movePointRight(3).longValueExact();
             if (counted != null && counted <= 0) {
-                throw new IllegalArgumentException("A counted weight must be greater than zero.");
+                throw UserFacingException.invalidInput("error.inventory.weight_positive",
+                        "A counted weight must be greater than zero.");
             }
 
             // The record says the package is at expectedLocation. When a single shelf is being counted,
@@ -306,7 +314,8 @@ public final class StocktakeService {
             Session stocktake = findSession(conn, sessionId)
                     .orElseThrow(() -> new IllegalArgumentException("Stocktake not found."));
             if (!stocktake.open()) {
-                throw new IllegalStateException("This stocktake is already closed.");
+                throw UserFacingException.invalidState("error.stocktake.already_closed",
+                        "This stocktake is already closed.");
             }
             int relocated = 0;
             int reweighed = 0;
@@ -363,7 +372,8 @@ public final class StocktakeService {
                 ps.setString(2, DaoDateUtil.format(now));
                 ps.setLong(3, sessionId);
                 if (ps.executeUpdate() != 1) {
-                    throw new IllegalStateException("This stocktake is already closed.");
+                    throw UserFacingException.invalidState("error.stocktake.already_closed",
+                            "This stocktake is already closed.");
                 }
             }
             return new Applied(relocated, reweighed, quarantined, missing, skipped);
@@ -381,7 +391,8 @@ public final class StocktakeService {
                     "UPDATE stocktake_sessions SET status='CANCELLED' WHERE id=? AND status='OPEN'")) {
                 ps.setLong(1, sessionId);
                 if (ps.executeUpdate() != 1) {
-                    throw new IllegalStateException("Only an open stocktake can be abandoned.");
+                    throw UserFacingException.invalidState("error.stocktake.only_open_abandon",
+                            "Only an open stocktake can be abandoned.");
                 }
             }
             return null;
@@ -412,7 +423,8 @@ public final class StocktakeService {
             InventoryPackage item = packages.findById(conn, packageId)
                     .orElseThrow(() -> new IllegalArgumentException("Package not found."));
             if (item.status() != PackageStatus.QUARANTINED) {
-                throw new IllegalStateException("Only a quarantined package can be released or written off.");
+                throw UserFacingException.invalidState("error.stocktake.only_quarantined",
+                        "Only a quarantined package can be released or written off.");
             }
             packages.updateStatus(conn, packageId, target, now);
             movements.insert(conn, packageId, movement, item.locationId(),
@@ -505,7 +517,7 @@ public final class StocktakeService {
 
     private User requireViewer() {
         if (!session.canAccessModule(AppModule.INVENTORY)) {
-            throw new IllegalStateException("Inventory access is required.");
+            throw UserFacingException.invalidState("error.access_denied", "Inventory access is required.");
         }
         return session.requireCurrentUser();
     }
@@ -513,7 +525,8 @@ public final class StocktakeService {
     private User requireCounter() {
         User actor = requireViewer();
         if (!mayCount()) {
-            throw new IllegalStateException("Only the station manager or a production leader may run a stocktake.");
+            throw UserFacingException.invalidState("error.access_denied",
+                    "Only the station manager or a production leader may run a stocktake.");
         }
         return actor;
     }

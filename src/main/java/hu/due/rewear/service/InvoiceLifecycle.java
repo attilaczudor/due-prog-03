@@ -1,5 +1,6 @@
 package hu.due.rewear.service;
 
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.Invoice;
 import hu.due.rewear.model.InvoiceCategory;
 import hu.due.rewear.model.InvoiceStatus;
@@ -52,24 +53,33 @@ public final class InvoiceLifecycle {
         }
         String number = invoice.invoiceNumber();
         if (invoice.category() == InvoiceCategory.CREDIT_NOTE) {
-            throw new IllegalStateException("Credit note " + number + " is a finished document; its status cannot be changed.");
+            throw UserFacingException.invalidState("error.invoice.credit_note_locked",
+                    "Credit note " + number + " is a finished document; its status cannot be changed.", number);
         }
         if (invoice.status() == InvoiceStatus.CANCELLED) {
-            throw new IllegalStateException("Invoice " + number + " is cancelled and cannot be changed.");
+            throw UserFacingException.invalidState("error.invoice.cancelled_locked",
+                    "Invoice " + number + " is cancelled and cannot be changed.", number);
         }
         if (target == InvoiceStatus.CANCELLED) {
-            throw new IllegalStateException("An invoice is cancelled by issuing a credit note, not by changing its status.");
+            throw UserFacingException.invalidState("error.invoice.cancel_via_credit_note",
+                    "An invoice is cancelled by issuing a credit note, not by changing its status.");
         }
         if (target == InvoiceStatus.DRAFT) {
-            throw new IllegalStateException("Invoice " + number + " has been issued and cannot go back to draft. "
-                    + "Correct it with a credit note.");
+            throw UserFacingException.invalidState("error.invoice.issued_no_draft",
+                    "Invoice " + number + " has been issued and cannot go back to draft. "
+                            + "Correct it with a credit note.", number);
         }
         if (invoice.status() == InvoiceStatus.PAID && hasCreditNote) {
-            throw new IllegalStateException("Invoice " + number + " is reversed by a credit note, so its payment cannot be withdrawn.");
+            throw UserFacingException.invalidState("error.invoice.reversed_payment_locked",
+                    "Invoice " + number + " is reversed by a credit note, so its payment cannot be withdrawn.", number);
         }
         if (target == InvoiceStatus.OVERDUE) {
-            throw new IllegalStateException("Overdue is set automatically from the due date.");
+            throw UserFacingException.invalidState("error.invoice.overdue_automatic",
+                    "Overdue is set automatically from the due date.");
         }
-        throw new IllegalStateException("Invoice " + number + " cannot move from " + invoice.status() + " to " + target + ".");
+        throw UserFacingException.invalidState("error.invoice.invalid_transition",
+                "Invoice " + number + " cannot move from " + invoice.status() + " to " + target + ".",
+                number, UserFacingException.key("status.invoice." + invoice.status().name()),
+                UserFacingException.key("status.invoice." + target.name()));
     }
 }

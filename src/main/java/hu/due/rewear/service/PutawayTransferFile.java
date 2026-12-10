@@ -1,6 +1,7 @@
 package hu.due.rewear.service;
 
 import hu.due.rewear.dao.DaoDateUtil;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.service.LocalPutawayExchange.LocalMove;
 import hu.due.rewear.service.LocalPutawayExchange.Move;
 import hu.due.rewear.service.LocalPutawayExchange.Station;
@@ -110,7 +111,8 @@ final class PutawayTransferFile {
             verifier.initVerify(key);
             verifier.update(contents, 0, length);
             if (!verifier.verify(Arrays.copyOfRange(contents, length, contents.length))) {
-                throw new IOException("Putaway transfer signature does not match the trusted station.");
+                throw UserFacingException.io("error.putaway.signature_mismatch",
+                        "Putaway transfer signature does not match the trusted station.");
             }
         } catch (GeneralSecurityException ex) {
             throw new IOException("Could not verify the putaway transfer.", ex);

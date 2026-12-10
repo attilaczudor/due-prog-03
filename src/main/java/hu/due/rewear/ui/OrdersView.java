@@ -4,6 +4,7 @@ import hu.due.rewear.config.AppContext;
 import hu.due.rewear.dao.InventoryPackageDao.AmbiguousQrCodeException;
 import hu.due.rewear.config.ThemeManager;
 import hu.due.rewear.i18n.I18nManager;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.CurrencyDef;
 import hu.due.rewear.model.Customer;
 import hu.due.rewear.model.InventoryPackage;
@@ -296,7 +297,7 @@ public final class OrdersView extends JPanel implements NavigableView {
             JOptionPane.showMessageDialog(this, i18n.t("orders.customer_arrived.notified", order.orderNumber()),
                     i18n.t("common.success"), JOptionPane.INFORMATION_MESSAGE);
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+            UiErrors.show(this, ex, i18n);
         }
     }
 
@@ -371,7 +372,7 @@ public final class OrdersView extends JPanel implements NavigableView {
                 path, ctx.getDictionaryDao(), ctx.getOrderService(), actor), order -> {
             refreshDataSelecting(order.id());
             requestedProductsBtn.doClick(0);
-        }, error -> JOptionPane.showMessageDialog(this, error.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE));
+        }, error -> UiErrors.show(this, error, i18n));
     }
 
     private void handleChangeOrderCurrency() {
@@ -501,7 +502,7 @@ public final class OrdersView extends JPanel implements NavigableView {
         try {
             BigDecimal newPrice = UiParse.decimal(input.toString(), i18n);
             if (newPrice.compareTo(BigDecimal.ZERO) < 0) {
-                throw new IllegalArgumentException(i18n.t("validation.prices_non_negative"));
+                throw UserFacingException.of("validation.prices_non_negative");
             }
             ctx.getOrderService().updateOrderItemPrice(order.id(), item.id(), newPrice);
             refreshDataSelecting(order.id());
@@ -562,9 +563,12 @@ public final class OrdersView extends JPanel implements NavigableView {
 
     private void showOrderChangeError(Exception error) {
         var i18n = ctx.getI18n();
-        String message = error instanceof ActiveInvoiceException
-                ? i18n.t("orders.active_invoice") : error.getMessage();
-        JOptionPane.showMessageDialog(this, message, i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+        if (error instanceof ActiveInvoiceException) {
+            JOptionPane.showMessageDialog(this, i18n.t("orders.active_invoice"),
+                    i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        UiErrors.show(this, error, i18n);
     }
 
     private void handlePreviewDocuments() {
@@ -594,7 +598,7 @@ public final class OrdersView extends JPanel implements NavigableView {
                     order.orderNumber() + " — " + i18n.t("orders.documents.preview")
             );
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+            UiErrors.show(this, ex, i18n);
         }
     }
 

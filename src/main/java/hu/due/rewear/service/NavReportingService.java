@@ -4,6 +4,7 @@ import hu.due.rewear.config.DatabaseManager;
 import hu.due.rewear.dao.InvoiceDao;
 import hu.due.rewear.dao.NavReportDao;
 import hu.due.rewear.dao.SettingsDao;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.CompanyProfile;
 import hu.due.rewear.model.Invoice;
 import hu.due.rewear.model.InvoiceDirection;
@@ -403,7 +404,8 @@ public final class NavReportingService implements InvoiceReportingHook {
                     .orElseThrow(() -> new IllegalArgumentException("No such report: " + reportId));
             NavReportLifecycle.require(report.state(), NavReportState.PENDING);
             if (!reports.resetForManualRetry(conn, reportId, report.state(), now)) {
-                throw new IllegalStateException("Verify the existing NAV request before retrying this report.");
+                throw UserFacingException.invalidState("error.nav.verify_before_retry",
+                        "Verify the existing NAV request before retrying this report.");
             }
             reports.addEvent(conn, reportId, report.state(), NavReportState.PENDING, "Retried by hand", actor, now);
             return null;
@@ -420,7 +422,8 @@ public final class NavReportingService implements InvoiceReportingHook {
     public void requestAnnulment(long reportId, String reason, long userId) {
         long actor = requireOperator(userId);
         if (reason == null || reason.isBlank()) {
-            throw new IllegalArgumentException("An annulment needs a reason; NAV asks for one.");
+            throw UserFacingException.invalidInput("error.nav.annulment_reason_required",
+                    "An annulment needs a reason; NAV asks for one.");
         }
         LocalDateTime now = BusinessClock.now();
         NavReport report = db.executeInImmediateTransaction(conn -> {
@@ -458,8 +461,9 @@ public final class NavReportingService implements InvoiceReportingHook {
                 Long originalId = invoices.findCreditForInvoiceId(conn, invoice.id());
                 Invoice original = originalId == null ? null : invoices.findById(conn, originalId).orElse(null);
                 if (original == null) {
-                    throw new NavException("A cancellation must name the invoice it cancels, and this one"
-                            + " has no link to an original.", false);
+                    throw NavException.localized("error.nav.cancellation_original_required",
+                            "A cancellation must name the invoice it cancels, and this one has no link to an original.",
+                            false);
                 }
                 reference = new ReportableInvoice.Reference(original.invoiceNumber(),
                         reports.countAmendments(conn, originalId));
@@ -517,9 +521,10 @@ public final class NavReportingService implements InvoiceReportingHook {
         }
         BigDecimal rate = invoice.exchangeRate();
         if (rate == null || rate.signum() <= 0) {
-            throw new NavException("Invoice " + invoice.invoiceNumber() + " is in "
-                    + invoice.effectiveCurrencyCode() + " but carries no exchange rate, and the report must"
-                    + " state the forint amounts.", false);
+            throw NavException.localized("error.nav.fx_rate_required",
+                    "Invoice " + invoice.invoiceNumber() + " is in " + invoice.effectiveCurrencyCode()
+                            + " but carries no exchange rate, and the report must state the forint amounts.",
+                    false);
         }
         return rate;
     }

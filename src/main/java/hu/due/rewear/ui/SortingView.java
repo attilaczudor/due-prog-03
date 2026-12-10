@@ -2,6 +2,7 @@ package hu.due.rewear.ui;
 
 import hu.due.rewear.config.AppContext;
 import hu.due.rewear.dao.InventoryPackageDao.AmbiguousQrCodeException;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.LocationType;
 import hu.due.rewear.model.RoleCode;
 import hu.due.rewear.model.User;
@@ -231,7 +232,7 @@ final class SortingView extends JPanel implements NavigableView {
                 return;
             }
             if (reason == null) {
-                throw new IllegalArgumentException(t("downtime.reason_required"));
+                throw UserFacingException.of("downtime.reason_required");
             }
             downtime().log(team, sorter, station, stamp(started.getText()), to, reason, note.getText());
         }, "downtime.team", teamBox, "downtime.sorter", sorterBox,
@@ -418,9 +419,8 @@ final class SortingView extends JPanel implements NavigableView {
         }
     }
 
-    private static String errorSummary(RuntimeException ex) {
-        String msg = ex.getMessage();
-        return msg == null || msg.isBlank() ? ex.getClass().getSimpleName() : msg;
+    private String errorSummary(RuntimeException ex) {
+        return UiErrors.format(ex, ctx.getI18n());
     }
 
     private void addSection(String label, String icon, DataTable<?> data, JPanel controls) {
@@ -547,7 +547,7 @@ final class SortingView extends JPanel implements NavigableView {
         var source = choices(open);
         submitForm("sorting.lot.receive", () -> {
             if (open.isEmpty()) {
-                throw new IllegalArgumentException(t("purchase.none_open"));
+                throw UserFacingException.of("purchase.none_open");
             }
             service.receive(reference.getText(), material.getText(), null, decimal(weight), selected(source));
         }, "sorting.lot", reference, "sorting.lot.material", material,
@@ -924,7 +924,7 @@ final class SortingView extends JPanel implements NavigableView {
 
     private static <T> T selectedValue(JComboBox<Choice<T>> options) {
         int index = options.getSelectedIndex();
-        if (index < 0) throw new IllegalArgumentException("Select an available option.");
+        if (index < 0) throw UserFacingException.of("error.select_option");
         return options.getItemAt(index).value();
     }
 
@@ -939,7 +939,7 @@ final class SortingView extends JPanel implements NavigableView {
 
     private static long selected(JComboBox<Choice<Long>> options) {
         int index = options.getSelectedIndex();
-        if (index < 0) throw new IllegalArgumentException("Select an available option.");
+        if (index < 0) throw UserFacingException.of("error.select_option");
         return options.getItemAt(index).value();
     }
 

@@ -5,6 +5,8 @@ import hu.due.rewear.dao.DaoDateUtil;
 import hu.due.rewear.dao.InventoryPackageDao;
 import hu.due.rewear.dao.StockMovementDao;
 import hu.due.rewear.dao.WarehouseLocationDao;
+import hu.due.rewear.i18n.LocalizedError;
+import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.AppModule;
 import hu.due.rewear.model.InventoryPackage;
 import hu.due.rewear.model.LocationType;
@@ -86,9 +88,20 @@ public final class LocalPutawayExchange {
 
     public record ReviewPreview(Review review, CurrentStock current, boolean canUseIncoming, boolean ambiguousQr) { }
 
-    public static final class ReviewChangedException extends IllegalStateException {
+    public static final class ReviewChangedException extends IllegalStateException
+            implements LocalizedError {
         private ReviewChangedException() {
             super("The held move or local stock changed. Open the latest review before deciding.");
+        }
+
+        @Override
+        public String messageKey() {
+            return "error.putaway.review_changed";
+        }
+
+        @Override
+        public Object[] messageArgs() {
+            return new Object[0];
         }
     }
 
@@ -117,7 +130,8 @@ public final class LocalPutawayExchange {
             Optional<Station> existing = station(conn);
             if (existing.isPresent()) {
                 if (!existing.get().equals(station)) {
-                    throw new IllegalStateException("This workspace is already enrolled.");
+                    throw UserFacingException.invalidState("error.putaway.already_enrolled",
+                            "This workspace is already enrolled.");
                 }
                 return existing.get();
             }
@@ -179,7 +193,7 @@ public final class LocalPutawayExchange {
 
     private InventoryPackage scannedPackage(Connection conn, String rawQr) throws SQLException {
         if (rawQr == null || rawQr.isBlank()) {
-            throw new IllegalArgumentException("Scan or enter a package QR code.");
+            throw UserFacingException.invalidInput("error.order.scan_qr_required", "Scan or enter a package QR code.");
         }
         return packages.findByQrCode(conn, rawQr.strip())
                 .orElseThrow(() -> new IllegalArgumentException("Unknown package."));
@@ -206,7 +220,7 @@ public final class LocalPutawayExchange {
     private User requirePutawayOperator() {
         User actor = session.requireCurrentUser();
         if (!session.canAccessModule(AppModule.PUTAWAY)) {
-            throw new SecurityException("This user cannot put packages away.");
+            throw UserFacingException.accessDenied("error.access_denied", "This user cannot put packages away.");
         }
         return actor;
     }
@@ -320,7 +334,8 @@ public final class LocalPutawayExchange {
         Objects.requireNonNull(decision);
         String text = reason == null ? "" : reason.strip();
         if (text.isBlank() || text.length() > MAX_REVIEW_REASON) {
-            throw new IllegalArgumentException("Enter a reason for the putaway decision.");
+            throw UserFacingException.invalidInput("error.putaway.reason_required",
+                    "Enter a reason for the putaway decision.");
         }
         db.executeInImmediateTransaction(conn -> {
             Review latest = review(conn, preview.review().id());

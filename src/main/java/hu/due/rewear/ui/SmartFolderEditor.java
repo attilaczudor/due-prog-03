@@ -131,7 +131,7 @@ final class SmartFolderEditor {
                         changed.accept(0L);
                         return;
                     } catch (RuntimeException ex) {
-                        JOptionPane.showMessageDialog(owner, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+                        UiErrors.show(owner, ex, i18n);
                     }
                 }
                 continue;
@@ -153,9 +153,12 @@ final class SmartFolderEditor {
                 changed.accept(id);
                 return;
             } catch (RuntimeException ex) {
-                String message = ex.getCause() != null && String.valueOf(ex.getCause().getMessage()).contains("UNIQUE")
-                        ? i18n.t("smart.duplicate") : ex.getMessage();
-                JOptionPane.showMessageDialog(owner, message, i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+                if (UiErrors.isUniqueConstraint(ex)) {
+                    JOptionPane.showMessageDialog(owner, i18n.t("smart.duplicate"),
+                            i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+                } else {
+                    UiErrors.show(owner, ex, i18n);
+                }
             }
         }
     }
