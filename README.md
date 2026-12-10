@@ -2,7 +2,7 @@
 
 Desktop Java 17 GUI warehouse, QR labeling, scanning, forklift logistics, internal communications, B2B order management, and multi-currency invoicing system built for **used and sorted second-hand clothing packaged goods** (bales, bags, boxes, pallets) — Dunaújvárosi Egyetem, **Programozás III.** project by **Czudor Attila**.
 
-> **Picking this up?** Read [docs/HANDOVER.md](docs/HANDOVER.md) first: what the application is, how to build
+> **Picking this up?** Read `docs/HANDOVER.md` first: what the application is, how to build
 > and run it, the rules it holds itself to and which test enforces each, the landmines, the demo accounts, and
 > what is open with who each item waits on.
 
@@ -23,8 +23,8 @@ Desktop Java 17 GUI warehouse, QR labeling, scanning, forklift logistics, intern
   - Separate **`Putaway` (`Betárolás`)** workspace to move newly sorted packages from labelling stations onto storage shelves, and **`Order Staging` (`Összekészítés`)** workspace where Forklift Drivers scan package QR/barcodes to collect assigned orders to the Dispatch Collection Zone (`DOCK-01`). A **Pick list** button prints or previews a route-sorted list (zone, aisle, shelf) for the selected orders, with collected/total progress.
   - Managers assign a driver and dock and mark the customer as arrived. Warehouse management or the assigned fulfilment driver scans each package when loading.
   - Scheduled orders reserve all requested packages from active storage before collection. A pickup becomes ready when every reserved package reaches its dock. Verified shipment makes the order eligible for invoicing.
-- **Sorting Production:** Manage raw lots and sorting teams with flexible sorter and helper rosters. Track requests, forklift deliveries, graded output, packaging, labelling, and daily processed-input targets. The [sorting-to-sale implementation plan](docs/Sorting-to-Sale-Implementation.md) includes the webshop import contract.
-- **Payroll draft:** Record effective monthly gross pay, department and duty rates, daily shift allocations, and approved bonuses. The [payroll plan](docs/Payroll-Implementation-Plan.md) explains daily production evidence and rollout decisions.
+- **Sorting Production:** Manage raw lots and sorting teams with flexible sorter and helper rosters. Track requests, forklift deliveries, graded output, packaging, labelling, and daily processed-input targets. The sorting-to-sale implementation plan (`docs/Sorting-to-Sale-Implementation.md`) includes the webshop import contract.
+- **Payroll draft:** Record effective monthly gross pay, department and duty rates, daily shift allocations, and approved bonuses. The payroll plan (`docs/Payroll-Implementation-Plan.md`) explains daily production evidence and rollout decisions.
 - **Live ZXing QR Generator, Print Preview & Bulk Operations:** Real-time QR preview, zoomable vector print preview (`Thermal 100×150 mm`, `Thermal 80×100 mm`, `A6 Card`, `A4 4-up Sheet`), direct system printer integration (`PrinterJob`), 300-DPI OpenPDF label export, QR PNG export, plus multi-row bulk relocation and multi-label batch printing.
 - **QR Scanner Station:** Supports physical USB/Bluetooth HID keyboard-wedge scanners, **drag-and-drop / file-picker QR image decoding (PNG/JPG via ZXing)**, and a **Demo Quick-Scan** picker with 1-click **Relocate**, **Verify Stocktake**, **Reprint**, and **Add to Open Order** actions.
 - **Role-Based To-Do Center, Operational Notifications & Internal Comms Suite:**
@@ -106,8 +106,10 @@ run-windows.bat        # Windows
 
 ## University Documentation (`docs/`)
 
-- **Projektterv:** [docs/Projektterv.md](docs/Projektterv.md)
-- **Adatbázisterv (ER diagram és 3NF normalizálás):** [docs/Adatbazisterv.md](docs/Adatbazisterv.md)
-- **Programterv (használati esetek, UML- és szekvenciadiagramok, tesztek):** [docs/Programterv.md](docs/Programterv.md)
+The `docs/` folder is kept in the maintainer's local workspace and is not part of this repository.
 
-The [architecture handover](docs/HANDOVER.md) records the demonstrated workflows, rules and verification. The [active working document](docs/handovers/2026-12-10-a-working-01.md) holds the current task list and open decisions, and the [pass history](docs/Optimization-Plan.md) records every completed pass.
+- **Projektterv:** `docs/Projektterv.md`
+- **Adatbázisterv (ER diagram és 3NF normalizálás):** `docs/Adatbazisterv.md`
+- **Programterv (használati esetek, UML- és szekvenciadiagramok, tesztek):** `docs/Programterv.md`
+
+The architecture handover (`docs/HANDOVER.md`) records the demonstrated workflows, rules and verification. The active working document in `docs/handovers/` holds the current task list and open decisions, and the pass history (`docs/Optimization-Plan.md`) records every completed pass.

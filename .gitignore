@@ -73,3 +73,6 @@ Desktop.ini
 
 # Deep research working notes (the finished report lives in reports/)
 research_notes/
+
+# Documentation, reports, diagrams and handovers: maintainer's local workspace, not tracked
+/docs/
