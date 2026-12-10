@@ -115,10 +115,10 @@ final class PayrollView extends JPanel implements NavigableView {
         if (worker == null) return;
         var amount = new JTextField(worker.monthlyGross() == null ? "" : worker.monthlyGross().toString(), 14);
         var effective = new JTextField(day.toString(), 11);
-        if (form("payroll.edit_monthly", "payroll.worker", new JLabel(worker.name()),
-                "payroll.monthly_gross", amount, "payroll.effective", effective)) {
-            service.saveMonthlyGross(worker.id(), readDate(effective), readHuf(amount));
-        }
+        submitForm("payroll.edit_monthly",
+                () -> service.saveMonthlyGross(worker.id(), readDate(effective), readHuf(amount)),
+                "payroll.worker", new JLabel(worker.name()),
+                "payroll.monthly_gross", amount, "payroll.effective", effective);
     }
 
     private void addDepartment() {
@@ -126,9 +126,9 @@ final class PayrollView extends JPanel implements NavigableView {
         var link = new JComboBox<Option<Long>>();
         link.addItem(new Option<>(null, "—"));
         state.unlinkedTeams().forEach(team -> link.addItem(new Option<>(team.id(), team.name())));
-        if (form("payroll.add_department", "payroll.department", name, "sorting.team", link)) {
-            service.addDepartment(name.getText(), choice(link));
-        }
+        submitForm("payroll.add_department",
+                () -> service.addDepartment(name.getText(), choice(link)),
+                "payroll.department", name, "sorting.team", link);
     }
 
     private void editRate(Rate rate) {
@@ -137,10 +137,10 @@ final class PayrollView extends JPanel implements NavigableView {
         var amount = new JTextField(rate == null ? "" : Long.toString(rate.dailyGross()), 14);
         var bonus = new JTextField(rate == null ? "0" : percentValue(rate.bonusPoints()), 8);
         var effective = new JTextField(day.toString(), 11);
-        if (form("payroll.add_rate", "payroll.department", department, "payroll.duty", role,
-                "payroll.daily_rate", amount, "payroll.bonus_rate", bonus, "payroll.effective", effective)) {
-            service.saveRate(choice(department), choice(role), readDate(effective), readHuf(amount), readDecimal(bonus));
-        }
+        submitForm("payroll.add_rate",
+                () -> service.saveRate(choice(department), choice(role), readDate(effective), readHuf(amount), readDecimal(bonus)),
+                "payroll.department", department, "payroll.duty", role,
+                "payroll.daily_rate", amount, "payroll.bonus_rate", bonus, "payroll.effective", effective);
     }
 
     private void editShift(Shift shift) {
@@ -161,11 +161,11 @@ final class PayrollView extends JPanel implements NavigableView {
         }
         var share = new JTextField(shift == null ? "100" : percentValue(shift.shiftPoints()), 8);
         var approve = new JCheckBox(t("payroll.bonus_approved"), shift != null && shift.bonusApproved());
-        if (form("payroll.add_shift", "sorting.work_day", new JLabel(day.toString()), "payroll.worker", worker,
-                "payroll.department", department, "payroll.duty", role, "payroll.shift_share", share, "", approve)) {
-            service.saveShift(shift == null ? 0 : shift.id(), choice(worker), day, choice(department),
-                    choice(role), readDecimal(share), approve.isSelected());
-        }
+        submitForm("payroll.add_shift",
+                () -> service.saveShift(shift == null ? 0 : shift.id(), choice(worker), day, choice(department),
+                        choice(role), readDecimal(share), approve.isSelected()),
+                "sorting.work_day", new JLabel(day.toString()), "payroll.worker", worker,
+                "payroll.department", department, "payroll.duty", role, "payroll.shift_share", share, "", approve);
     }
 
     private JComboBox<Option<Long>> departmentChoices(Long selected) {
@@ -182,17 +182,16 @@ final class PayrollView extends JPanel implements NavigableView {
         return box;
     }
 
-    private boolean form(String title, Object... rows) {
+    private void submitForm(String title, UiFormDialog.ThrowingAction action, Object... rows) {
         var panel = new JPanel(new GridBagLayout());
         var layout = new GridBagConstraints();
         layout.insets = new Insets(5, 5, 5, 5);
         layout.fill = GridBagConstraints.HORIZONTAL;
         for (int i = 0; i < rows.length; i += 2) {
             String label = (String) rows[i];
-            BrutalistStyle.addFormRow(panel, layout, i / 2, label.isEmpty() ? "" : t(label), (JComponent) rows[i+1]);
+            BrutalistStyle.addFormRow(panel, layout, i / 2, label.isEmpty() ? "" : t(label), (JComponent) rows[i + 1]);
         }
-        return JOptionPane.showConfirmDialog(this, panel, t(title), JOptionPane.OK_CANCEL_OPTION,
-                JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION;
+        UiFormDialog.run(this, panel, t(title), ctx.getI18n(), action);
     }
 
     @Override public void refreshData() {

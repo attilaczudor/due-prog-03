@@ -321,23 +321,20 @@ public final class AdminView extends JPanel implements NavigableView {
         addField(form, gbc, r++, i18n.t("admin.user.role") + " *", roleCombo);
         addField(form, gbc, r, i18n.t("admin.user.assigned_station"), stationCombo);
 
-        if (JOptionPane.showConfirmDialog(this, form, i18n.t("common.add"),
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
-            return;
-        }
-        Role role = (Role) roleCombo.getSelectedItem();
-        if (role == null) return;
-        String combinedName = (lastNameF.getText().trim() + " " + firstNameF.getText().trim()).trim();
-        try {
+        if (UiFormDialog.run(this, form, i18n.t("common.add"), i18n, () -> {
+            Role role = (Role) roleCombo.getSelectedItem();
+            if (role == null) {
+                return;
+            }
+            String combinedName = (lastNameF.getText().trim() + " " + firstNameF.getText().trim()).trim();
             long createdId = ctx.getAuthService().createUser(userF.getText(), new String(pwF.getPassword()), combinedName, role.id(), true);
             ctx.getUserDao().updateEmail(createdId, emailF.getText());
             if (role.code() == hu.due.rewear.model.RoleCode.OPERATOR
                     && stationCombo.getSelectedItem() instanceof StationOption so) {
                 ctx.getUserDao().updateAssignedStation(createdId, so.stationId());
             }
+        })) {
             refreshData();
-        } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
         }
     }
 

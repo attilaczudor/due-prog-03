@@ -184,12 +184,7 @@ public final class LocationsView extends JPanel implements NavigableView {
         }
 
         String title = i18n.t(existing == null ? "locations.add_title" : "locations.edit_title");
-        int res = JOptionPane.showConfirmDialog(this, form, title, JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-        if (res != JOptionPane.OK_OPTION) {
-            return;
-        }
-
-        try {
+        if (UiFormDialog.run(this, form, title, i18n, () -> {
             String code = codeField.getText().trim().toUpperCase(java.util.Locale.ROOT);
             String zone = zoneField.getText().trim().toUpperCase(java.util.Locale.ROOT);
             String aisle = aisleField.getText().trim();
@@ -204,9 +199,8 @@ public final class LocationsView extends JPanel implements NavigableView {
             } else {
                 ctx.getLocationDao().update(existing.id(), code, zone, aisle, shelf, locType, cap, activeBox.isSelected());
             }
+        })) {
             refreshData();
-        } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
         }
     }
 

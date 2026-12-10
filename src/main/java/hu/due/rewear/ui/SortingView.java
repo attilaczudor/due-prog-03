@@ -216,28 +216,27 @@ final class SortingView extends JPanel implements NavigableView {
         var started = new JTextField(capturedStartText, 16);
         var ended = new JTextField(16);
         var note = new JTextField(24);
-        if (!form("downtime.record", "downtime.team", teamBox, "downtime.sorter", sorterBox,
-                "sorting.station", stationBox, "downtime.started", started, "downtime.ended", ended,
-                "downtime.reason", reasonBox, "common.notes", note)) {
-            return;
-        }
-        Long team = optional(teamBox);
-        Long sorter = optional(sorterBox);
-        Long station = optional(stationBox);
-        Long reason = optional(reasonBox);
-        var to = ended.getText().isBlank() ? null : stamp(ended.getText());
-        if (to == null) {
-            if (capturedStartText.equals(started.getText().strip())) {
-                downtime().openAt(team, sorter, station, capturedStart, reason, note.getText());
-            } else {
-                downtime().open(team, sorter, station, stamp(started.getText()), reason, note.getText());
+        submitForm("downtime.record", () -> {
+            Long team = optional(teamBox);
+            Long sorter = optional(sorterBox);
+            Long station = optional(stationBox);
+            Long reason = optional(reasonBox);
+            var to = ended.getText().isBlank() ? null : stamp(ended.getText());
+            if (to == null) {
+                if (capturedStartText.equals(started.getText().strip())) {
+                    downtime().openAt(team, sorter, station, capturedStart, reason, note.getText());
+                } else {
+                    downtime().open(team, sorter, station, stamp(started.getText()), reason, note.getText());
+                }
+                return;
             }
-            return;
-        }
-        if (reason == null) {
-            throw new IllegalArgumentException(t("downtime.reason_required"));
-        }
-        downtime().log(team, sorter, station, stamp(started.getText()), to, reason, note.getText());
+            if (reason == null) {
+                throw new IllegalArgumentException(t("downtime.reason_required"));
+            }
+            downtime().log(team, sorter, station, stamp(started.getText()), to, reason, note.getText());
+        }, "downtime.team", teamBox, "downtime.sorter", sorterBox,
+                "sorting.station", stationBox, "downtime.started", started, "downtime.ended", ended,
+                "downtime.reason", reasonBox, "common.notes", note);
     }
 
     /** Closes the selected stoppage. A reason is not optional here: that is the point of the record. */
@@ -254,9 +253,8 @@ final class SortingView extends JPanel implements NavigableView {
         }
         var note = new JTextField(event.note() == null ? "" : event.note(), 24);
         var since = new JLabel(event.scopeLabel() + " · " + event.startedAt().format(STAMP));
-        if (form("downtime.close", "", since, "downtime.reason", reasonBox, "common.notes", note)) {
-            downtime().close(event.id(), selected(reasonBox), note.getText());
-        }
+        submitForm("downtime.close", () -> downtime().close(event.id(), selected(reasonBox), note.getText()),
+                "", since, "downtime.reason", reasonBox, "common.notes", note);
     }
 
     /** The same minutes grouped two ways: by loss group, which is what gets managed, and by reason. */
@@ -290,12 +288,12 @@ final class SortingView extends JPanel implements NavigableView {
         var english = new JTextField(24);
         var hungarian = new JTextField(24);
         var crewsOwn = new JCheckBox(t("downtime.attributable_hint"));
-        if (form("downtime.reason.new", "downtime.reason.code", code, "downtime.group", groupBox,
-                "downtime.reason.en", english, "downtime.reason.hu", hungarian, "", crewsOwn)) {
-            downtime().createReason(code.getText(),
-                    selectedValue(groupBox),
-                    english.getText(), hungarian.getText(), crewsOwn.isSelected());
-        }
+        submitForm("downtime.reason.new",
+                () -> downtime().createReason(code.getText(),
+                        selectedValue(groupBox),
+                        english.getText(), hungarian.getText(), crewsOwn.isSelected()),
+                "downtime.reason.code", code, "downtime.group", groupBox,
+                "downtime.reason.en", english, "downtime.reason.hu", hungarian, "", crewsOwn);
     }
 
     /**
@@ -331,19 +329,18 @@ final class SortingView extends JPanel implements NavigableView {
         };
         fill.run();
         reasonBox.addActionListener(event -> fill.run());
-        if (!form("downtime.reason.edit", "downtime.reason", reasonBox, "downtime.group", groupBox,
-                "downtime.reason.en", english, "downtime.reason.hu", hungarian, "", crewsOwn, "", retire)) {
-            return;
-        }
-        long id = selected(reasonBox);
-        var current = reasons.stream().filter(row -> row.id() == id).findFirst().orElseThrow();
-        downtime().updateReason(id, selectedValue(groupBox),
-                english.getText(), hungarian.getText(), crewsOwn.isSelected());
-        if (retire.isSelected() && current.active()) {
-            downtime().retireReason(id);
-        } else if (!retire.isSelected() && !current.active()) {
-            downtime().reinstateReason(id);
-        }
+        submitForm("downtime.reason.edit", () -> {
+            long id = selected(reasonBox);
+            var current = reasons.stream().filter(row -> row.id() == id).findFirst().orElseThrow();
+            downtime().updateReason(id, selectedValue(groupBox),
+                    english.getText(), hungarian.getText(), crewsOwn.isSelected());
+            if (retire.isSelected() && current.active()) {
+                downtime().retireReason(id);
+            } else if (!retire.isSelected() && !current.active()) {
+                downtime().reinstateReason(id);
+            }
+        }, "downtime.reason", reasonBox, "downtime.group", groupBox,
+                "downtime.reason.en", english, "downtime.reason.hu", hungarian, "", crewsOwn, "", retire);
     }
 
     private JComboBox<Choice<hu.due.rewear.model.LossGroup>> groupChoices() {
@@ -459,9 +456,8 @@ final class SortingView extends JPanel implements NavigableView {
                 .map(row -> new Choice<>(row.id(), row.code())).toList());
         if (lot.locationId() != null) select(location, lot.locationId());
         var info = new JLabel(lot.reference() + " · " + lot.material() + " · " + amount(lot.availableGrams()));
-        if (form("sorting.lot.store", "", info, "sorting.lot.location", location)) {
-            service.storeLot(lot.id(), selected(location));
-        }
+        submitForm("sorting.lot.store", () -> service.storeLot(lot.id(), selected(location)),
+                "", info, "sorting.lot.location", location);
     }
 
     private void deliver() {
@@ -473,17 +469,15 @@ final class SortingView extends JPanel implements NavigableView {
             var actual = new JTextField(12);
             var info = new JLabel(called == null ? request.lot()
                     : called.material() + " · " + called.reference() + " · " + amount(called.availableGrams()));
-            if (form("sorting.request.deliver", "sorting.lot", info, "sorting.delivered_kg", actual)) {
-                service.deliver(request.id(), decimal(actual));
-            }
+            submitForm("sorting.request.deliver", () -> service.deliver(request.id(), decimal(actual)),
+                    "sorting.lot", info, "sorting.delivered_kg", actual);
             return;
         }
         var lot = choices(lots.rows.stream().filter(row -> row.availableGrams()>0)
                 .map(row -> new Choice<>(row.id(), row.reference() + " · " + kg(row.availableGrams()) + " kg")).toList());
         var actual = new JTextField(kg(request.requestedGrams()), 12);
-        if (form("sorting.request.deliver", "sorting.lot", lot, "sorting.delivered_kg", actual)) {
-            service.deliver(request.id(), selected(lot), decimal(actual));
-        }
+        submitForm("sorting.request.deliver", () -> service.deliver(request.id(), selected(lot), decimal(actual)),
+                "sorting.lot", lot, "sorting.delivered_kg", actual);
     }
 
     private void reportBag() {
@@ -497,10 +491,10 @@ final class SortingView extends JPanel implements NavigableView {
         var grade = choices(ctx.getDictionaryDao().findQualityGrades(true).stream()
                 .map(row -> new Choice<>(row.id(), row.displayLabel(language))).toList());
         var weight = new JTextField("15", 12);
-        if (form("sorting.request.report", "sorting.target_group", target, "sorting.product", product,
-                "sorting.grade", grade, "sorting.output_kg", weight)) {
-            service.reportBag(request.id(), selected(target), selected(product), selected(grade), decimal(weight));
-        }
+        submitForm("sorting.request.report",
+                () -> service.reportBag(request.id(), selected(target), selected(product), selected(grade), decimal(weight)),
+                "sorting.target_group", target, "sorting.product", product,
+                "sorting.grade", grade, "sorting.output_kg", weight);
     }
 
     private void finish() {
@@ -508,9 +502,8 @@ final class SortingView extends JPanel implements NavigableView {
         if (request == null || !request.processing()) return;
         var weight = new JTextField(kg(request.deliveredGrams()), 12);
         var hint = new JLabel(t("sorting.finish.hint"));
-        if (form("sorting.request.finish", "sorting.processed_kg", weight, "", hint)) {
-            service.finish(request.id(), decimal(weight));
-        }
+        submitForm("sorting.request.finish", () -> service.finish(request.id(), decimal(weight)),
+                "sorting.processed_kg", weight, "", hint);
     }
 
     private void packBag() {
@@ -519,7 +512,8 @@ final class SortingView extends JPanel implements NavigableView {
         String language = ctx.getI18n().getActiveLanguage();
         var packaging = choices(ctx.getDictionaryDao().findPackageTypes(true).stream()
                 .map(row -> new Choice<>(row.id(), row.displayLabel(language))).toList());
-        if (form("sorting.bag.pack", "sorting.packaging", packaging)) service.pack(bag.id(), selected(packaging));
+        submitForm("sorting.bag.pack", () -> service.pack(bag.id(), selected(packaging)),
+                "sorting.packaging", packaging);
     }
 
     private void registerBag() {
@@ -548,16 +542,16 @@ final class SortingView extends JPanel implements NavigableView {
         var open = ctx.getPurchaseLotService().openLots().stream()
                 .filter(hu.due.rewear.model.PurchaseLot::isAssessed)
                 .map(row -> new Choice<>(row.id(), row.reference() + " · " + row.originCountry()
-                        + " · " + row.collectionChannel()))
+                        + " · " + t("purchase.channel." + row.collectionChannel().name().toLowerCase(java.util.Locale.ROOT))))
                 .toList();
         var source = choices(open);
-        if (form("sorting.lot.receive", "sorting.lot", reference, "sorting.lot.material", material,
-                "purchase.lot", source, "sorting.received_kg", weight)) {
+        submitForm("sorting.lot.receive", () -> {
             if (open.isEmpty()) {
                 throw new IllegalArgumentException(t("purchase.none_open"));
             }
             service.receive(reference.getText(), material.getText(), null, decimal(weight), selected(source));
-        }
+        }, "sorting.lot", reference, "sorting.lot.material", material,
+                "purchase.lot", source, "sorting.received_kg", weight);
     }
 
     private void showYield() {
@@ -595,13 +589,13 @@ final class SortingView extends JPanel implements NavigableView {
         var activate = new JCheckBox();
         activate.setSelected(true);
         activate.setOpaque(false);
-        if (form("yield.capture_baseline", "yield.baseline_name", name, "yield.from", from, "yield.to", to,
-                "yield.baseline_notes", notes, "yield.baseline_activate", activate)) {
+        submitForm("yield.capture_baseline", () -> {
             var i18n = ctx.getI18n();
             ctx.getGradeYieldService().captureBaseline(name.getText(),
                     UiParse.date(from, i18n), UiParse.date(to, i18n),
                     notes.getText(), activate.isSelected());
-        }
+        }, "yield.baseline_name", name, "yield.from", from, "yield.to", to,
+                "yield.baseline_notes", notes, "yield.baseline_activate", activate);
     }
 
     private static String money(java.math.BigDecimal value) {
@@ -624,20 +618,19 @@ final class SortingView extends JPanel implements NavigableView {
         var net = new JTextField(10);
         var customsCode = new JTextField(12);
         var customsText = new JTextField(24);
-        if (form("purchase.new", "purchase.lot", reference, "purchase.supplier", suppliers,
+        submitForm("purchase.new", () -> ctx.getPurchaseLotService().record(new hu.due.rewear.service.PurchaseLotService.NewLot(
+                reference.getText(),
+                suppliers.getItemCount() == 0 ? null : selected(suppliers),
+                country.getText(),
+                selectedValue(channel),
+                customsCode.getText(), customsText.getText(),
+                decimal(price), currency.getText(), decimal(gross), decimal(net),
+                null, null, null)),
+                "purchase.lot", reference, "purchase.supplier", suppliers,
                 "purchase.country", country, "purchase.channel", channel,
                 "purchase.gross_kg", gross, "purchase.net_kg", net,
                 "purchase.price_per_kg", price, "purchase.currency", currency,
-                "purchase.customs_code", customsCode, "purchase.customs_text", customsText)) {
-            ctx.getPurchaseLotService().record(new hu.due.rewear.service.PurchaseLotService.NewLot(
-                    reference.getText(),
-                    suppliers.getItemCount() == 0 ? null : selected(suppliers),
-                    country.getText(),
-                    selectedValue(channel),
-                    customsCode.getText(), customsText.getText(),
-                    decimal(price), currency.getText(), decimal(gross), decimal(net),
-                    null, null, null));
-        }
+                "purchase.customs_code", customsCode, "purchase.customs_text", customsText);
     }
 
     private void assessPurchaseLot() {
@@ -655,12 +648,11 @@ final class SortingView extends JPanel implements NavigableView {
         }
         var place = new JTextField(24);
         var basis = new JTextField(30);
-        if (form("purchase.assess", "purchase.legal_status", status, "purchase.assess_place", place,
-                "purchase.assess_basis", basis)) {
-            ctx.getPurchaseLotService().assess(lot.id(),
-                    selectedValue(status),
-                    basis.getText(), place.getText());
-        }
+        submitForm("purchase.assess", () -> ctx.getPurchaseLotService().assess(lot.id(),
+                selectedValue(status),
+                basis.getText(), place.getText()),
+                "purchase.legal_status", status, "purchase.assess_place", place,
+                "purchase.assess_basis", basis);
     }
 
     private void purchaseHistory() {
@@ -699,13 +691,14 @@ final class SortingView extends JPanel implements NavigableView {
             select(driver, team.driverId());
             select(station, team.stationId());
         }
-        if (form(team == null ? "sorting.team.new" : "common.edit", "sorting.team", name, "sorting.team.helpers", memberPane(helpers),
+        submitForm(team == null ? "sorting.team.new" : "common.edit",
+                () -> service.saveTeam(team == null ? 0 : team.id(), name.getText(),
+                        helpers.getSelectedValuesList().stream().map(Choice::value).toList(), selected(driver),
+                        selected(station), sorters.getSelectedValuesList().stream().map(Choice::value).toList(),
+                        decimal(target), rate.getText().isBlank() ? null : decimal(rate)),
+                "sorting.team", name, "sorting.team.helpers", memberPane(helpers),
                 "role.SUPPLY_DRIVER", driver, "sorting.station", station, "sorting.team.sorters", memberPane(sorters),
-                "sorting.target_kg", target, "sorting.bonus_rate", rate)) {
-            service.saveTeam(team == null ? 0 : team.id(), name.getText(), helpers.getSelectedValuesList().stream().map(Choice::value).toList(), selected(driver),
-                    selected(station), sorters.getSelectedValuesList().stream().map(Choice::value).toList(), decimal(target),
-                    rate.getText().isBlank() ? null : decimal(rate));
-        }
+                "sorting.target_kg", target, "sorting.bonus_rate", rate);
     }
 
     private static JList<Choice<Long>> memberList(List<Choice<Long>> options, List<Long> selected) {
@@ -729,18 +722,17 @@ final class SortingView extends JPanel implements NavigableView {
                 .map(user -> new Choice<>(user.id(), user.displayName() + " (@" + user.username() + ")")).toList();
     }
 
-    private boolean form(String title, Object... rows) {
+    private void submitForm(String title, UiFormDialog.ThrowingAction action, Object... rows) {
         JPanel panel = new JPanel(new GridBagLayout());
         GridBagConstraints layout = new GridBagConstraints();
         layout.insets = new Insets(5, 5, 5, 5);
         layout.fill = GridBagConstraints.HORIZONTAL;
         layout.anchor = GridBagConstraints.WEST;
-        for (int i=0; i<rows.length; i+=2) {
+        for (int i = 0; i < rows.length; i += 2) {
             String label = (String) rows[i];
-            BrutalistStyle.addFormRow(panel, layout, i/2, label.isEmpty() ? "" : t(label), (JComponent) rows[i+1]);
+            BrutalistStyle.addFormRow(panel, layout, i / 2, label.isEmpty() ? "" : t(label), (JComponent) rows[i + 1]);
         }
-        return JOptionPane.showConfirmDialog(this, panel, t(title), JOptionPane.OK_CANCEL_OPTION,
-                JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION;
+        UiFormDialog.run(this, panel, t(title), ctx.getI18n(), action);
     }
 
     private boolean confirmation(String key) {

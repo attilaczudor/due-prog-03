@@ -215,11 +215,7 @@ public final class CustomersView extends JPanel implements NavigableView {
         }
 
         String title = i18n.t(existing == null ? "customers.add_title" : "customers.edit_title");
-        if (JOptionPane.showConfirmDialog(this, form, title, JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
-                != JOptionPane.OK_OPTION) {
-            return;
-        }
-        try {
+        if (UiFormDialog.run(this, form, title, i18n, () -> {
             String company = nameF.getText().trim();
             if (company.isEmpty()) {
                 throw new IllegalArgumentException(i18n.t("validation.company_required"));
@@ -236,9 +232,8 @@ public final class CustomersView extends JPanel implements NavigableView {
                         phoneF.getText().trim(), addrF.getText().trim(), taxF.getText().trim(), chosenCountry, chosenCur,
                         activeBox.isSelected());
             }
+        })) {
             refreshData();
-        } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
         }
     }
 

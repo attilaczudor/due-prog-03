@@ -109,11 +109,10 @@ final class OrderDemandDialog extends JDialog {
         BrutalistStyle.addFormRow(form, gbc, 2, t("sorting.grade"), quality);
         BrutalistStyle.addFormRow(form, gbc, 3, t("sorting.packaging"), packaging);
         BrutalistStyle.addFormRow(form, gbc, 4, t("orders.requested_products.requested"), quantity);
-        if (JOptionPane.showConfirmDialog(this, form, t("orders.requested_products.add"),
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
-            ctx.getOrderService().setRequestedProduct(orderId, new Product(id(target), id(garment), id(quality), id(packaging)),
-                    ((Number) quantity.getValue()).intValue());
-        }
+        UiFormDialog.run(this, form, t("orders.requested_products.add"), ctx.getI18n(), () ->
+                ctx.getOrderService().setRequestedProduct(orderId,
+                        new Product(id(target), id(garment), id(quality), id(packaging)),
+                        ((Number) quantity.getValue()).intValue()));
     }
 
     private record Choice(long id, String label) { @Override public String toString() { return label; } }

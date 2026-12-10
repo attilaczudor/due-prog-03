@@ -278,21 +278,17 @@ public final class MessagesView extends JPanel implements NavigableView {
         BrutalistStyle.addFormRow(form, gbc, r++, i18n.t("chat.room_topic"), topicField);
         BrutalistStyle.addFormRow(form, gbc, r, i18n.t("chat.members"), new JScrollPane(membersBox));
 
-        if (JOptionPane.showConfirmDialog(this, form, i18n.t("chat.new_room"),
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
-            return;
-        }
-        List<Long> chosen = new ArrayList<>();
-        for (int i = 0; i < boxes.size(); i++) {
-            if (boxes.get(i).isSelected()) {
-                chosen.add(boxUserIds.get(i));
+        var createdRoomId = new java.util.concurrent.atomic.AtomicReference<Long>();
+        if (UiFormDialog.run(this, form, i18n.t("chat.new_room"), i18n, () -> {
+            List<Long> chosen = new ArrayList<>();
+            for (int i = 0; i < boxes.size(); i++) {
+                if (boxes.get(i).isSelected()) {
+                    chosen.add(boxUserIds.get(i));
+                }
             }
-        }
-        try {
-            long roomId = ctx.getChatService().createRoom(nameField.getText(), topicField.getText(), meId, chosen);
-            refreshDataSelecting(roomId);
-        } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
+            createdRoomId.set(ctx.getChatService().createRoom(nameField.getText(), topicField.getText(), meId, chosen));
+        }) && createdRoomId.get() != null) {
+            refreshDataSelecting(createdRoomId.get());
         }
     }
 

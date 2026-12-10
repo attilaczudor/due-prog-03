@@ -277,17 +277,12 @@ public final class OrdersView extends JPanel implements NavigableView {
         BrutalistStyle.addFormRow(form, gbc, 0, i18n.t("role.DELIVERY_DRIVER"), driverCombo);
         BrutalistStyle.addFormRow(form, gbc, 1, i18n.t("transport.target_dock"), dockCombo);
 
-        if (JOptionPane.showConfirmDialog(this, form, i18n.t("orders.assign_forklift") + " — " + order.orderNumber(),
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
-            return;
-        }
-        Long fkId = driverCombo.getSelectedItem() instanceof hu.due.rewear.model.User u ? u.id() : null;
-        Long dockId = dockCombo.getSelectedItem() instanceof hu.due.rewear.model.WarehouseLocation wl ? wl.id() : null;
-        try {
+        if (UiFormDialog.run(this, form, i18n.t("orders.assign_forklift") + " — " + order.orderNumber(), i18n, () -> {
+            Long fkId = driverCombo.getSelectedItem() instanceof hu.due.rewear.model.User u ? u.id() : null;
+            Long dockId = dockCombo.getSelectedItem() instanceof hu.due.rewear.model.WarehouseLocation wl ? wl.id() : null;
             ctx.getOrderService().assignForkliftAndDock(order.id(), fkId, dockId);
+        })) {
             refreshDataSelecting(order.id());
-        } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
         }
     }
 
@@ -350,22 +345,17 @@ public final class OrdersView extends JPanel implements NavigableView {
         var delivery = new JTextField(BusinessClock.today().toString(), 11);
         BrutalistStyle.addFormRow(form, gbc, 2, i18n.t("orders.delivery_date.format"), delivery);
 
-        if (JOptionPane.showConfirmDialog(this, form, i18n.t("orders.new_order"),
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
-            return;
-        }
-        Customer chosen = (Customer) customerCombo.getSelectedItem();
-        if (chosen == null) return;
-        String chosenCur = currencyCombo.getSelectedItem() != null
-                ? currencyCombo.getSelectedItem().toString() : chosen.effectiveCurrencyCode();
-
-        try {
-            Order created = ctx.getOrderService().createScheduledOrder(chosen.id(), chosenCur,
-                    UiParse.date(delivery, i18n), ctx.getSession().requireCurrentUser().id());
-            refreshDataSelecting(created.id());
+        var created = new java.util.concurrent.atomic.AtomicReference<Order>();
+        if (UiFormDialog.run(this, form, i18n.t("orders.new_order"), i18n, () -> {
+            Customer chosen = (Customer) customerCombo.getSelectedItem();
+            if (chosen == null) return;
+            String chosenCur = currencyCombo.getSelectedItem() != null
+                    ? currencyCombo.getSelectedItem().toString() : chosen.effectiveCurrencyCode();
+            created.set(ctx.getOrderService().createScheduledOrder(chosen.id(), chosenCur,
+                    UiParse.date(delivery, i18n), ctx.getSession().requireCurrentUser().id()));
+        }) && created.get() != null) {
+            refreshDataSelecting(created.get().id());
             requestedProductsBtn.doClick(0);
-        } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
         }
     }
 

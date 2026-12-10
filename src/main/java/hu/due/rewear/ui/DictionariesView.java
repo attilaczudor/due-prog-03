@@ -254,20 +254,15 @@ public final class DictionariesView extends JPanel implements NavigableView {
         JCheckBox activeBox = new JCheckBox(i18n.t("common.activate"), existing == null || existing.active());
 
         JPanel form = buildBaseForm(codeF, enF, huF, existing != null ? activeBox : null);
-        if (JOptionPane.showConfirmDialog(this, form, i18n.t("dictionaries.tab.targets"),
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
-            return;
-        }
-        try {
+        if (UiFormDialog.run(this, form, i18n.t("dictionaries.tab.targets"), i18n, () -> {
             String code = validateCode(codeF.getText());
             if (existing == null) {
                 ctx.getDictionaryDao().insertTargetGroup(code, requireText(enF), requireText(huF));
             } else {
                 ctx.getDictionaryDao().updateTargetGroup(existing.id(), code, requireText(enF), requireText(huF), activeBox.isSelected());
             }
+        })) {
             refreshData();
-        } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
         }
     }
 
@@ -299,11 +294,7 @@ public final class DictionariesView extends JPanel implements NavigableView {
             gbc.gridx = 1; gbc.gridy = 7; form.add(activeBox, gbc);
         }
 
-        if (JOptionPane.showConfirmDialog(this, form, i18n.t("dictionaries.tab.garments"),
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
-            return;
-        }
-        try {
+        if (UiFormDialog.run(this, form, i18n.t("dictionaries.tab.garments"), i18n, () -> {
             String code = validateCode(codeF.getText());
             BigDecimal priceEur = CurrencyCode.EUR.round(UiParse.decimal(eurF, i18n));
             BigDecimal priceHuf = CurrencyCode.HUF.round(UiParse.decimal(hufF, i18n));
@@ -316,9 +307,8 @@ public final class DictionariesView extends JPanel implements NavigableView {
                 ctx.getDictionaryDao().updateGarmentType(existing.id(), code, requireText(enF), requireText(huF),
                         priceEur, priceHuf, activeBox.isSelected());
             }
+        })) {
             refreshData();
-        } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
         }
     }
 
@@ -350,11 +340,7 @@ public final class DictionariesView extends JPanel implements NavigableView {
             gbc.gridx = 1; gbc.gridy = 7; form.add(activeBox, gbc);
         }
 
-        if (JOptionPane.showConfirmDialog(this, form, i18n.t("dictionaries.tab.qualities"),
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
-            return;
-        }
-        try {
+        if (UiFormDialog.run(this, form, i18n.t("dictionaries.tab.qualities"), i18n, () -> {
             String code = validateCode(codeF.getText());
             BigDecimal priceEur = CurrencyCode.EUR.round(UiParse.decimal(eurF, i18n));
             BigDecimal priceHuf = CurrencyCode.HUF.round(UiParse.decimal(hufF, i18n));
@@ -367,9 +353,8 @@ public final class DictionariesView extends JPanel implements NavigableView {
                 ctx.getDictionaryDao().updateQualityGrade(existing.id(), code, requireText(enF), requireText(huF),
                         priceEur, priceHuf, activeBox.isSelected());
             }
+        })) {
             refreshData();
-        } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
         }
     }
 
@@ -412,11 +397,7 @@ public final class DictionariesView extends JPanel implements NavigableView {
             gbc.gridx = 1; gbc.gridy = 6; form.add(activeBox, gbc);
         }
 
-        if (JOptionPane.showConfirmDialog(this, form, i18n.t("dictionaries.tab.packages"),
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
-            return;
-        }
-        try {
+        if (UiFormDialog.run(this, form, i18n.t("dictionaries.tab.packages"), i18n, () -> {
             String code = validateCode(codeF.getText());
             BigDecimal tare = UiParse.decimal(tareF, i18n);
             BigDecimal maxW = UiParse.decimal(maxF, i18n);
@@ -428,9 +409,8 @@ public final class DictionariesView extends JPanel implements NavigableView {
             } else {
                 ctx.getDictionaryDao().updatePackageType(existing.id(), code, requireText(enF), requireText(huF), tare, maxW, activeBox.isSelected());
             }
+        })) {
             refreshData();
-        } catch (Exception ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(), i18n.t("common.error"), JOptionPane.ERROR_MESSAGE);
         }
     }
 
