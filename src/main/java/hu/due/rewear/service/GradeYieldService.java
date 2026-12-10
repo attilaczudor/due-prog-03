@@ -321,9 +321,7 @@ public final class GradeYieldService {
 
     private User requireReader() {
         User actor = session.requireCurrentUser();
-        if (!RoleCode.MANAGEMENT.contains(actor.roleCode())
-                && actor.roleCode() != RoleCode.PRODUCTION_LEAD
-                && actor.roleCode() != RoleCode.SHIFT_LEAD) {
+        if (!actor.roleCode().runsProduction()) {
             throw new IllegalStateException("Only management and the production leaders may read yield figures.");
         }
         return actor;

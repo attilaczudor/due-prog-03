@@ -406,19 +406,6 @@ public final class InventoryPackageDao {
         }
     }
 
-    public BigDecimal sumWeightByStatus(PackageStatus status) {
-        String sql = "SELECT COALESCE(SUM(CAST(weight_kg AS REAL)), 0) FROM inventory_packages WHERE status = ?";
-        try (Connection conn = db.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, status.name());
-            try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? BigDecimal.valueOf(rs.getDouble(1)) : BigDecimal.ZERO;
-            }
-        } catch (SQLException e) {
-            throw new DaoException("Failed to sum package weight by status", e);
-        }
-    }
-
     /**
      * Computes live warehouse stock valuation (in both EUR and HUF) across all {@code IN_STOCK}
      * and {@code RESERVED} packages in a single SQL query.

@@ -348,8 +348,7 @@ class ExactDecimalStorageTest {
                 "vat_rate", "exchange_rate", "rate_percent", "ratePercent",
                 "total_kg", "total_eur", "total_huf", "total_weight", "used_weight_kg",
                 "vatRate.doubleValue()", "ps.setDouble(20, rate)",
-                "ps.setDouble(7, (exchangeRate",
-                "return rs.next() ? BigDecimal.valueOf(rs.getDouble(1)) : BigDecimal.ZERO;");
+                "ps.setDouble(7, (exchangeRate");
         List<String> offenders = new ArrayList<>();
         try (var walk = java.nio.file.Files.walk(Path.of("src/main/java/hu/due/rewear/dao"))) {
             for (Path file : walk.filter(p -> p.toString().endsWith(".java")).sorted().toList()) {

@@ -293,7 +293,8 @@ class NavReportingTest {
             assertNotNull(report.requestId());
             assertEquals(nav.lastManageRequestId, report.requestId(), "The saved reference was sent to NAV");
             assertNull(report.transactionId());
-            assertFalse(report.isDue(BusinessClock.now()));
+            assertTrue(report.needsSubmissionReview());
+            assertTrue(ctx.getNavReportDao().findDue(BusinessClock.now()).isEmpty());
             assertThrows(IllegalStateException.class, () -> reporting.retry(report.id(), userId));
         } finally {
             BusinessClock.resetForTesting();
