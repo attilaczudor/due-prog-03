@@ -27,12 +27,6 @@ public record NavReport(
         LocalDateTime createdAt,
         LocalDateTime updatedAt) {
 
-    /** True when the queue may pick this row up now. */
-    public boolean isDue(LocalDateTime now) {
-        return state == NavReportState.PENDING && !needsSubmissionReview()
-                && (nextAttemptAt == null || !nextAttemptAt.isAfter(now));
-    }
-
     /** A request was prepared for transmission and its submission has not been confirmed locally. */
     public boolean needsSubmissionReview() {
         return requestId != null && submittedAt == null;

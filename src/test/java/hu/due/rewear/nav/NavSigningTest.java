@@ -2,8 +2,6 @@ package hu.due.rewear.nav;
 
 import org.junit.jupiter.api.Test;
 
-import javax.crypto.Cipher;
-import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
@@ -69,15 +67,13 @@ class NavSigningTest {
     }
 
     @Test
-    void anExchangeTokenIsDecryptedWithTheExchangeKey() throws Exception {
+    void anExchangeTokenIsDecryptedWithTheExchangeKey() {
+        // Encrypted independently via OpenSSL:
+        // printf 'abcdef0123456789-token' | openssl enc -aes-128-ecb -K 30313233343536373839616263646566 -nosalt -base64 -A
         String key = "0123456789abcdef";
-        String token = "abcdef0123456789-token";
-        Cipher cipher = Cipher.getInstance("AES/ECB/PKCS5Padding");
-        cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "AES"));
-        String encoded = Base64.getEncoder()
-                .encodeToString(cipher.doFinal(token.getBytes(StandardCharsets.UTF_8)));
+        String externalCiphertext = "D5vplJHLIdLgQq8T4Azhl8C2BYPeiSqDCidnFo6/2HA=";
 
-        assertEquals(token, NavRequestSigner.decodeExchangeToken(encoded, key));
+        assertEquals("abcdef0123456789-token", NavRequestSigner.decodeExchangeToken(externalCiphertext, key));
     }
 
     @Test

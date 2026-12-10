@@ -6,12 +6,23 @@ import hu.due.rewear.config.AppPreferences;
 import hu.due.rewear.config.DatabaseManager;
 import hu.due.rewear.config.TimestampUpgradeReport;
 import hu.due.rewear.i18n.I18nManager;
+import hu.due.rewear.model.InvoiceCategory;
+import hu.due.rewear.model.InvoiceDirection;
+import hu.due.rewear.model.InvoiceStatus;
+import hu.due.rewear.model.NavSettings;
+import hu.due.rewear.model.PackageFilter;
+import hu.due.rewear.model.PackageStatus;
+import hu.due.rewear.model.RoleCode;
+import hu.due.rewear.nav.NavCredentials;
+import hu.due.rewear.service.SyncService;
 import hu.due.rewear.util.BusinessClock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.math.BigDecimal;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -22,7 +33,10 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -417,6 +431,128 @@ class TimestampConventionTest {
         assertNull(DaoDateUtil.format((Instant) null));
         assertNull(DaoDateUtil.parse(null));
         assertNull(DaoDateUtil.parse("  "));
+    }
+
+    @Test
+    void payrollNavStocktakeAndSyncWritersFollowTimestampConventions() throws Exception {
+        var superAdmin = ctx.getUserDao().findByUsername("superadmin").orElseThrow();
+        ctx.getSession().login(superAdmin);
+
+        // Payroll tables
+        var payroll = ctx.getPayrollService();
+        payroll.initializeDepartments();
+        var workspace = payroll.workspace(BusinessClock.today());
+        long workerId = workspace.workers().get(0).id();
+        long departmentId = workspace.departments().get(0).id();
+        payroll.saveMonthlyGross(workerId, BusinessClock.today(), 400_000L);
+        payroll.saveRate(departmentId, RoleCode.SORTER, BusinessClock.today(), 20_000L, new BigDecimal("10"));
+        payroll.saveShift(0, workerId, BusinessClock.today(), departmentId, RoleCode.SORTER,
+                new BigDecimal("100"), true);
+
+        // NAV reporting tables (queue + event log on issued outgoing invoice)
+        Map<NavSettings.Field, String> navFields = new EnumMap<>(NavSettings.Field.class);
+        navFields.put(NavSettings.Field.ENABLED, "true");
+        navFields.put(NavSettings.Field.ENVIRONMENT, "TEST");
+        navFields.put(NavSettings.Field.TAX_NUMBER, "27891042");
+        navFields.put(NavSettings.Field.VAT_CODE, "2");
+        navFields.put(NavSettings.Field.COUNTY_CODE, "07");
+        navFields.put(NavSettings.Field.LOGIN, "tech-user-1");
+        ctx.getSettingsDao().saveNavSettings(new NavSettings(navFields));
+        ctx.getNavCredentialStore().save(new NavCredentials("Technical-Pass-2026",
+                "sign-key-abcdefghijklmno", "0123456789abcdef"));
+        ctx.getInvoiceService().createManualInvoice(
+                InvoiceDirection.OUTGOING, InvoiceCategory.WHOLESALE_SALES, null,
+                "NAV Buyer", "12345678-2-42", "Budapest", "buyer@example.com",
+                "Sorted textiles", new BigDecimal("5"), "kg", new BigDecimal("10.00"),
+                new BigDecimal("27"), BusinessClock.today(), BusinessClock.today().plusDays(14),
+                InvoiceStatus.ISSUED, superAdmin.id());
+
+        // Stocktake sessions & counts
+        var inStock = ctx.getPackageDao().findByFilter(
+                new PackageFilter(null, PackageStatus.IN_STOCK, null, null, null, null, null)).get(0);
+        var stocktakeSession = ctx.getStocktakeService().open(null, null, "timestamp check");
+        ctx.getStocktakeService().count(stocktakeSession.id(), inStock.qrCode(), inStock.weightKg(), false, "verified");
+        ctx.getStocktakeService().close(stocktakeSession.id());
+
+        // Sync state & sync conflicts
+        long peerId;
+        try (Connection conn = ctx.getDatabaseManager().getConnection();
+             var ps = conn.prepareStatement(
+                     "INSERT INTO devices(name, kind, registered_at) VALUES ('HANDHELD-01', 'HANDHELD', ?) RETURNING id")) {
+            ps.setString(1, DaoDateUtil.format(BusinessClock.now()));
+            try (ResultSet rs = ps.executeQuery()) {
+                assertTrue(rs.next());
+                peerId = rs.getLong(1);
+            }
+        }
+        ctx.getSyncService().recordSync(peerId, ctx.getChangeLogDao().latestSequence(), 0);
+        var relocTarget = ctx.getLocationDao().findByType(hu.due.rewear.model.LocationType.STORAGE, true).stream()
+                .filter(loc -> loc.id() != inStock.locationId())
+                .findFirst()
+                .orElse(ctx.getLocationDao().findAll(true).get(0));
+        ctx.getInventoryService().relocatePackage(inStock.id(), relocTarget.id(), "timestamp sync check", superAdmin.id());
+        ctx.getSyncService().classify(peerId, List.of(new SyncService.IncomingChange(
+                "inventory_packages", inStock.id(), ChangeLogDao.Operation.UPDATE,
+                1L, "HANDHELD-01", "Peer Operator")));
+
+        Map<String, Integer> checkedByTable = new LinkedHashMap<>();
+        List<String> offenders = new ArrayList<>();
+        try (Connection conn = ctx.getDatabaseManager().getConnection()) {
+            for (Column column : columns(conn)) {
+                String name = column.name();
+                boolean moment = name.endsWith("_at");
+                boolean businessDate = name.endsWith("_day") || name.endsWith("_date")
+                        || name.endsWith("_on") || name.endsWith("_from") || name.endsWith("_until");
+                for (String value : valuesOf(conn, column)) {
+                    checkedByTable.merge(column.table(), 1, Integer::sum);
+                    if (moment && !DaoDateUtil.isCanonicalMoment(value)) {
+                        offenders.add(column + " = " + value);
+                    } else if (!moment && LOOKS_LIKE_A_MOMENT.matcher(value).matches()) {
+                        offenders.add(column + " = " + value);
+                    } else if (businessDate && !DATE.matcher(value).matches()) {
+                        offenders.add(column + " = " + value);
+                    }
+                }
+            }
+        }
+        assertEquals(List.of(), offenders, "Non-canonical timestamps or business dates:\n" + String.join("\n", offenders));
+        for (String table : List.of(
+                "payroll_shifts", "payroll_department_rates", "payroll_worker_base",
+                "nav_invoice_reports", "nav_report_events",
+                "stocktake_sessions", "stocktake_counts",
+                "device_sync_state", "sync_conflicts")) {
+            assertTrue(checkedByTable.getOrDefault(table, 0) > 0,
+                    "Expected populated timestamp/date coverage for " + table);
+        }
+    }
+
+    @Test
+    void noSourceOrSchemaQueriesATimestampColumnByDatePrefix() throws Exception {
+        Pattern prefixLike = Pattern.compile("(?i)\\b\\w+_at\\s+(?:LIKE|GLOB)\\b");
+        Pattern prefixFunc = Pattern.compile("(?i)\\b(?:substr|date)\\s*\\(\\s*(?:\\w+\\.)?\\w+_at\\b");
+        List<String> offenders = new ArrayList<>();
+
+        List<Path> files = new ArrayList<>();
+        try (var walk = Files.walk(Path.of("src/main/java/hu/due/rewear"))) {
+            files.addAll(walk.filter(p -> p.toString().endsWith(".java")).sorted().toList());
+        }
+        files.add(Path.of("src/main/resources/db/schema.sql"));
+
+        for (Path file : files) {
+            List<String> lines = Files.readAllLines(file);
+            for (int i = 0; i < lines.size(); i++) {
+                String line = lines.get(i).strip();
+                if (line.startsWith("//") || line.startsWith("*") || line.startsWith("--")) {
+                    continue;
+                }
+                if (prefixLike.matcher(line).find() || prefixFunc.matcher(line).find()) {
+                    offenders.add(file.getFileName() + ":" + (i + 1) + "  " + line);
+                }
+            }
+        }
+        assertEquals(List.of(), offenders,
+                "Query local days with DaoDateUtil.dayRange, never text-prefix matching on _at columns:\n  "
+                        + String.join("\n  ", offenders));
     }
 
     private AppContext reopen() {

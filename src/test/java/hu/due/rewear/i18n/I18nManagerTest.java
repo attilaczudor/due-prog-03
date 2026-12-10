@@ -72,9 +72,25 @@ class I18nManagerTest {
 
         I18nManager reloaded = new I18nManager();
         reloaded.loadFromFile(exported);
-        manager.setLanguage("hu");
-        reloaded.setLanguage("hu");
-        assertEquals(manager.t("login.demo_hint"), reloaded.t("login.demo_hint"));
+
+        List<List<String>> rows;
+        try (InputStream is = I18nManager.class.getResourceAsStream(I18nManager.DEFAULT_RESOURCE)) {
+            assertNotNull(is);
+            rows = CsvTranslationLoader.parseCsvRows(new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8)));
+        }
+
+        int checked = 0;
+        for (String lang : List.of("en", "hu")) {
+            manager.setLanguage(lang);
+            reloaded.setLanguage(lang);
+            for (int i = 1; i < rows.size(); i++) {
+                String key = rows.get(i).get(0).trim();
+                assertEquals(manager.t(key), reloaded.t(key),
+                        "Mismatch after CSV export/reload for " + lang + " key " + key);
+                checked++;
+            }
+        }
+        assertTrue(checked > 1000, "Expected full bilingual key verification, checked=" + checked);
     }
 
     @Test

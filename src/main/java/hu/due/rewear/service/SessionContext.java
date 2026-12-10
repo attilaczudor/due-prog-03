@@ -131,15 +131,6 @@ public final class SessionContext {
         return isManagerOrAdmin() || isStationManager();
     }
 
-    public boolean canUseTransportQueue() {
-        return isManagerOrAdmin() || isDriver();
-    }
-
-    /** Drivers use the dedicated scan-to-collect workflow in their own queue instead of the standalone QR Scanner Station. */
-    public boolean canUseQrScannerStation() {
-        return !isDriver();
-    }
-
     /** Only Management/Admins may send or receive external emails; Operators &amp; Forklift Drivers are internal-only. */
     public boolean canUseExternalEmail() {
         return isManagerOrAdmin();

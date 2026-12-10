@@ -62,6 +62,9 @@ class BadgeQueryOptimizationTest {
                 "countOverdue() must agree with findOverdue()");
         assertTrue(actual.size() < all.size(),
                 "The filtered query should read fewer rows than the whole ledger");
+        assertPlanUsesIndex(ctx,
+                "SELECT COUNT(*) FROM invoices WHERE status = 'OVERDUE'",
+                "idx_invoices_status");
     }
 
     @Test
@@ -81,6 +84,23 @@ class BadgeQueryOptimizationTest {
         assertEquals(expected, actual, "findOpenOrders() must match DRAFT/PACKING filtering in Java");
         assertEquals(expected.size(), ctx.getOrderDao().countOpenOrders(),
                 "countOpenOrders() must agree with findOpenOrders()");
+        assertPlanUsesIndex(ctx,
+                "SELECT COUNT(*) FROM orders WHERE status IN ('DRAFT', 'PACKING')",
+                "idx_orders_status");
+    }
+
+    private static void assertPlanUsesIndex(AppContext ctx, String sql, String indexName) {
+        List<String> plan = new java.util.ArrayList<>();
+        ctx.getDatabaseManager().runInTransaction(conn -> {
+            try (var ps = conn.prepareStatement("EXPLAIN QUERY PLAN " + sql);
+                 var rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    plan.add(rs.getString(4));
+                }
+            }
+        });
+        assertTrue(plan.stream().anyMatch(line -> line.contains(indexName)),
+                "Expected query plan to use " + indexName + ", got: " + plan);
     }
 
     @Test

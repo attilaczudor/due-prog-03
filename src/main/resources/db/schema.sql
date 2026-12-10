@@ -432,6 +432,7 @@ CREATE INDEX IF NOT EXISTS idx_packages_order_allocation ON inventory_packages(
 WHERE status = 'IN_STOCK';
 CREATE INDEX IF NOT EXISTS idx_movements_package ON stock_movements(package_id);
 CREATE INDEX IF NOT EXISTS idx_invoices_direction ON invoices(direction);
+CREATE INDEX IF NOT EXISTS idx_invoices_status ON invoices(status);
 CREATE INDEX IF NOT EXISTS idx_invoices_order ON invoices(order_id);
 CREATE INDEX IF NOT EXISTS idx_invoices_customer ON invoices(customer_id);
 CREATE INDEX IF NOT EXISTS idx_invoice_items_invoice ON invoice_items(invoice_id);

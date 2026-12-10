@@ -51,32 +51,35 @@ class RotaViewTest {
         AppContext ctx = new AppContext(new DatabaseManager(tempDir.resolve("rota-ui.db")),
                 new AppPreferences(tempDir.resolve("app.properties")), i18n);
 
-        for (String username : List.of("manager", "sorter01")) {
-            User user = ctx.getUserDao().findByUsername(username).orElseThrow();
-            ctx.getSession().login(user);
-            for (String language : List.of("en", "hu")) {
-                i18n.setLanguage(language);
-                AtomicReference<Double> ink = new AtomicReference<>(0.0);
-                SwingUtilities.invokeAndWait(() -> {
-                    RotaView view = new RotaView(ctx);
-                    assertNotNull(view.getComponent());
-                    // validate() lays out the whole tree; doLayout() would only place the top level.
-                    view.setSize(new Dimension(1100, 700));
-                    view.addNotify();
-                    view.validate();
-                    BufferedImage image = new BufferedImage(1100, 700, BufferedImage.TYPE_INT_RGB);
-                    var g = image.createGraphics();
-                    try {
-                        view.paint(g);
-                    } finally {
-                        g.dispose();
-                    }
-                    ink.set(inkFraction(image));
-                });
-                assertTrue(ink.get() > 0.01,
-                        "The calendar should be drawn, not blank (" + username + "/" + language + "): " + ink.get());
+        try {
+            for (String username : List.of("manager", "sorter01")) {
+                User user = ctx.getUserDao().findByUsername(username).orElseThrow();
+                ctx.getSession().login(user);
+                for (String language : List.of("en", "hu")) {
+                    i18n.setLanguage(language);
+                    AtomicReference<Double> ink = new AtomicReference<>(0.0);
+                    SwingUtilities.invokeAndWait(() -> {
+                        RotaView view = new RotaView(ctx);
+                        assertNotNull(view.getComponent());
+                        // validate() lays out the whole tree; doLayout() would only place the top level.
+                        view.setSize(new Dimension(1100, 700));
+                        view.addNotify();
+                        view.validate();
+                        BufferedImage image = new BufferedImage(1100, 700, BufferedImage.TYPE_INT_RGB);
+                        var g = image.createGraphics();
+                        try {
+                            view.paint(g);
+                        } finally {
+                            g.dispose();
+                        }
+                        ink.set(inkFraction(image));
+                    });
+                    assertTrue(ink.get() > 0.01,
+                            "The calendar should be drawn, not blank (" + username + "/" + language + "): " + ink.get());
+                }
             }
+        } finally {
+            i18n.setLanguage("en");
         }
-        i18n.setLanguage("en");
     }
 }
