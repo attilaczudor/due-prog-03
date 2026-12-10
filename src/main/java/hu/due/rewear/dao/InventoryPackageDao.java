@@ -92,7 +92,7 @@ public final class InventoryPackageDao {
             ps.setLong(4, qualityGradeId);
             ps.setLong(5, packageTypeId);
             ps.setLong(6, locationId);
-            ExactDecimal.set(ps, 7, weightKg);
+            ExactDecimal.set(ps, 7, wholeKilograms(weightKg));
             ps.setString(8, hexSuffix.trim().toUpperCase(Locale.ROOT));
             ps.setString(9, status.name());
             ps.setString(10, notes);
@@ -334,11 +334,24 @@ public final class InventoryPackageDao {
         }
     }
 
+    /**
+     * The stored form of a package weight: whole kilograms, at least one, written without a decimal point.
+     *
+     * <p>The services refuse anything else with a message the user can act on; reaching this check means a
+     * write path that skipped them, which is a defect rather than an input error.
+     */
+    static BigDecimal wholeKilograms(BigDecimal weightKg) {
+        if (weightKg == null || weightKg.compareTo(BigDecimal.ONE) < 0 || weightKg.stripTrailingZeros().scale() > 0) {
+            throw new IllegalStateException("A package weight is stored in whole kilograms, at least 1: " + weightKg);
+        }
+        return weightKg.setScale(0, java.math.RoundingMode.UNNECESSARY);
+    }
+
     /** Corrects the recorded weight of a package, used when a stocktake reweighs it. */
     public void updateWeight(Connection conn, long packageId, BigDecimal weightKg, LocalDateTime updatedAt) throws SQLException {
         String sql = "UPDATE inventory_packages SET weight_kg = ?, updated_at = ? WHERE id = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ExactDecimal.set(ps, 1, weightKg);
+            ExactDecimal.set(ps, 1, wholeKilograms(weightKg));
             ps.setString(2, DaoDateUtil.format(updatedAt));
             ps.setLong(3, packageId);
             ps.executeUpdate();
@@ -396,7 +409,7 @@ public final class InventoryPackageDao {
             ps.setLong(4, qualityGradeId);
             ps.setLong(5, packageTypeId);
             ps.setLong(6, locationId);
-            ExactDecimal.set(ps, 7, weightKg);
+            ExactDecimal.set(ps, 7, wholeKilograms(weightKg));
             ps.setString(8, hexSuffix.trim().toUpperCase(Locale.ROOT));
             ps.setString(9, notes);
             ps.setString(10, DaoDateUtil.format(updatedAt));

@@ -199,13 +199,11 @@ public final class ProductCodeService {
         if (weightKg == null || weightKg.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("weightKg must be positive");
         }
+        // The code carries whole kilograms, as every package weight is (InventoryService.requireWholeKilograms).
         BigDecimal scaled = weightKg.stripTrailingZeros();
-        if (scaled.scale() > 2) {
-            throw new IllegalArgumentException("weightKg supports at most 2 decimal places: " + weightKg);
+        if (scaled.scale() > 0) {
+            throw new IllegalArgumentException("weightKg must be a whole number of kilograms: " + weightKg);
         }
-        if (scaled.scale() < 0) {
-            scaled = scaled.setScale(0);
-        }
-        return scaled.toPlainString();
+        return scaled.setScale(0).toPlainString();
     }
 }

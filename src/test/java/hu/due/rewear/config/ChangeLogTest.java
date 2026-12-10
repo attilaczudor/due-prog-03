@@ -77,7 +77,7 @@ class ChangeLogTest {
                 dict.findTargetGroups(true).get(0), dict.findGarmentTypes(true).get(0),
                 dict.findQualityGrades(true).get(0), dict.findPackageTypes(true).get(0),
                 ctx.getLocationDao().findByType(LocationType.OPERATOR_STATION, true).get(0),
-                new BigDecimal("14.5"), 1, null, null, operator.id()).get(0).id();
+                new BigDecimal("14"), 1, null, null, operator.id()).get(0).id();
     }
 
     private List<String> auditTriggerNames() throws SQLException {

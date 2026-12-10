@@ -415,19 +415,20 @@ public final class SortingService {
         require(management(actor) || java.util.Objects.equals(actor.assignedStationId(), input.station()),
                 "This bag belongs to a different labelling station.");
         WarehouseLocation station = locations.findById(input.station()).orElseThrow();
+        BigDecimal packageKg = packageKilograms(input.weight());
         var preview = inventory.buildPreviewPackages(
                 first(dictionaries.findTargetGroups(false).stream().filter(x -> x.id()==input.target()).toList(), "Unknown target group."),
                 first(dictionaries.findGarmentTypes(false).stream().filter(x -> x.id()==input.garment()).toList(), "Unknown product type."),
                 first(dictionaries.findQualityGrades(false).stream().filter(x -> x.id()==input.grade()).toList(), "Unknown quality grade."),
                 first(dictionaries.findPackageTypes(false).stream().filter(x -> x.id()==input.packaging()).toList(), "Unknown packaging."),
-                station, kg(input.weight()), 1, "Sorting bag #" + bagId + " / Raw batch #" + input.request(), null,
+                station, packageKg, 1, "Sorting bag #" + bagId + " / Raw batch #" + input.request(), null,
                 actor.id(), actor.roleCode());
         InventoryPackage registered = db.executeInTransaction(conn -> {
             require(changed(conn, """
                     UPDATE sorting_bags SET registered_at=?,registered_by=? WHERE id=? AND packed_at IS NOT NULL AND registered_at IS NULL
                     """, now(), actor.id(), bagId) == 1, "This bag was already registered.");
             WarehouseLocation current = verifyStation(conn, input.station());
-            require(current.usedWeightKg().add(kg(input.weight())).compareTo(current.maxCapacityKg()) <= 0,
+            require(current.usedWeightKg().add(packageKg).compareTo(current.maxCapacityKg()) <= 0,
                     "There is not enough capacity at the labelling station.");
             List<Long> created = inventory.insertPreviewedPackages(conn, preview, current, actor.id());
             long packageId = created.get(0);
@@ -443,6 +444,20 @@ public final class SortingService {
     }
 
     public static BigDecimal kg(long grams) { return BigDecimal.valueOf(grams, 3).stripTrailingZeros(); }
+
+    /**
+     * The package weight of a sorted bag: its grams, rounded half up to whole kilograms (maintainer decision,
+     * 10 December 2026). The bag's own record keeps the grams, so production, targets and yield are unchanged.
+     * A bag under 500 g would round to nothing, and a package is at least one kilogram, so it is refused.
+     */
+    public static BigDecimal packageKilograms(long grams) {
+        BigDecimal kg = BigDecimal.valueOf(grams, 3).setScale(0, java.math.RoundingMode.HALF_UP);
+        if (kg.compareTo(BigDecimal.ONE) < 0) {
+            throw UserFacingException.invalidInput("error.sorting.bag_under_one_kg",
+                    "This bag weighs under 0.5 kg. A package is at least 1 kg, so it cannot be registered.");
+        }
+        return kg;
+    }
 
     /** Stock is kept in grams; raw loads are talked about in tonnes. */
     public static BigDecimal tonnes(long grams) { return BigDecimal.valueOf(grams, 6).stripTrailingZeros(); }

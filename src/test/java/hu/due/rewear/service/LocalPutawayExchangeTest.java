@@ -55,7 +55,7 @@ class LocalPutawayExchangeTest {
                 dict.findTargetGroups(true).get(0), dict.findGarmentTypes(true).get(0),
                 dict.findQualityGrades(true).get(0), dict.findPackageTypes(true).get(0),
                 left.getLocationDao().findByType(LocationType.OPERATOR_STATION, true).get(0),
-                new BigDecimal("18.5"), 1, null, null, actor.id()).get(0);
+                new BigDecimal("18"), 1, null, null, actor.id()).get(0);
 
         // These are independent files with the same starting package and location identities.
         Path peerFile = tempDir.resolve("right/warehouse.db");

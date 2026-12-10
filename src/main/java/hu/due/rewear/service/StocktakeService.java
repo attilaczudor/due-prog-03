@@ -222,9 +222,9 @@ public final class StocktakeService {
                 throw UserFacingException.invalidState("error.stocktake.package_left_warehouse",
                         "Package " + qr + " has already left the warehouse.", qr);
             }
-            if (countedKg != null && countedKg.stripTrailingZeros().scale() > 3) {
-                throw UserFacingException.invalidInput("error.inventory.weight_precision",
-                        "A counted weight is kept to the gram: at most three decimals.");
+            // A reweighed package takes the counted weight on closing, so it is counted in whole kilograms too.
+            if (countedKg != null) {
+                InventoryService.requireWholeKilograms(countedKg);
             }
             long expectedGrams = found.weightKg().setScale(3, java.math.RoundingMode.HALF_UP).movePointRight(3).longValueExact();
             Long counted = countedKg == null ? null : countedKg.movePointRight(3).longValueExact();
@@ -346,7 +346,8 @@ public final class StocktakeService {
                         relocated++;
                     }
                     case REWEIGHED -> {
-                        packages.updateWeight(conn, item.id(), BigDecimal.valueOf(line.countedGrams(), 3), now);
+                        packages.updateWeight(conn, item.id(),
+                                BigDecimal.valueOf(line.countedGrams(), 3).setScale(0, java.math.RoundingMode.HALF_UP), now);
                         movements.insert(conn, item.id(), MovementType.SCAN_VERIFY, item.locationId(),
                                 item.locationId(), actor.id(), "Stocktake #" + sessionId + ": reweighed "
                                         + line.expectedKg() + " kg -> " + line.countedKg() + " kg", now);

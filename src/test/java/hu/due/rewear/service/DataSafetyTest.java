@@ -100,22 +100,25 @@ class DataSafetyTest {
     }
 
     @Test
-    void aWeightIsKeptToTheGram() {
-        assertThrows(IllegalArgumentException.class, () -> InventoryService.requireGrams(new BigDecimal("10.0005")));
-        assertDoesNotThrow(() -> InventoryService.requireGrams(new BigDecimal("10.500")));
-        assertDoesNotThrow(() -> InventoryService.requireGrams(new BigDecimal("10.50000")),
-                "Trailing zeros are not a fourth decimal");
+    void aPackageWeighsWholeKilogramsOfAtLeastOne() {
+        assertThrows(IllegalArgumentException.class, () -> InventoryService.requireWholeKilograms(new BigDecimal("10.5")));
+        assertThrows(IllegalArgumentException.class, () -> InventoryService.requireWholeKilograms(new BigDecimal("0.9")));
+        assertThrows(IllegalArgumentException.class, () -> InventoryService.requireWholeKilograms(BigDecimal.ZERO));
+        assertDoesNotThrow(() -> InventoryService.requireWholeKilograms(new BigDecimal("1")));
+        assertDoesNotThrow(() -> InventoryService.requireWholeKilograms(new BigDecimal("25.000")),
+                "Trailing zeros are not a fraction of a kilogram");
     }
 
     @Test
-    void aCountedWeightWithAFourthDecimalIsRefusedInWords() {
+    void aCountedWeightThatIsNotWholeKilogramsIsRefusedInWords() {
         var pkg = ctx.getPackageDao().findByFilter(PackageFilter.empty()).stream()
                 .filter(p -> p.status() == PackageStatus.IN_STOCK).findFirst().orElseThrow();
         var session = ctx.getStocktakeService().open(null, null, "Whole warehouse");
 
         var refused = assertThrows(IllegalArgumentException.class, () ->
-                ctx.getStocktakeService().count(session.id(), pkg.qrCode(), new BigDecimal("12.3456"), false, null));
-        assertTrue(refused.getMessage().contains("gram"), "Not \"Rounding necessary\": " + refused.getMessage());
+                ctx.getStocktakeService().count(session.id(), pkg.qrCode(), new BigDecimal("12.3"), false, null));
+        assertTrue(refused.getMessage().contains("whole number of kilograms"),
+                "Not \"Rounding necessary\": " + refused.getMessage());
     }
 
     @Test

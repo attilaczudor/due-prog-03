@@ -384,6 +384,8 @@ public final class DictionariesView extends JPanel implements NavigableView {
         JTextField huF = new JTextField(existing != null ? existing.nameHu() : "", 20);
         JTextField tareF = new JTextField(existing != null ? existing.tareWeightKg().toPlainString() : "0.50", 12);
         JTextField maxF = new JTextField(existing != null ? existing.maxWeightKg().toPlainString() : "50", 12);
+        JTextField commonF = new JTextField(existing != null ? commonWeightsText(existing.commonWeightsKg()) : "", 12);
+        commonF.setToolTipText(i18n.t("dictionaries.common_weights.hint"));
         JCheckBox activeBox = new JCheckBox(i18n.t("common.activate"), existing == null || existing.active());
 
         JPanel form = buildBaseForm(codeF, enF, huF, null);
@@ -394,8 +396,11 @@ public final class DictionariesView extends JPanel implements NavigableView {
         gbc.gridx = 1; form.add(tareF, gbc);
         gbc.gridx = 0; gbc.gridy = 5; form.add(new JLabel(i18n.t("dictionaries.max_weight")), gbc);
         gbc.gridx = 1; form.add(maxF, gbc);
+        gbc.gridx = 0; gbc.gridy = 6; form.add(new JLabel(i18n.t("dictionaries.common_weights")), gbc);
+        gbc.gridx = 1; form.add(commonF, gbc);
+        gbc.gridx = 1; gbc.gridy = 7; form.add(new JLabel(i18n.t("dictionaries.common_weights.hint")), gbc);
         if (existing != null) {
-            gbc.gridx = 1; gbc.gridy = 6; form.add(activeBox, gbc);
+            gbc.gridx = 1; gbc.gridy = 8; form.add(activeBox, gbc);
         }
 
         if (UiFormDialog.run(this, form, i18n.t("dictionaries.tab.packages"), i18n, () -> {
@@ -405,14 +410,26 @@ public final class DictionariesView extends JPanel implements NavigableView {
             if (tare.compareTo(BigDecimal.ZERO) < 0 || maxW.compareTo(BigDecimal.ZERO) <= 0) {
                 throw UserFacingException.of("validation.invalid_package_weights");
             }
+            java.util.List<Integer> common;
+            try {
+                common = PackageType.parseCommonWeights(commonF.getText());
+            } catch (IllegalArgumentException ex) {
+                throw UserFacingException.of("validation.common_weights");
+            }
             if (existing == null) {
-                ctx.getDictionaryDao().insertPackageType(code, requireText(enF), requireText(huF), tare, maxW);
+                ctx.getDictionaryDao().insertPackageType(code, requireText(enF), requireText(huF), tare, maxW, common);
             } else {
-                ctx.getDictionaryDao().updatePackageType(existing.id(), code, requireText(enF), requireText(huF), tare, maxW, activeBox.isSelected());
+                ctx.getDictionaryDao().updatePackageType(existing.id(), code, requireText(enF), requireText(huF), tare, maxW,
+                        common, activeBox.isSelected());
             }
         })) {
             refreshData();
         }
+    }
+
+    /** "15, 20, 25" for the screen; the stored form has no spaces. */
+    private static String commonWeightsText(java.util.List<Integer> weights) {
+        return weights.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(", "));
     }
 
     private JPanel buildBaseForm(JTextField codeF, JTextField enF, JTextField huF, JCheckBox activeBox) {
@@ -509,7 +526,8 @@ public final class DictionariesView extends JPanel implements NavigableView {
         packages = ctx.getDictionaryDao().findPackageTypes(false);
         packageModel.setRowCount(0);
         for (PackageType p : packages) {
-            packageModel.addRow(new Object[]{p.code(), p.nameEn(), p.nameHu(), p.tareWeightKg(), p.maxWeightKg(), p.active() ? yes : no});
+            packageModel.addRow(new Object[]{p.code(), p.nameEn(), p.nameHu(), p.tareWeightKg(), p.maxWeightKg(),
+                    commonWeightsText(p.commonWeightsKg()), p.active() ? yes : no});
         }
     }
 
@@ -533,7 +551,8 @@ public final class DictionariesView extends JPanel implements NavigableView {
         qualityModel.setColumnIdentifiers(pricedCols);
         packageModel.setColumnIdentifiers(new Object[]{
                 i18n.t("common.code"), i18n.t("common.name.en"), i18n.t("common.name.hu"),
-                i18n.t("dictionaries.tare_weight"), i18n.t("dictionaries.max_weight"), i18n.t("common.status")
+                i18n.t("dictionaries.tare_weight"), i18n.t("dictionaries.max_weight"),
+                i18n.t("dictionaries.common_weights"), i18n.t("common.status")
         });
 
         refreshData();

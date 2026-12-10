@@ -394,26 +394,26 @@ public final class DemoDataSeeder {
         SeedBale[] seedBales = new SeedBale[]{
                 // Exact convention showcase example
                 new SeedBale(LocalDateTime.of(2026, 11, 12, 11, 23), "L", "TSH", "A", "A", "25", "3F", "A-01-01", PackageStatus.IN_STOCK, operatorId, "Summer cotton batch"),
-                new SeedBale(now.minusDays(5).withHour(9).withMinute(15), "L", "DRS", "CR", "B", "18", "A4", "A-01-01", PackageStatus.IN_STOCK, operatorId, "Boutique cream dresses"),
+                new SeedBale(now.minusDays(5).withHour(9).withMinute(15), "L", "DRS", "CR", "B", "20", "A4", "A-01-01", PackageStatus.IN_STOCK, operatorId, "Boutique cream dresses"),
                 new SeedBale(now.minusDays(5).withHour(10).withMinute(40), "M", "JNS", "A", "A", "45", "1C", "A-01-02", PackageStatus.IN_STOCK, operatorId, "Denim sorted sizes M-XL"),
-                new SeedBale(now.minusDays(4).withHour(8).withMinute(30), "M", "TSH", "A", "A", "30", "7B", "A-01-02", PackageStatus.IN_STOCK, managerId, "Men cotton tees"),
+                new SeedBale(now.minusDays(4).withHour(8).withMinute(30), "M", "TSH", "A", "A", "45", "7B", "A-01-02", PackageStatus.IN_STOCK, managerId, "Men cotton tees"),
                 new SeedBale(now.minusDays(4).withHour(11).withMinute(10), "K", "MIX", "CR", "B", "20", "D2", "A-02-01", PackageStatus.IN_STOCK, operatorId, "Kids autumn mix"),
                 new SeedBale(now.minusDays(4).withHour(14).withMinute(5), "B", "MIX", "CR", "C", "15", "9E", "A-02-01", PackageStatus.IN_STOCK, operatorId, "Baby clean cotton"),
-                new SeedBale(now.minusDays(3).withHour(9).withMinute(45), "L", "JKT", "A", "A", "40", "5A", "B-01-01", PackageStatus.IN_STOCK, operatorId, "Winter & autumn jackets"),
+                new SeedBale(now.minusDays(3).withHour(9).withMinute(45), "L", "JKT", "A", "A", "55", "5A", "B-01-01", PackageStatus.IN_STOCK, operatorId, "Winter & autumn jackets"),
                 new SeedBale(now.minusDays(3).withHour(13).withMinute(20), "M", "JKT", "B", "A", "45", "C8", "B-01-01", PackageStatus.IN_STOCK, operatorId, "Men work/casual jackets"),
                 new SeedBale(now.minusDays(2).withHour(10).withMinute(0), "U", "SHO", "A", "C", "22", "4D", "B-01-02", PackageStatus.IN_STOCK, managerId, "Paired sneakers & boots"),
-                new SeedBale(now.minusDays(2).withHour(15).withMinute(12), "H", "MIX", "B", "A", "50", "E1", "C-01-01", PackageStatus.IN_STOCK, operatorId, "Curtains & bed linens"),
+                new SeedBale(now.minusDays(2).withHour(15).withMinute(12), "H", "MIX", "B", "A", "55", "E1", "C-01-01", PackageStatus.IN_STOCK, operatorId, "Curtains & bed linens"),
                 new SeedBale(now.minusDays(1).withHour(8).withMinute(50), "L", "SWT", "CR", "B", "20", "2F", "A-01-01", PackageStatus.IN_STOCK, operatorId, "Knitwear wool blend"),
                 new SeedBale(now.minusDays(1).withHour(11).withMinute(35), "U", "MIX", "C", "P", "180", "B6", "C-01-01", PackageStatus.IN_STOCK, adminId, "Industrial wiper cotton pallet"),
-                new SeedBale(now.withHour(8).withMinute(15), "L", "JNS", "CR", "A", "35", "88", "ST-OP-01", PackageStatus.IN_STOCK, operatorId, "Today's morning sort — awaiting forklift putaway"),
+                new SeedBale(now.withHour(8).withMinute(15), "L", "JNS", "CR", "A", "55", "88", "ST-OP-01", PackageStatus.IN_STOCK, operatorId, "Today's morning sort — awaiting forklift putaway"),
                 new SeedBale(now.withHour(9).withMinute(40), "K", "SHO", "A", "C", "16", "F0", "ST-OP-02", PackageStatus.IN_STOCK, operatorId, "Kids paired shoes — awaiting forklift putaway"),
                 new SeedBale(now.withHour(10).withMinute(55), "M", "SWT", "A", "B", "25", "63", "B-01-02", PackageStatus.IN_STOCK, managerId, "Men fleece & knit"),
                 // Reserved for PACKING order
                 new SeedBale(now.minusDays(3).withHour(11).withMinute(5), "L", "TSH", "CR", "B", "20", "19", "A-01-01", PackageStatus.RESERVED, operatorId, "Reserved for Duna Vintage"),
-                new SeedBale(now.minusDays(3).withHour(11).withMinute(18), "L", "DRS", "A", "A", "30", "42", "A-01-01", PackageStatus.RESERVED, operatorId, "Reserved for Duna Vintage"),
-                new SeedBale(now.minusDays(2).withHour(9).withMinute(25), "M", "JNS", "CR", "A", "40", "77", "A-01-02", PackageStatus.RESERVED, managerId, "Reserved for Duna Vintage"),
+                new SeedBale(now.minusDays(3).withHour(11).withMinute(18), "L", "DRS", "A", "A", "45", "42", "A-01-01", PackageStatus.RESERVED, operatorId, "Reserved for Duna Vintage"),
+                new SeedBale(now.minusDays(2).withHour(9).withMinute(25), "M", "JNS", "CR", "A", "55", "77", "A-01-02", PackageStatus.RESERVED, managerId, "Reserved for Duna Vintage"),
                 // Shipped in completed order
-                new SeedBale(now.minusDays(7).withHour(10).withMinute(10), "L", "TSH", "A", "A", "35", "0C", "A-01-01", PackageStatus.SHIPPED, operatorId, "Shipped batch #1"),
+                new SeedBale(now.minusDays(7).withHour(10).withMinute(10), "L", "TSH", "A", "A", "55", "0C", "A-01-01", PackageStatus.SHIPPED, operatorId, "Shipped batch #1"),
                 new SeedBale(now.minusDays(7).withHour(10).withMinute(30), "M", "JKT", "A", "A", "45", "5E", "B-01-01", PackageStatus.SHIPPED, operatorId, "Shipped batch #1"),
                 new SeedBale(now.minusDays(6).withHour(14).withMinute(0), "K", "TSH", "B", "B", "25", "91", "A-02-01", PackageStatus.SHIPPED, managerId, "Shipped batch #1")
         };

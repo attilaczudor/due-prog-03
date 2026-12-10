@@ -119,14 +119,14 @@ class StocktakeServiceTest {
     }
 
     @Test
-    void aWeightOutsideTheToleranceIsCorrectedAndASmallDifferenceIsNot() {
+    void aDifferentWeightIsCorrectedAndTheSameWeightIsNot() {
         setUp();
         InventoryPackage item = onShelf(shelfA);
         BigDecimal recorded = item.weightKg();
         Session session = stocktake.open(null, shelfA.id(), null);
 
-        // 50 g lighter: scales are never exact, so this is the same weight.
-        Count close = stocktake.count(session.id(), item.qrCode(), recorded.subtract(new BigDecimal("0.050")), false, null);
+        // Counted in whole kilograms, as packages are weighed: the same weight is simply found.
+        Count close = stocktake.count(session.id(), item.qrCode(), recorded, false, null);
         assertEquals(Outcome.FOUND, close.outcome());
 
         // 2 kg lighter: a real difference.

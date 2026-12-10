@@ -45,13 +45,16 @@ public final class InventoryService {
     private NotificationService notificationService;
 
     /**
-     * Weights are kept to the gram. A weight with a fourth decimal could be stored, but nothing downstream
-     * can use it: the stocktake counts in whole grams and refused to close over such a package, for ever.
+     * A package weighs a whole number of kilograms, at least one (maintainer decision, 10 December 2026).
+     *
+     * <p>Packages are made up to round weights — clear bags at 15, 20 or 25 kg, bales at 45 or 55 kg — and the
+     * weight is printed in the QR code. Before this rule the intake accepted three decimals while the code
+     * accepted two, so a package of 12.345 kg could be typed in and then not be registered at all.
      */
-    static void requireGrams(BigDecimal weightKg) {
-        if (weightKg.stripTrailingZeros().scale() > 3) {
-            throw UserFacingException.invalidInput("error.inventory.weight_precision",
-                    "Weight is kept to the gram: at most three decimals.");
+    public static void requireWholeKilograms(BigDecimal weightKg) {
+        if (weightKg == null || weightKg.compareTo(BigDecimal.ONE) < 0 || weightKg.stripTrailingZeros().scale() > 0) {
+            throw UserFacingException.invalidInput("error.inventory.weight_whole_kg",
+                    "A package weighs a whole number of kilograms, at least 1 kg.");
         }
     }
 
@@ -99,7 +102,7 @@ public final class InventoryService {
         if (weightKg == null || weightKg.compareTo(BigDecimal.ZERO) <= 0) {
             throw UserFacingException.invalidInput("error.inventory.weight_positive", "Weight must be positive.");
         }
-        requireGrams(weightKg);
+        requireWholeKilograms(weightKg);
         if (quantity < 1 || quantity > 50) {
             throw UserFacingException.invalidInput("error.inventory.batch_quantity_range",
                     "Batch quantity must be between 1 and 50.");
@@ -239,7 +242,7 @@ public final class InventoryService {
         if (weightKg == null || weightKg.compareTo(BigDecimal.ZERO) <= 0) {
             throw UserFacingException.invalidInput("error.inventory.weight_positive", "Weight must be positive.");
         }
-        requireGrams(weightKg);
+        requireWholeKilograms(weightKg);
         if (quantity < 1 || quantity > 50) {
             throw UserFacingException.invalidInput("error.inventory.batch_quantity_range",
                     "Batch quantity must be between 1 and 50.");
@@ -474,7 +477,7 @@ public final class InventoryService {
         if (weightKg == null || weightKg.compareTo(BigDecimal.ZERO) <= 0) {
             throw UserFacingException.invalidInput("error.inventory.weight_positive", "Weight must be positive.");
         }
-        requireGrams(weightKg);
+        requireWholeKilograms(weightKg);
 
         String cleanNotes = notes != null && !notes.isBlank() ? notes.trim() : null;
         LocalDateTime now = BusinessClock.now();

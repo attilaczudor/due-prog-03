@@ -250,7 +250,7 @@ public final class DictionaryDao {
     // --- Package Types ---
 
     public List<PackageType> findPackageTypes(boolean activeOnly) {
-        String sql = "SELECT id, code, name_en, name_hu, tare_weight_kg, max_weight_kg, active FROM package_types "
+        String sql = "SELECT id, code, name_en, name_hu, tare_weight_kg, max_weight_kg, common_weights_kg, active FROM package_types "
                 + (activeOnly ? "WHERE active = 1 " : "") + "ORDER BY code";
         try (Connection conn = db.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql);
@@ -264,6 +264,7 @@ public final class DictionaryDao {
                         rs.getString("name_hu"),
                         ExactDecimal.get(rs, "tare_weight_kg"),
                         ExactDecimal.get(rs, "max_weight_kg"),
+                        PackageType.readStoredCommonWeights(rs.getString("common_weights_kg")),
                         rs.getInt("active") == 1
                 ));
             }
@@ -275,14 +276,26 @@ public final class DictionaryDao {
 
     public long insertPackageType(String code, String nameEn, String nameHu,
                                   BigDecimal tareWeightKg, BigDecimal maxWeightKg) {
-        return db.executeInTransaction(conn -> insertPackageType(conn, code, nameEn, nameHu, tareWeightKg, maxWeightKg));
+        return insertPackageType(code, nameEn, nameHu, tareWeightKg, maxWeightKg, List.of());
+    }
+
+    public long insertPackageType(String code, String nameEn, String nameHu,
+                                  BigDecimal tareWeightKg, BigDecimal maxWeightKg, List<Integer> commonWeightsKg) {
+        return db.executeInTransaction(conn -> insertPackageType(conn, code, nameEn, nameHu, tareWeightKg, maxWeightKg,
+                commonWeightsKg));
     }
 
     public long insertPackageType(Connection conn, String code, String nameEn, String nameHu,
                                   BigDecimal tareWeightKg, BigDecimal maxWeightKg) throws SQLException {
+        return insertPackageType(conn, code, nameEn, nameHu, tareWeightKg, maxWeightKg, List.of());
+    }
+
+    public long insertPackageType(Connection conn, String code, String nameEn, String nameHu,
+                                  BigDecimal tareWeightKg, BigDecimal maxWeightKg,
+                                  List<Integer> commonWeightsKg) throws SQLException {
         String sql = """
-                INSERT INTO package_types (code, name_en, name_hu, tare_weight_kg, max_weight_kg, active)
-                VALUES (?, ?, ?, ?, ?, 1)
+                INSERT INTO package_types (code, name_en, name_hu, tare_weight_kg, max_weight_kg, common_weights_kg, active)
+                VALUES (?, ?, ?, ?, ?, ?, 1)
                 """;
         return executeInsertWithKey(conn, sql, ps -> {
             ps.setString(1, code.trim().toUpperCase(Locale.ROOT));
@@ -290,9 +303,11 @@ public final class DictionaryDao {
             ps.setString(3, nameHu.trim());
             ExactDecimal.set(ps, 4, tareWeightKg);
             ExactDecimal.set(ps, 5, maxWeightKg);
+            ps.setString(6, PackageType.formatCommonWeights(commonWeightsKg));
         });
     }
 
+    /** Updates a package type and keeps the common weights it already has. */
     public void updatePackageType(long id, String code, String nameEn, String nameHu,
                                   BigDecimal tareWeightKg, BigDecimal maxWeightKg, boolean active) {
         String sql = """
@@ -308,6 +323,27 @@ public final class DictionaryDao {
             ExactDecimal.set(ps, 5, maxWeightKg);
             ps.setInt(6, active ? 1 : 0);
             ps.setLong(7, id);
+        });
+    }
+
+    public void updatePackageType(long id, String code, String nameEn, String nameHu,
+                                  BigDecimal tareWeightKg, BigDecimal maxWeightKg, List<Integer> commonWeightsKg,
+                                  boolean active) {
+        String sql = """
+                UPDATE package_types
+                SET code = ?, name_en = ?, name_hu = ?, tare_weight_kg = ?, max_weight_kg = ?, common_weights_kg = ?,
+                    active = ?
+                WHERE id = ?
+                """;
+        executeUpdate(sql, ps -> {
+            ps.setString(1, code.trim().toUpperCase(Locale.ROOT));
+            ps.setString(2, nameEn.trim());
+            ps.setString(3, nameHu.trim());
+            ExactDecimal.set(ps, 4, tareWeightKg);
+            ExactDecimal.set(ps, 5, maxWeightKg);
+            ps.setString(6, PackageType.formatCommonWeights(commonWeightsKg));
+            ps.setInt(7, active ? 1 : 0);
+            ps.setLong(8, id);
         });
     }
 
