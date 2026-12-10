@@ -192,7 +192,7 @@ public final class HandoverView extends JPanel implements NavigableView {
     }
 
     private LocalDate parseSelectedDay() {
-        return LocalDate.parse(dayField.getText().strip());
+        return UiParse.date(dayField, ctx.getI18n());
     }
 
     private ShiftCode parseSelectedShift() {
@@ -226,7 +226,7 @@ public final class HandoverView extends JPanel implements NavigableView {
 
     /** Writes the shift up: four fields, the one thing that matters, and whatever is being left behind. */
     private void write() {
-        LocalDate day = LocalDate.parse(dayField.getText().strip());
+        LocalDate day = parseSelectedDay();
         ShiftCode shift = ShiftCode.valueOf((String) shiftBox.getSelectedItem());
         var figures = service.figuresFor(new ShiftHandoverService.ShiftSlot(day, shift));
 
@@ -261,7 +261,7 @@ public final class HandoverView extends JPanel implements NavigableView {
         }
         List<NewIssue> issues = issue.getText().isBlank() ? List.of()
                 : List.of(new NewIssue(issue.getText(), selectedOwner(owners),
-                        LocalDate.parse(due.getText().strip())));
+                        UiParse.date(due, ctx.getI18n())));
         service.submit(new NewHandover(day, shift, equipment.getText(), staffing.getText(), safety.getText(),
                 mustKnow.getText(), issues));
         pinnedToASpecificShift = false;
@@ -309,7 +309,7 @@ public final class HandoverView extends JPanel implements NavigableView {
         if (JOptionPane.showConfirmDialog(this, form, t("handover.add_issue"), JOptionPane.OK_CANCEL_OPTION,
                 JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
             service.addIssue(shown.id(), new NewIssue(summary.getText(), selectedOwner(owners),
-                    LocalDate.parse(due.getText().strip())));
+                    UiParse.date(due, ctx.getI18n())));
         }
     }
 
@@ -374,7 +374,7 @@ public final class HandoverView extends JPanel implements NavigableView {
             try {
                 requestedDay = parseSelectedDay();
                 requestedShift = parseSelectedShift();
-            } catch (java.time.format.DateTimeParseException | IllegalArgumentException | NullPointerException ex) {
+            } catch (IllegalArgumentException | NullPointerException ex) {
                 feedbackLabel.setText(t("common.warning") + " — " + errorSummary(ex));
                 return;
             }

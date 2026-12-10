@@ -326,7 +326,7 @@ public final class RotaView extends JPanel implements NavigableView {
             if (chosen == null) {
                 return;
             }
-            rota.planShift(chosen.id(), LocalDate.parse(day.getText().strip()),
+            rota.planShift(chosen.id(), UiParse.date(day, ctx.getI18n()),
                     ShiftCode.values()[shift.getSelectedIndex()], note.getText());
             refreshData();
         } catch (RuntimeException ex) {

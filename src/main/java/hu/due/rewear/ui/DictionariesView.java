@@ -305,8 +305,8 @@ public final class DictionariesView extends JPanel implements NavigableView {
         }
         try {
             String code = validateCode(codeF.getText());
-            BigDecimal priceEur = CurrencyCode.EUR.round(CurrencyCode.parseAmount(eurF.getText()));
-            BigDecimal priceHuf = CurrencyCode.HUF.round(CurrencyCode.parseAmount(hufF.getText()));
+            BigDecimal priceEur = CurrencyCode.EUR.round(UiParse.decimal(eurF, i18n));
+            BigDecimal priceHuf = CurrencyCode.HUF.round(UiParse.decimal(hufF, i18n));
             if (priceEur.compareTo(BigDecimal.ZERO) < 0 || priceHuf.compareTo(BigDecimal.ZERO) < 0) {
                 throw new IllegalArgumentException(i18n.t("validation.prices_non_negative"));
             }
@@ -356,8 +356,8 @@ public final class DictionariesView extends JPanel implements NavigableView {
         }
         try {
             String code = validateCode(codeF.getText());
-            BigDecimal priceEur = CurrencyCode.EUR.round(CurrencyCode.parseAmount(eurF.getText()));
-            BigDecimal priceHuf = CurrencyCode.HUF.round(CurrencyCode.parseAmount(hufF.getText()));
+            BigDecimal priceEur = CurrencyCode.EUR.round(UiParse.decimal(eurF, i18n));
+            BigDecimal priceHuf = CurrencyCode.HUF.round(UiParse.decimal(hufF, i18n));
             if (priceEur.compareTo(BigDecimal.ZERO) < 0 || priceHuf.compareTo(BigDecimal.ZERO) < 0) {
                 throw new IllegalArgumentException(i18n.t("validation.prices_non_negative"));
             }
@@ -418,8 +418,8 @@ public final class DictionariesView extends JPanel implements NavigableView {
         }
         try {
             String code = validateCode(codeF.getText());
-            BigDecimal tare = new BigDecimal(tareF.getText().trim().replace(',', '.'));
-            BigDecimal maxW = new BigDecimal(maxF.getText().trim().replace(',', '.'));
+            BigDecimal tare = UiParse.decimal(tareF, i18n);
+            BigDecimal maxW = UiParse.decimal(maxF, i18n);
             if (tare.compareTo(BigDecimal.ZERO) < 0 || maxW.compareTo(BigDecimal.ZERO) <= 0) {
                 throw new IllegalArgumentException(i18n.t("validation.invalid_package_weights"));
             }

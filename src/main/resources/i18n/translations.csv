@@ -370,6 +370,10 @@ validation.names_bilingual_required,English and Hungarian names are required.,Az
 validation.prices_non_negative,Prices must be 0 or greater.,Az árak nem lehetnek negatívak.
 validation.invalid_package_weights,Tare weight must be >= 0 and max weight must be > 0.,"A tára súly >= 0, a max. súly pedig > 0 kell legyen."
 validation.location_fields_required,All fields are required and capacity must be > 0.,"Minden mező kitöltése kötelező, és a kapacitás > 0 kell legyen."
+validation.date_invalid,"Enter a valid date (for example 2026-11-26 or 2026.11.26.).","Érvényes dátumot adjon meg (például 2026-11-26 vagy 2026.11.26.)."
+validation.datetime_invalid,"Enter a valid date and time (for example 2026-11-26 14:05 or 2026.11.26. 14:05).","Érvényes dátumot és időpontot adjon meg (például 2026-11-26 14:05 vagy 2026.11.26. 14:05)."
+validation.decimal_invalid,"Enter a valid number (for example 12.50 or 1 250,50).","Érvényes számot adjon meg (például 12,50 vagy 1 250,50)."
+validation.integer_invalid,"Enter a valid whole number (for example 185 000).","Érvényes egész számot adjon meg (például 185 000)."
 orders.no_active_buyers,No active buyers available.,Nincs aktív vevő (ügyfél) a rendszerben.
 invoice.settings.company,Seller Company Profile,Eladói cégadatok
 invoice.settings.company_saved,Company profile and bank accounts saved.,A cégadatok és bankszámlaszámok elmentve.
@@ -718,7 +722,6 @@ bank.opening_balance,Opening balance,Nyitó egyenleg
 bank.booking_date,Booking date (YYYY-MM-DD),Könyvelés dátuma (ÉÉÉÉ-HH-NN)
 bank.signed_amount,Amount (+ credit / − debit),Összeg (+ jóváírás / − terhelés)
 bank.currency_required,Select an account currency.,Válassza ki a bankszámla devizáját.
-bank.date_invalid,Enter a date in YYYY-MM-DD format.,ÉÉÉÉ-HH-NN formátumban adja meg a dátumot.
 docpreview.email.location,Open file location,Fájl helyének megnyitása
 docpreview.email.bundle_filename,ReWear documents,ReWear dokumentumok
 smart.icons.search,Search icons,Ikonok keresése

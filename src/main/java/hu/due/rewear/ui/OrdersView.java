@@ -4,7 +4,6 @@ import hu.due.rewear.config.AppContext;
 import hu.due.rewear.dao.InventoryPackageDao.AmbiguousQrCodeException;
 import hu.due.rewear.config.ThemeManager;
 import hu.due.rewear.i18n.I18nManager;
-import hu.due.rewear.model.CurrencyCode;
 import hu.due.rewear.model.CurrencyDef;
 import hu.due.rewear.model.Customer;
 import hu.due.rewear.model.InventoryPackage;
@@ -362,7 +361,7 @@ public final class OrdersView extends JPanel implements NavigableView {
 
         try {
             Order created = ctx.getOrderService().createScheduledOrder(chosen.id(), chosenCur,
-                    java.time.LocalDate.parse(delivery.getText().strip()), ctx.getSession().requireCurrentUser().id());
+                    UiParse.date(delivery, i18n), ctx.getSession().requireCurrentUser().id());
             refreshDataSelecting(created.id());
             requestedProductsBtn.doClick(0);
         } catch (Exception ex) {
@@ -510,7 +509,7 @@ public final class OrdersView extends JPanel implements NavigableView {
             return;
         }
         try {
-            BigDecimal newPrice = CurrencyCode.parseAmount(input.toString());
+            BigDecimal newPrice = UiParse.decimal(input.toString(), i18n);
             if (newPrice.compareTo(BigDecimal.ZERO) < 0) {
                 throw new IllegalArgumentException(i18n.t("validation.prices_non_negative"));
             }

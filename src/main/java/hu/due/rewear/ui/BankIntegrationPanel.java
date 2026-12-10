@@ -5,7 +5,6 @@ import hu.due.rewear.config.ThemeManager;
 import hu.due.rewear.dao.BankLedgerDao.Account;
 import hu.due.rewear.dao.BankLedgerDao.AccountBalance;
 import hu.due.rewear.dao.BankLedgerDao.Transaction;
-import hu.due.rewear.model.CurrencyCode;
 import hu.due.rewear.model.CurrencyDef;
 import hu.due.rewear.util.BusinessClock;
 
@@ -17,7 +16,6 @@ import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -195,7 +193,7 @@ final class BankIntegrationPanel extends JPanel {
                 if (currencies.getSelectedItem() == null) throw new IllegalArgumentException(t("bank.currency_required"));
                 long id = ctx.getBankLedgerDao().saveAccount(new Account(account == null ? 0 : account.id(), institution.getText(),
                         name.getText(), reference.getText(), bic.getText(), currencies.getSelectedItem().toString(),
-                        parseDate(date), CurrencyCode.parseAmount(opening.getText()), account != null && account.demo()));
+                        parseDate(date), UiParse.decimal(opening, ctx.getI18n()), account != null && account.demo()));
                 refreshData(id);
                 return;
             } catch (RuntimeException ex) {
@@ -213,7 +211,7 @@ final class BankIntegrationPanel extends JPanel {
         while (confirm(form, t("bank.add_transaction") + " · " + account.currency())) {
             try {
                 ctx.getBankLedgerDao().addTransaction(account.id(), new Transaction(parseDate(date),
-                        CurrencyCode.parseAmount(amount.getText()), counterparty.getText(), reference.getText()));
+                        UiParse.decimal(amount, ctx.getI18n()), counterparty.getText(), reference.getText()));
                 refreshData(account.id());
                 return;
             } catch (RuntimeException ex) {
@@ -238,11 +236,7 @@ final class BankIntegrationPanel extends JPanel {
     }
 
     private LocalDate parseDate(JTextField date) {
-        try {
-            return LocalDate.parse(date.getText().strip());
-        } catch (DateTimeParseException ex) {
-            throw new IllegalArgumentException(t("bank.date_invalid"));
-        }
+        return UiParse.date(date, ctx.getI18n());
     }
 
     private String money(BigDecimal amount, String currency, boolean signed) {

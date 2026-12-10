@@ -196,7 +196,7 @@ public final class TodoView extends JPanel implements NavigableView {
             return;
         }
         try {
-            LocalDate due = dueField.getText().isBlank() ? null : LocalDate.parse(dueField.getText().trim());
+            LocalDate due = UiParse.optionalDate(dueField, i18n);
             ctx.getTodoService().addPersonalTodo(
                     ctx.getSession().requireCurrentUser().id(),
                     titleField.getText(),

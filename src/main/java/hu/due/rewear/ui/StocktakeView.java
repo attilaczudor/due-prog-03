@@ -211,8 +211,7 @@ public final class StocktakeView extends JPanel implements NavigableView {
         if (code.isEmpty()) {
             return;
         }
-        BigDecimal weight = weightField.getText().isBlank()
-                ? null : new BigDecimal(weightField.getText().strip().replace(',', '.'));
+        BigDecimal weight = UiParse.optionalDecimal(weightField, ctx.getI18n());
         Count counted = service.count(current.id(), code, weight, damagedBox.isSelected(), null);
         scanField.setText("");
         weightField.setText("");
