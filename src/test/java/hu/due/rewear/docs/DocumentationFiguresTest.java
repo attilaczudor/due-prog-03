@@ -1,5 +1,6 @@
 package hu.due.rewear.docs;
 
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -51,17 +52,43 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * nothing and reads as an exemption:
  *
  * <pre>- Brought the reports up to date (42 tables, 131 tests). &lt;!-- figures:historical --&gt;</pre>
+ *
+ * <p>{@code docs/} is the maintainer's local workspace and is not tracked, so a fresh checkout has only the
+ * README and AGENTS.md. Everything that reads {@code docs/} runs when that folder is present and is skipped,
+ * saying why, when it is not. Inside a present {@code docs/} folder a missing document still fails.
  */
 class DocumentationFiguresTest {
 
-    /** Documents that describe the application as it is now. The pass history is not one of them. */
-    private static final List<String> CURRENT_DOCUMENTS = List.of(
+    /** The local documentation folder. Not tracked: present in the maintainer's workspace, absent in a clone. */
+    private static final Path LOCAL_DOCS = Path.of("docs");
+
+    private static final String NO_LOCAL_DOCS =
+            "docs/ is local workspace and is not in this checkout; only the tracked documents are checked";
+
+    /** Tracked documents that describe the application as it is now. */
+    private static final List<String> TRACKED_DOCUMENTS = List.of(
             "README.md",
-            "AGENTS.md",
+            "AGENTS.md");
+
+    /** Local documents that describe the application as it is now. The pass history is not one of them. */
+    private static final List<String> LOCAL_DOCUMENTS = List.of(
             "docs/HANDOVER.md",
             "docs/Projektterv.md",
             "docs/Programterv.md",
             "docs/Adatbazisterv.md");
+
+    private static boolean localDocsPresent() {
+        return Files.isDirectory(LOCAL_DOCS);
+    }
+
+    /** The documents to read: the tracked ones always, the local ones when {@code docs/} is here. */
+    private static List<String> currentDocuments() {
+        List<String> documents = new ArrayList<>(TRACKED_DOCUMENTS);
+        if (localDocsPresent()) {
+            documents.addAll(LOCAL_DOCUMENTS);
+        }
+        return documents;
+    }
 
     /** A line saying so is about the past on purpose, and is left alone. */
     private static final String HISTORICAL = "<!-- figures:historical -->";
@@ -257,13 +284,16 @@ class DocumentationFiguresTest {
                 StandardCharsets.UTF_8);
         truth.put("translationKeys", lines.stream().filter(l -> !l.isBlank()).count() - 1);
 
-        Matcher pass = Pattern.compile("(?m)^## Pass (\\d+)\\b")
-                .matcher(Files.readString(Path.of("docs/Optimization-Plan.md"), StandardCharsets.UTF_8));
-        long latest = 0;
-        while (pass.find()) {
-            latest = Math.max(latest, Long.parseLong(pass.group(1)));
+        // The pass history is a local document; without it there is no latest pass to hold anyone to.
+        if (localDocsPresent()) {
+            Matcher pass = Pattern.compile("(?m)^## Pass (\\d+)\\b")
+                    .matcher(Files.readString(Path.of("docs/Optimization-Plan.md"), StandardCharsets.UTF_8));
+            long latest = 0;
+            while (pass.find()) {
+                latest = Math.max(latest, Long.parseLong(pass.group(1)));
+            }
+            truth.put("latestPass", latest);
         }
-        truth.put("latestPass", latest);
         return truth;
     }
 
@@ -284,7 +314,7 @@ class DocumentationFiguresTest {
         List<String> wrong = new ArrayList<>();
         int checked = 0;
 
-        for (String name : CURRENT_DOCUMENTS) {
+        for (String name : currentDocuments()) {
             Path document = Path.of(name);
             assertTrue(Files.exists(document), name + " is listed as a current document and is not there");
             String[] lines = Files.readString(document, StandardCharsets.UTF_8).split("\n");
@@ -332,7 +362,7 @@ class DocumentationFiguresTest {
                 }
 
                 Matcher passes = PASSES.matcher(line);
-                while (passes.find()) {
+                while (truth.containsKey("latestPass") && passes.find()) {
                     String before = line.substring(0, passes.start()).stripTrailing().toLowerCase(Locale.ROOT);
                     if (before.endsWith("last") || before.endsWith("first") || before.endsWith("next")) {
                         continue;
@@ -342,7 +372,7 @@ class DocumentationFiguresTest {
                 }
 
                 Matcher afterPass = AFTER_PASS.matcher(line);
-                while (afterPass.find()) {
+                while (truth.containsKey("latestPass") && afterPass.find()) {
                     checked++;
                     compare(wrong, where, line, Long.parseLong(afterPass.group(1)), "as the latest pass",
                             truth.get("latestPass"));
@@ -350,7 +380,9 @@ class DocumentationFiguresTest {
             }
         }
 
-        assertTrue(checked > 15, "Expected the documents to be full of figures, found " + checked);
+        // The tracked documents alone quote only a handful of figures; with the local ones there are dozens.
+        int expected = localDocsPresent() ? 15 : 0;
+        assertTrue(checked > expected, "Expected the documents to be full of figures, found " + checked);
         assertTrue(wrong.isEmpty(), wrong.size() + " figure(s) in the documents no longer match the tree."
                 + " Correct the document, or mark the line " + HISTORICAL + " if it is about the past:\n  "
                 + String.join("\n  ", wrong));
@@ -373,6 +405,7 @@ class DocumentationFiguresTest {
      */
     @Test
     void theProgramDesignTestTableHasEveryTestClassWithItsCount() throws IOException {
+        Assumptions.assumeTrue(localDocsPresent(), NO_LOCAL_DOCS);
         Map<String, Long> actual = testsByClass();
         Matcher row = Pattern.compile("(?m)^\\|\\s*`(\\w+Test)`\\s*\\|\\s*(\\d+)\\s*\\|")
                 .matcher(Files.readString(Path.of("docs/Programterv.md"), StandardCharsets.UTF_8));
@@ -415,9 +448,11 @@ class DocumentationFiguresTest {
         List<String> broken = new ArrayList<>();
         List<Path> documents = new ArrayList<>(List.of(
                 Path.of("README.md"), Path.of("AGENTS.md"), Path.of("CLAUDE.md")));
-        try (Stream<Path> files = Files.walk(Path.of("docs"))) {
-            documents.addAll(files.filter(Files::isRegularFile)
-                    .filter(f -> f.toString().endsWith(".md")).sorted().toList());
+        if (localDocsPresent()) {
+            try (Stream<Path> files = Files.walk(LOCAL_DOCS)) {
+                documents.addAll(files.filter(Files::isRegularFile)
+                        .filter(f -> f.toString().endsWith(".md")).sorted().toList());
+            }
         }
 
         for (Path document : documents) {
@@ -473,11 +508,16 @@ class DocumentationFiguresTest {
      */
     @Test
     void theDocumentsANewSessionStartsFromAreThere() throws IOException {
-        for (String name : List.of("docs/HANDOVER.md", "docs/Optimization-Plan.md", "README.md", "AGENTS.md")) {
-            Path document = Path.of(name);
-            assertTrue(Files.exists(document), name + " is missing");
-            assertTrue(Files.readString(document, StandardCharsets.UTF_8).strip().length() > 500,
-                    name + " is too short to be the document it claims to be");
+        for (String name : List.of("README.md", "AGENTS.md")) {
+            assertSubstantial(Path.of(name));
+        }
+        assertTrue(Files.readString(Path.of("README.md"), StandardCharsets.UTF_8)
+                        .contains("docs/HANDOVER.md"),
+                "The README points a newcomer at the handover");
+
+        Assumptions.assumeTrue(localDocsPresent(), NO_LOCAL_DOCS);
+        for (String name : List.of("docs/HANDOVER.md", "docs/Optimization-Plan.md")) {
+            assertSubstantial(Path.of(name));
         }
         Path handoversDir = Path.of("docs/handovers");
         assertTrue(Files.isDirectory(handoversDir), "docs/handovers directory is missing");
@@ -488,8 +528,11 @@ class DocumentationFiguresTest {
             assertTrue(names.stream().anyMatch(n -> n.matches("\\d{4}-\\d{2}-\\d{2}-[a-z]-working-\\d{2}\\.md")),
                     "Expected at least one active working document in docs/handovers: " + names);
         }
-        assertTrue(Files.readString(Path.of("README.md"), StandardCharsets.UTF_8)
-                        .contains("docs/HANDOVER.md"),
-                "The README points a newcomer at the handover");
+    }
+
+    private static void assertSubstantial(Path document) throws IOException {
+        assertTrue(Files.exists(document), document + " is missing");
+        assertTrue(Files.readString(document, StandardCharsets.UTF_8).strip().length() > 500,
+                document + " is too short to be the document it claims to be");
     }
 }
