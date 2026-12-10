@@ -37,6 +37,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -67,17 +68,26 @@ class WarehouseRefreshTest {
     void notificationsRetainTheSelectedRecordWhenAnotherArrives() throws Exception {
         var notices = ctx.getNotificationService();
         notices.notifyUser(managerId, AppNotification.CAT_SYSTEM, "Current alert", "Read this", null);
+        var viewRef = new AtomicReference<NotificationsView>();
+        var tableRef = new AtomicReference<JTable>();
         SwingUtilities.invokeAndWait(() -> {
             var view = new NotificationsView(ctx, null);
+            viewRef.set(view);
             view.refreshData();
+        });
+        AsyncUiRunner.awaitPending();
+        SwingUtilities.invokeAndWait(() -> {
+            var view = viewRef.get();
             var table = tableContaining(view, 2, "Current alert");
+            tableRef.set(table);
             table.getRowSorter().toggleSortOrder(2);
             select(table, 2, "Current alert");
 
             notices.notifyUser(managerId, AppNotification.CAT_SYSTEM, "Another alert", "Read after", null);
             view.refreshData();
-            assertEquals(List.of("Current alert"), selectedText(table, 2));
         });
+        AsyncUiRunner.awaitPending();
+        SwingUtilities.invokeAndWait(() -> assertEquals(List.of("Current alert"), selectedText(tableRef.get(), 2)));
     }
 
     @Test
@@ -87,30 +97,46 @@ class WarehouseRefreshTest {
         var orders = ctx.getOrderService();
         long customer = ctx.getCustomerDao().findAll(true).get(0).id();
         var order = orders.createOrder(customer, "Refresh example", managerId);
+        var viewRef = new AtomicReference<TodoView>();
+        var systemRef = new AtomicReference<JTable>();
+        var privateRef = new AtomicReference<JTable>();
+        var beforeRef = new AtomicReference<String>();
         SwingUtilities.invokeAndWait(() -> {
             var view = new TodoView(ctx, null);
+            viewRef.set(view);
             view.refreshData();
+        });
+        AsyncUiRunner.awaitPending();
+        SwingUtilities.invokeAndWait(() -> {
+            var view = viewRef.get();
             var system = tableContaining(view, 2, order.orderNumber());
             var privateTasks = tableContaining(view, 2, "Check the dock");
+            systemRef.set(system);
+            privateRef.set(privateTasks);
             select(system, 2, order.orderNumber());
             select(privateTasks, 2, "Check the dock");
 
-            String before = selectedText(system, 2).get(0);
+            beforeRef.set(selectedText(system, 2).get(0));
             orders.markCustomerArrived(order.id());
             todos.addPersonalTodo(managerId, "An unrelated task", "HIGH", null);
             view.refreshData();
-
-            var refreshed = selectedText(system, 2);
+        });
+        AsyncUiRunner.awaitPending();
+        SwingUtilities.invokeAndWait(() -> {
+            var refreshed = selectedText(systemRef.get(), 2);
             assertEquals(1, refreshed.size());
             assertTrue(refreshed.get(0).contains(order.orderNumber()));
-            assertFalse(before.equals(refreshed.get(0)), "The same order now has a different summary");
-            assertEquals(List.of("Check the dock"), selectedText(privateTasks, 2));
+            assertFalse(beforeRef.get().equals(refreshed.get(0)), "The same order now has a different summary");
+            assertEquals(List.of("Check the dock"), selectedText(privateRef.get(), 2));
 
             orders.cancelOrder(order.id(), managerId);
             todos.deletePersonalTodo(personal);
-            view.refreshData();
-            assertEquals(List.of(), selectedText(system, 2));
-            assertEquals(List.of(), selectedText(privateTasks, 2));
+            viewRef.get().refreshData();
+        });
+        AsyncUiRunner.awaitPending();
+        SwingUtilities.invokeAndWait(() -> {
+            assertEquals(List.of(), selectedText(systemRef.get(), 2));
+            assertEquals(List.of(), selectedText(privateRef.get(), 2));
         });
     }
 
@@ -119,18 +145,28 @@ class WarehouseRefreshTest {
         var station = location(LocationType.OPERATOR_STATION);
         var shelf = location(LocationType.STORAGE);
         var packages = packagesAt(station);
+        var viewRef = new AtomicReference<TransportView>();
+        var tableRef = new AtomicReference<JTable>();
         SwingUtilities.invokeAndWait(() -> {
             var view = new TransportView(ctx, TransportView.Mode.PUTAWAY);
+            viewRef.set(view);
             view.refreshData();
+        });
+        AsyncUiRunner.awaitPending();
+        SwingUtilities.invokeAndWait(() -> {
+            var view = viewRef.get();
             var table = tableContaining(view, 1, packages.get(0).qrCode());
+            tableRef.set(table);
             table.getRowSorter().toggleSortOrder(1);
             select(table, 1, packages.get(0).qrCode());
             select(table, 1, packages.get(1).qrCode());
 
             ctx.getInventoryService().relocatePackage(packages.get(0).id(), shelf.id(), "Put away", managerId);
             view.refreshData();
-            assertEquals(List.of(packages.get(1).qrCode()), selectedText(table, 1));
         });
+        AsyncUiRunner.awaitPending();
+        SwingUtilities.invokeAndWait(() ->
+                assertEquals(List.of(packages.get(1).qrCode()), selectedText(tableRef.get(), 1)));
     }
 
     @Test
@@ -184,6 +220,7 @@ class WarehouseRefreshTest {
             assertEquals(packages.get(1).qrCode(), outgoing.get(0).move().packageQr());
             assertEquals(forklift.username(), outgoing.get(0).move().actorUsername());
         });
+        AsyncUiRunner.awaitPending();
     }
 
     @Test
@@ -211,6 +248,7 @@ class WarehouseRefreshTest {
                     assertEquals(lower, qr.getText());
                     paintDuplicateWarning(view, language);
                 });
+                AsyncUiRunner.awaitPending();
             }
         } finally {
             i18n.setLanguage("en");
@@ -309,10 +347,18 @@ class WarehouseRefreshTest {
         var staying = orders.createOrder(customer, "Still assigned", managerId);
         orders.addPackageToOrder(leaving.id(), packages.get(0).id(), BigDecimal.TEN, managerId);
         orders.addPackageToOrder(staying.id(), packages.get(1).id(), BigDecimal.TEN, managerId);
+        var viewRef = new AtomicReference<TransportView>();
+        var tableRef = new AtomicReference<JTable>();
         SwingUtilities.invokeAndWait(() -> {
             var view = new TransportView(ctx, TransportView.Mode.STAGING);
+            viewRef.set(view);
             view.refreshData();
+        });
+        AsyncUiRunner.awaitPending();
+        SwingUtilities.invokeAndWait(() -> {
+            var view = viewRef.get();
             var table = tableContaining(view, 2, packages.get(0).qrCode());
+            tableRef.set(table);
             table.getRowSorter().toggleSortOrder(2);
             select(table, 2, packages.get(0).qrCode());
             select(table, 2, packages.get(1).qrCode());
@@ -321,8 +367,10 @@ class WarehouseRefreshTest {
             var replacement = orders.createOrder(customer, "New assignment", managerId);
             orders.addPackageToOrder(replacement.id(), packages.get(0).id(), BigDecimal.TEN, managerId);
             view.refreshData();
-            assertEquals(List.of(packages.get(1).qrCode()), selectedText(table, 2));
         });
+        AsyncUiRunner.awaitPending();
+        SwingUtilities.invokeAndWait(() ->
+                assertEquals(List.of(packages.get(1).qrCode()), selectedText(tableRef.get(), 2)));
     }
 
     @Test
@@ -339,14 +387,23 @@ class WarehouseRefreshTest {
             long reason = downtime.reasons(true).get(0).id();
             long first = downtime.log(null, null, null, date.atTime(8, 0), date.atTime(8, 15), reason, "First stoppage");
             downtime.log(null, null, null, date.atTime(9, 0), date.atTime(9, 15), reason, "Another stoppage");
+            var viewRef = new AtomicReference<SortingView>();
+            var tableRef = new AtomicReference<JTable>();
+            SwingUtilities.invokeAndWait(() -> viewRef.set(new SortingView(ctx)));
+            AsyncUiRunner.awaitPending();
             SwingUtilities.invokeAndWait(() -> {
-                var view = new SortingView(ctx);
+                var view = viewRef.get();
                 var table = tableContaining(view, 10, "First stoppage");
+                tableRef.set(table);
                 if (table.getRowSorter() != null) table.getRowSorter().toggleSortOrder(10);
                 select(table, 10, "First stoppage");
                 table.getColumnModel().getColumn(10).setPreferredWidth(241);
 
                 view.refreshData();
+            });
+            AsyncUiRunner.awaitPending();
+            SwingUtilities.invokeAndWait(() -> {
+                var table = tableRef.get();
                 assertEquals(List.of("First stoppage"), selectedText(table, 10));
                 assertEquals(241, table.getColumnModel().getColumn(10).getPreferredWidth());
 
@@ -356,10 +413,12 @@ class WarehouseRefreshTest {
                         statement.executeUpdate();
                     }
                 });
-                view.refreshData();
-                assertEquals(List.of(), selectedText(table, 10));
+                viewRef.get().refreshData();
             });
+            AsyncUiRunner.awaitPending();
+            SwingUtilities.invokeAndWait(() -> assertEquals(List.of(), selectedText(tableRef.get(), 10)));
         } finally {
+            AsyncUiRunner.awaitPending();
             BusinessClock.resetForTesting();
         }
     }

@@ -880,7 +880,7 @@ public final class MainFrame extends JFrame implements LanguageChangeListener, T
         if (currentViewKey != null && views.containsKey(currentViewKey)) {
             switch (currentViewKey) {
                 case VIEW_NOTIFICATIONS, VIEW_SORTING, VIEW_TODO, VIEW_PUTAWAY, VIEW_STAGING, VIEW_EMAIL, VIEW_MESSAGES ->
-                        views.get(currentViewKey).refreshData();
+                        views.get(currentViewKey).refreshDataInBackground();
                 default -> { }
             }
         }

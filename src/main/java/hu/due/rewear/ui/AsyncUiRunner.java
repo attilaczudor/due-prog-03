@@ -4,16 +4,19 @@ import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import java.awt.Component;
 import java.awt.Cursor;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
@@ -27,20 +30,40 @@ public final class AsyncUiRunner {
 
     private static final Map<String, AtomicLong> GENERATIONS = new ConcurrentHashMap<>();
     private static final Set<SwingWorker<?, ?>> IN_FLIGHT = ConcurrentHashMap.newKeySet();
+    private static final Map<Component, AtomicInteger> WAIT_DEPTH = Collections.synchronizedMap(new WeakHashMap<>());
 
     private AsyncUiRunner() {
     }
 
     static void awaitPending() {
-        for (SwingWorker<?, ?> worker : List.copyOf(IN_FLIGHT)) {
-            try {
-                worker.get(5, TimeUnit.SECONDS);
-            } catch (InterruptedException ie) {
-                Thread.currentThread().interrupt();
-                return;
-            } catch (ExecutionException | CancellationException | TimeoutException ignored) {
-                // Worker finished or was cancelled; continue awaiting any remaining tasks.
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (!IN_FLIGHT.isEmpty() && System.nanoTime() < deadline) {
+            for (SwingWorker<?, ?> worker : List.copyOf(IN_FLIGHT)) {
+                try {
+                    long remainingMs = Math.max(1L, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()));
+                    worker.get(remainingMs, TimeUnit.MILLISECONDS);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    return;
+                } catch (ExecutionException | CancellationException | TimeoutException ignored) {
+                    // Worker finished or was cancelled; continue awaiting any remaining tasks.
+                }
             }
+            flushEdt();
+        }
+        flushEdt();
+    }
+
+    private static void flushEdt() {
+        if (SwingUtilities.isEventDispatchThread()) {
+            return;
+        }
+        try {
+            SwingUtilities.invokeAndWait(() -> { });
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+        } catch (java.lang.reflect.InvocationTargetException ignored) {
+            // No-op runnable cannot throw.
         }
     }
 
@@ -54,17 +77,11 @@ public final class AsyncUiRunner {
         SwingWorker<T, Void> worker = new SwingWorker<>() {
             @Override
             protected T doInBackground() throws Exception {
-                try {
-                    return backgroundWork.call();
-                } finally {
-                    IN_FLIGHT.remove(this);
-                }
+                return backgroundWork.call();
             }
 
             @Override
             protected void done() {
-                IN_FLIGHT.remove(this);
-                setWaitCursor(owner, false);
                 try {
                     T result = get();
                     if (onSuccess != null) {
@@ -77,6 +94,9 @@ public final class AsyncUiRunner {
                     if (onError != null) {
                         onError.accept(cause);
                     }
+                } finally {
+                    setWaitCursor(owner, false);
+                    IN_FLIGHT.remove(this);
                 }
             }
         };
@@ -102,21 +122,15 @@ public final class AsyncUiRunner {
         SwingWorker<T, Void> worker = new SwingWorker<>() {
             @Override
             protected T doInBackground() throws Exception {
-                try {
-                    return backgroundWork.call();
-                } finally {
-                    IN_FLIGHT.remove(this);
-                }
+                return backgroundWork.call();
             }
 
             @Override
             protected void done() {
-                IN_FLIGHT.remove(this);
-                if (counter.get() != myGen) {
-                    return; // Superseded by a newer request for the same key
-                }
-                setWaitCursor(owner, false);
                 try {
+                    if (counter.get() != myGen) {
+                        return; // Superseded by a newer request for the same key
+                    }
                     T result = get();
                     if (onSuccess != null) {
                         onSuccess.accept(result);
@@ -128,6 +142,9 @@ public final class AsyncUiRunner {
                     if (onError != null) {
                         onError.accept(cause);
                     }
+                } finally {
+                    setWaitCursor(owner, false);
+                    IN_FLIGHT.remove(this);
                 }
             }
         };
@@ -139,8 +156,22 @@ public final class AsyncUiRunner {
         if (owner == null) {
             return;
         }
-        Runnable task = () -> owner.setCursor(Cursor.getPredefinedCursor(
-                waiting ? Cursor.WAIT_CURSOR : Cursor.DEFAULT_CURSOR));
+        Runnable task = () -> {
+            AtomicInteger depth;
+            synchronized (WAIT_DEPTH) {
+                depth = WAIT_DEPTH.computeIfAbsent(owner, k -> new AtomicInteger(0));
+            }
+            if (waiting) {
+                if (depth.incrementAndGet() == 1) {
+                    owner.setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+                }
+            } else {
+                int remaining = depth.updateAndGet(v -> Math.max(0, v - 1));
+                if (remaining == 0) {
+                    owner.setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
+                }
+            }
+        };
         if (SwingUtilities.isEventDispatchThread()) {
             task.run();
         } else {

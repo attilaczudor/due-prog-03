@@ -332,6 +332,7 @@ class DialogWalkthroughTest {
                     view.refreshData();
                     viewRef.set(view);
                 });
+                AsyncUiRunner.awaitPending();
                 Inspection seen = openAndInspect("pick-list-" + language, () -> viewRef.get().showPickList());
                 assertTrue(seen.enabledButtons().size() > 1,
                         "The " + language + " preview should offer its actions: " + seen.enabledButtons());

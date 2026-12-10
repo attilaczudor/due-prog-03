@@ -740,8 +740,56 @@ final class SortingView extends JPanel implements NavigableView {
                 JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION;
     }
 
-    @Override public void refreshData() {
-        Workspace state = service.workspace(day);
+    private record SortingSnapshot(
+            Workspace workspace,
+            List<hu.due.rewear.model.PurchaseLot> purchases,
+            hu.due.rewear.service.GradeYieldService.Report yieldReport,
+            List<hu.due.rewear.model.DowntimeEvent> downtimeEvents,
+            hu.due.rewear.service.DowntimeService.Report downtimeReport) {
+    }
+
+    @Override
+    public void refreshData() {
+        loadAsync(false);
+    }
+
+    @Override
+    public void refreshDataInBackground() {
+        loadAsync(true);
+    }
+
+    private void loadAsync(boolean background) {
+        if (!ctx.getSession().isAuthenticated()) {
+            return;
+        }
+        LocalDate targetDay = day;
+        var targetYieldScope = yieldScope;
+        var targetDownScope = downScope;
+        RoleCode role = ctx.getSession().requireCurrentUser().roleCode();
+        boolean loadYield = role.runsProduction();
+        boolean loadDowntime = role.runsProduction() || role == RoleCode.SORTER;
+
+        AsyncUiRunner.runLatest("async:sorting", background ? null : this, () -> {
+            Workspace state = service.workspace(targetDay);
+            var purchaseRows = ctx.getPurchaseLotService().all();
+            var cascade = loadYield ? ctx.getGradeYieldService().report(targetYieldScope) : null;
+            var events = loadDowntime ? downtime().events(targetDownScope) : List.<hu.due.rewear.model.DowntimeEvent>of();
+            var stopped = loadDowntime ? downtime().report(targetDownScope) : null;
+            return new SortingSnapshot(state, purchaseRows, cascade, events, stopped);
+        }, snap -> {
+            if (!ctx.getSession().isAuthenticated()) {
+                return;
+            }
+            applySnapshot(snap);
+        }, ex -> {
+            if (!background) {
+                UiErrors.show(this, ex, ctx.getI18n());
+            }
+        });
+    }
+
+    private void applySnapshot(SortingSnapshot snap) {
+        Workspace state = snap.workspace();
         requests.set(state.requests(), row -> new Object[]{row.id(), requestStatus(row), row.sorter(), row.team(), row.driver(),
                 dash(kg(row.requestedGrams())), kg(row.deliveredGrams()), kg(row.processedGrams()), kg(row.outputGrams()),
                 kg(row.processedGrams() == null ? null : row.deliveredGrams() - row.processedGrams()),
@@ -753,7 +801,7 @@ final class SortingView extends JPanel implements NavigableView {
         lots.set(state.lots(), row -> new Object[]{row.reference(), dash(row.material()), dash(row.sourceArea()),
                 row.stored() ? row.locationCode() : t("sorting.lot.awaiting_storage"),
                 amount(row.availableGrams()), amount(row.receivedGrams()), time(row.receivedAt())});
-        purchases.set(ctx.getPurchaseLotService().all(), row -> new Object[]{row.reference(),
+        purchases.set(snap.purchases(), row -> new Object[]{row.reference(),
                 dash(row.supplierName()), row.originCountry(),
                 t("purchase.channel." + row.collectionChannel().name().toLowerCase(java.util.Locale.ROOT)),
                 t("purchase.status." + row.legalStatus().name().toLowerCase(java.util.Locale.ROOT)),
@@ -761,8 +809,8 @@ final class SortingView extends JPanel implements NavigableView {
                 hu.due.rewear.util.FormatUtil.stripZeros(row.purchasePricePerKg()) + " " + row.currency(),
                 hu.due.rewear.util.FormatUtil.stripZeros(row.totalCost()) + " " + row.currency(),
                 dash(row.assessedByName())});
-        if (ctx.getSession().getCurrentUser().map(u -> u.roleCode().runsProduction()).orElse(false)) {
-            var cascade = ctx.getGradeYieldService().report(yieldScope);
+        if (snap.yieldReport() != null) {
+            var cascade = snap.yieldReport();
             yield.set(cascade.lines(), row -> new Object[]{
                     row.isResidue() ? t("yield.residue") : row.code() + " · " + row.name(),
                     money(row.kg()), money(row.sharePercent()) + "%",
@@ -779,10 +827,9 @@ final class SortingView extends JPanel implements NavigableView {
                       + (cascade.baselineName() == null ? " · " + t("yield.no_baseline")
                          : " · " + t("yield.baseline") + ": " + cascade.baselineName()));
         }
-        RoleCode role = ctx.getSession().requireCurrentUser().roleCode();
-        if (role.runsProduction() || role == RoleCode.SORTER) {
+        if (snap.downtimeReport() != null) {
             String language = ctx.getI18n().getActiveLanguage();
-            stoppages.set(downtime().events(downScope), row -> new Object[]{
+            stoppages.set(snap.downtimeEvents(), row -> new Object[]{
                     row.workDay().toString(), row.scopeLabel(),
                     row.reasonCode() == null ? t("downtime.running")
                             : row.reasonCode() + " · " + row.reasonName(language),
@@ -795,7 +842,7 @@ final class SortingView extends JPanel implements NavigableView {
                     Boolean.TRUE.equals(row.attributable()) ? t("downtime.attributable.yes")
                             : t("downtime.attributable.no"),
                     dash(row.note()), dash(row.openedByName())});
-            var stopped = downtime().report(downScope);
+            var stopped = snap.downtimeReport();
             var availability = stopped.availabilityPercent();
             downSummary.setText(stopped.isEmpty() ? t("downtime.nothing_logged")
                     : t("downtime.stopped") + ": " + stopped.stoppedMinutes() + " " + t("downtime.min")

@@ -47,6 +47,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -100,6 +101,14 @@ public final class OrdersView extends JPanel implements NavigableView {
 
     private List<Order> orders = List.of();
     private List<OrderItem> currentItems = List.of();
+    private List<CurrencyDef> activeCurrencies = List.of();
+    private Map<String, Integer> decimalsByCurrency = Map.of();
+
+    private record OrdersSnapshot(
+            List<Order> orders,
+            List<CurrencyDef> currencies,
+            Map<String, Integer> decimals
+    ) {}
 
     private record StatusStepOption(OrderStatus status, String label) {
         @Override
@@ -355,8 +364,7 @@ public final class OrdersView extends JPanel implements NavigableView {
             created.set(ctx.getOrderService().createScheduledOrder(chosen.id(), chosenCur,
                     UiParse.date(delivery, i18n), ctx.getSession().requireCurrentUser().id()));
         }) && created.get() != null) {
-            refreshDataSelecting(created.get().id());
-            requestedProductsBtn.doClick(0);
+            loadOrdersAsync(created.get().id(), () -> requestedProductsBtn.doClick(0));
         }
     }
 
@@ -369,10 +377,9 @@ public final class OrdersView extends JPanel implements NavigableView {
         var path = chooser.getSelectedFile().toPath();
         long actor = ctx.getSession().requireCurrentUser().id();
         AsyncUiRunner.run(this, () -> hu.due.rewear.service.WebshopOrderFile.importOrder(
-                path, ctx.getDictionaryDao(), ctx.getOrderService(), actor), order -> {
-            refreshDataSelecting(order.id());
-            requestedProductsBtn.doClick(0);
-        }, error -> UiErrors.show(this, error, i18n));
+                path, ctx.getDictionaryDao(), ctx.getOrderService(), actor), order ->
+                loadOrdersAsync(order.id(), () -> requestedProductsBtn.doClick(0)),
+                error -> UiErrors.show(this, error, i18n));
     }
 
     private void handleChangeOrderCurrency() {
@@ -612,12 +619,16 @@ public final class OrdersView extends JPanel implements NavigableView {
     }
 
     private void renderSelectedOrder() {
+        renderSelectedOrder(true);
+    }
+
+    private void renderSelectedOrder(boolean reloadItems) {
         I18nManager i18n = ctx.getI18n();
         String lang = i18n.getActiveLanguage();
         Order order = getSelectedOrder();
-        itemsModel.setRowCount(0);
 
         if (order == null) {
+            itemsModel.setRowCount(0);
             currentItems = List.of();
             orderHeaderTitle.setText("—");
             orderStatusTag.setText(" ");
@@ -628,7 +639,7 @@ public final class OrdersView extends JPanel implements NavigableView {
         }
 
         String cur = order.effectiveCurrencyCode();
-        int dec = ctx.getFinanceConfigDao().decimalPlacesFor(cur);
+        int dec = decimalsByCurrency.getOrDefault(cur, CurrencyDef.defaultDecimalsFor(cur));
         orderHeaderTitle.setText(order.orderNumber() + " // " + order.customerName());
         orderStatusTag.setText(i18n.t("status.order." + order.status().name()).toUpperCase());
         BrutalistStyle.styleBoxedTag(orderStatusTag, order.status() == OrderStatus.SHIPPED || order.status() == OrderStatus.PACKING);
@@ -637,7 +648,7 @@ public final class OrdersView extends JPanel implements NavigableView {
         syncingCurrencyCombo = true;
         orderCurrencyCombo.removeAllItems();
         boolean hasCur = false;
-        for (CurrencyDef c : ctx.getFinanceConfigDao().findCurrencies(true)) {
+        for (CurrencyDef c : activeCurrencies) {
             orderCurrencyCombo.addItem(c.code());
             if (c.code().equalsIgnoreCase(cur)) hasCur = true;
         }
@@ -662,8 +673,32 @@ public final class OrdersView extends JPanel implements NavigableView {
                         + assignInfo
         );
 
-        currentItems = ctx.getOrderItemDao().findByOrderId(order.id());
-        for (OrderItem item : currentItems) {
+        boolean editable = order.status() == OrderStatus.DRAFT || order.status() == OrderStatus.PACKING;
+        setEditButtonsEnabled(editable, true);
+
+        if (!reloadItems) {
+            renderItemsTable(currentItems, lang, dec);
+            return;
+        }
+        long orderId = order.id();
+        itemsModel.setRowCount(0);
+        currentItems = List.of();
+        AsyncUiRunner.runLatest("async:order_items", null,
+                () -> ctx.getOrderItemDao().findByOrderId(orderId),
+                items -> {
+                    Order selected = getSelectedOrder();
+                    if (selected == null || selected.id() != orderId) {
+                        return;
+                    }
+                    currentItems = items;
+                    renderItemsTable(items, ctx.getI18n().getActiveLanguage(), dec);
+                },
+                error -> UiErrors.show(this, error, ctx.getI18n()));
+    }
+
+    private void renderItemsTable(List<OrderItem> items, String lang, int dec) {
+        itemsModel.setRowCount(0);
+        for (OrderItem item : items) {
             itemsModel.addRow(new Object[]{
                     item.packageQrCode(),
                     item.localizedSummary(lang),
@@ -672,9 +707,6 @@ public final class OrdersView extends JPanel implements NavigableView {
                     CurrencyDef.formatNumeric(item.lineTotal(), dec)
             });
         }
-
-        boolean editable = order.status() == OrderStatus.DRAFT || order.status() == OrderStatus.PACKING;
-        setEditButtonsEnabled(editable, true);
     }
 
     private void setEditButtonsEnabled(boolean editable, boolean hasOrder) {
@@ -695,20 +727,13 @@ public final class OrdersView extends JPanel implements NavigableView {
     }
 
     private void refreshDataSelecting(long orderId) {
-        refreshData();
-        for (int i = 0; i < orders.size(); i++) {
-            if (orders.get(i).id() == orderId) {
-                TableSorting.selectModelRow(ordersTable, i);
-                break;
-            }
-        }
-        renderSelectedOrder();
+        loadOrdersAsync(orderId, null);
     }
 
     @Override
     public void applyTheme() {
         applyBrutalistTheme();
-        renderSelectedOrder();
+        renderSelectedOrder(false);
     }
 
     public void applyBrutalistTheme() {
@@ -741,33 +766,50 @@ public final class OrdersView extends JPanel implements NavigableView {
 
     @Override
     public void refreshData() {
-        I18nManager i18n = ctx.getI18n();
-        Order prev = getSelectedOrder();
-        Long prevId = prev != null ? prev.id() : null;
+        loadOrdersAsync(null, null);
+    }
 
-        orders = ctx.getOrderDao().findAll();
-        ordersModel.setRowCount(0);
-        int selectRow = -1;
-        for (int i = 0; i < orders.size(); i++) {
-            Order o = orders.get(i);
-            ordersModel.addRow(new Object[]{
-                    o.orderNumber(),
-                    o.customerName(),
-                    i18n.t("status.order." + o.status().name()).toUpperCase(),
-                    o.deliveryDate(),
-                    FormatUtil.stripZeros(o.totalWeightKg()) + " kg",
-                    CurrencyDef.formatAmount(o.totalPrice(), o.effectiveCurrencyCode(), o.currencyDecimals())
-            });
-            if (prevId != null && o.id() == prevId) {
-                selectRow = i;
+    private void loadOrdersAsync(Long explicitSelectId, Runnable afterSelect) {
+        Order prev = getSelectedOrder();
+        Long targetId = explicitSelectId != null ? explicitSelectId : (prev != null ? prev.id() : null);
+
+        AsyncUiRunner.runLatest("async:orders", this, () -> {
+            List<Order> loadedOrders = ctx.getOrderDao().findAll();
+            List<CurrencyDef> currencies = ctx.getFinanceConfigDao().findCurrencies(true);
+            Map<String, Integer> decimals = ctx.getFinanceConfigDao().decimalPlacesMap();
+            return new OrdersSnapshot(loadedOrders, currencies, decimals);
+        }, snap -> {
+            I18nManager i18n = ctx.getI18n();
+            orders = snap.orders();
+            activeCurrencies = snap.currencies();
+            decimalsByCurrency = snap.decimals();
+
+            ordersModel.setRowCount(0);
+            int selectRow = -1;
+            for (int i = 0; i < orders.size(); i++) {
+                Order o = orders.get(i);
+                ordersModel.addRow(new Object[]{
+                        o.orderNumber(),
+                        o.customerName(),
+                        i18n.t("status.order." + o.status().name()).toUpperCase(),
+                        o.deliveryDate(),
+                        FormatUtil.stripZeros(o.totalWeightKg()) + " kg",
+                        CurrencyDef.formatAmount(o.totalPrice(), o.effectiveCurrencyCode(), o.currencyDecimals())
+                });
+                if (targetId != null && o.id() == targetId) {
+                    selectRow = i;
+                }
             }
-        }
-        if (selectRow >= 0) {
-            TableSorting.selectModelRow(ordersTable, selectRow);
-        } else if (!orders.isEmpty()) {
-            ordersTable.setRowSelectionInterval(0, 0);
-        }
-        renderSelectedOrder();
+            if (selectRow >= 0) {
+                TableSorting.selectModelRow(ordersTable, selectRow);
+            } else if (!orders.isEmpty()) {
+                ordersTable.setRowSelectionInterval(0, 0);
+            }
+            renderSelectedOrder(true);
+            if (afterSelect != null) {
+                afterSelect.run();
+            }
+        }, error -> UiErrors.show(this, error, ctx.getI18n()));
     }
 
     @Override

@@ -21,6 +21,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -176,10 +177,16 @@ class UiParseTest {
             User manager = ctx.getUserDao().findByUsername("manager").orElseThrow();
             ctx.getSession().login(manager);
 
+            var handoverRef = new AtomicReference<HandoverView>();
             SwingUtilities.invokeAndWait(() -> {
                 HandoverView handover = new HandoverView(ctx);
+                handoverRef.set(handover);
                 handover.pinShiftForTest("2026.11.26.", "MORNING");
                 handover.refreshData();
+            });
+            AsyncUiRunner.awaitPending();
+            SwingUtilities.invokeAndWait(() -> {
+                HandoverView handover = handoverRef.get();
                 assertTrue(handover.feedbackText().isBlank(),
                         "Hungarian dotted date should not trigger a warning: " + handover.feedbackText());
 
@@ -191,6 +198,7 @@ class UiParseTest {
                         "Expected Hungarian validation message, got: " + handover.feedbackText());
             });
         } finally {
+            AsyncUiRunner.awaitPending();
             i18n.loadBundledDefault();
             i18n.setLanguage("en");
         }

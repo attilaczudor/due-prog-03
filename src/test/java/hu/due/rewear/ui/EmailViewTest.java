@@ -17,6 +17,7 @@ import java.awt.Container;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -37,9 +38,15 @@ class EmailViewTest {
         String subject = "<html><b>Plain subject & details</b>";
         ctx.getEmailService().simulateIncomingExternalEmail(user, address, subject, "Message body");
 
+        var viewRef = new AtomicReference<EmailView>();
         SwingUtilities.invokeAndWait(() -> {
             var view = new EmailView(ctx);
+            viewRef.set(view);
             view.refreshData();
+        });
+        AsyncUiRunner.awaitPending();
+        SwingUtilities.invokeAndWait(() -> {
+            var view = viewRef.get();
             var components = componentsIn(view);
             var table = components.stream().filter(JTable.class::isInstance)
                     .map(JTable.class::cast).findFirst().orElseThrow();

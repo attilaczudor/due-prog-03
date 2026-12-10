@@ -211,6 +211,16 @@ class ScreenWalkthroughTest {
                         try {
                             frame.navigateTo(module.viewKey());
                             actualView.set(frame.currentViewKey());
+                        } catch (Throwable t) {
+                            failure.set(t);
+                        }
+                    });
+                    AsyncUiRunner.awaitPending();
+                    SwingUtilities.invokeAndWait(() -> {
+                        if (failure.get() != null) {
+                            return;
+                        }
+                        try {
                             frame.validate();
                             BufferedImage image = paint(frame);
                             ink.set(inkFraction(image));
@@ -232,6 +242,7 @@ class ScreenWalkthroughTest {
                     }
                 }
             } finally {
+                AsyncUiRunner.awaitPending();
                 SwingUtilities.invokeAndWait(frame::dispose);
             }
             ctx.getSession().logout();
@@ -376,27 +387,38 @@ class ScreenWalkthroughTest {
         var alert = ctx.getNotificationService().listForUser(incoming.id(), 150).stream()
                 .filter(n -> hu.due.rewear.service.ShiftHandoverService.targetFor(older).equals(n.targetView()))
                 .findFirst().orElseThrow();
-        SwingUtilities.invokeAndWait(() -> {
-            var frame = new MainFrame(ctx, () -> { });
-            frame.setSize(WIDTH, HEIGHT);
-            frame.addNotify();
-            try {
+        var frameRef = new AtomicReference<MainFrame>();
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                var frame = new MainFrame(ctx, () -> { });
+                frame.setSize(WIDTH, HEIGHT);
+                frame.addNotify();
+                frameRef.set(frame);
                 frame.navigateTo(alert.targetView());
-                assertFalse(handovers.findById(older).orElseThrow().acknowledged(), "Opening the alert does not sign");
-                JButton sign = findSignButton(frame.getContentPane(), i18n.t("handover.pick_up"));
-                assertTrue(sign != null && sign.isEnabled());
-                sign.doClick();
-                assertEquals(incoming.id(), handovers.findById(older).orElseThrow().acknowledgedBy());
-                if (System.getProperty("shot.dir") != null) {
-                    ImageIO.write(paint(frame), "png",
-                            Path.of(System.getProperty("shot.dir"), "shift-handover-signed.png").toFile());
+            });
+            AsyncUiRunner.awaitPending();
+            SwingUtilities.invokeAndWait(() -> {
+                var frame = frameRef.get();
+                try {
+                    assertFalse(handovers.findById(older).orElseThrow().acknowledged(), "Opening the alert does not sign");
+                    JButton sign = findSignButton(frame.getContentPane(), i18n.t("handover.pick_up"));
+                    assertTrue(sign != null && sign.isEnabled());
+                    sign.doClick();
+                    assertEquals(incoming.id(), handovers.findById(older).orElseThrow().acknowledgedBy());
+                    if (System.getProperty("shot.dir") != null) {
+                        ImageIO.write(paint(frame), "png",
+                                Path.of(System.getProperty("shot.dir"), "shift-handover-signed.png").toFile());
+                    }
+                } catch (IOException ex) {
+                    throw new java.io.UncheckedIOException(ex);
                 }
-            } catch (IOException ex) {
-                throw new java.io.UncheckedIOException(ex);
-            } finally {
-                frame.dispose();
+            });
+        } finally {
+            AsyncUiRunner.awaitPending();
+            if (frameRef.get() != null) {
+                SwingUtilities.invokeAndWait(() -> frameRef.get().dispose());
             }
-        });
+        }
     }
 
     private static JButton findSignButton(java.awt.Container root, String text) {

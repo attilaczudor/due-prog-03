@@ -11,6 +11,7 @@ import hu.due.rewear.model.InvoiceCategory;
 import hu.due.rewear.model.InvoiceDirection;
 import hu.due.rewear.model.InvoiceStatus;
 import hu.due.rewear.model.RoleCode;
+import hu.due.rewear.model.RotaShift;
 import hu.due.rewear.model.User;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -227,6 +228,7 @@ class UiReliabilityTest {
                             && handover.feedbackText().contains(ctx.getI18n().t("common.unexpected_error")),
                     "HandoverView must report refresh failure distinctly from write failure: " + handover.feedbackText());
         });
+        AsyncUiRunner.awaitPending();
     }
 
     @Test
@@ -236,10 +238,18 @@ class UiReliabilityTest {
         User sorter = activeUser(ctx, RoleCode.SORTER);
         ctx.getSession().login(manager);
 
+        var handoverRef = new AtomicReference<HandoverView>();
+        var beforeDocRef = new AtomicReference<String>();
         SwingUtilities.invokeAndWait(() -> {
             HandoverView handover = new HandoverView(ctx);
+            handoverRef.set(handover);
             handover.refreshData();
+        });
+        AsyncUiRunner.awaitPending();
+        SwingUtilities.invokeAndWait(() -> {
+            HandoverView handover = handoverRef.get();
             String beforeDoc = handover.documentText();
+            beforeDocRef.set(beforeDoc);
 
             handover.pinShiftForTest("not-a-date", "MORNING");
             handover.refreshData();
@@ -250,9 +260,17 @@ class UiReliabilityTest {
 
             handover.pinShiftForTest("2026-12-09", "MORNING");
             ctx.getSession().login(sorter);
-            assertThrows(IllegalStateException.class, handover::refreshData,
+            assertThrows(IllegalStateException.class,
+                    () -> handover.loadSnapshot(true, LocalDate.of(2026, 12, 9), RotaShift.ShiftCode.MORNING),
                     "Load/access failure during service.find must propagate instead of showing 'no handover'");
-            assertEquals(beforeDoc, handover.documentText(),
+            handover.refreshData();
+        });
+        AsyncUiRunner.awaitPending();
+        SwingUtilities.invokeAndWait(() -> {
+            HandoverView handover = handoverRef.get();
+            assertTrue(handover.feedbackText().contains(ctx.getI18n().t("common.warning")),
+                    "Async load failure must surface a warning: " + handover.feedbackText());
+            assertEquals(beforeDocRef.get(), handover.documentText(),
                     "Failed handover load must not replace the sheet with 'handover.none_for_shift'");
         });
     }
@@ -318,6 +336,7 @@ class UiReliabilityTest {
             assertEquals(4, promptCount.get());
             assertFalse(ctx.getInvoiceDao().findById(draft.id()).orElseThrow().hasAttachment());
         });
+        AsyncUiRunner.awaitPending();
     }
 
     @Test

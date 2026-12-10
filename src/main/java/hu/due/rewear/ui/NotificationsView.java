@@ -130,23 +130,47 @@ public final class NotificationsView extends JPanel implements NavigableView {
 
     @Override
     public void refreshData() {
-        User me = ctx.getSession().requireCurrentUser();
-        var selected = TableSorting.selectedKeys(notifTable, notifications, AppNotification::id);
-        notifications = ctx.getNotificationService().listForUser(me.id(), 150);
-        notifModel.setRowCount(0);
-        int unread = 0;
-        for (AppNotification n : notifications) {
-            if (!n.read()) unread++;
-            notifModel.addRow(new Object[]{
-                    n.read() ? "✓" : "●",
-                    localizeCategory(n.category(), ctx.getI18n()),
-                    n.title(),
-                    n.message(),
-                    n.createdAt() != null ? DT_FMT.format(n.createdAt()) : ""
-            });
+        loadAsync(false);
+    }
+
+    @Override
+    public void refreshDataInBackground() {
+        loadAsync(true);
+    }
+
+    private void loadAsync(boolean background) {
+        if (!ctx.getSession().isAuthenticated()) {
+            return;
         }
-        TableSorting.restoreSelection(notifTable, notifications, AppNotification::id, selected);
-        summaryLabel.setText(ctx.getI18n().t("todo.kpi.notifications").toUpperCase(Locale.ROOT) + ": " + unread);
+        long userId = ctx.getSession().requireCurrentUser().id();
+        AsyncUiRunner.runLatest("async:notifications", background ? null : this,
+                () -> ctx.getNotificationService().listForUser(userId, 150),
+                loaded -> {
+                    if (!ctx.getSession().isAuthenticated()) {
+                        return;
+                    }
+                    var selected = TableSorting.selectedKeys(notifTable, notifications, AppNotification::id);
+                    notifications = loaded;
+                    notifModel.setRowCount(0);
+                    int unread = 0;
+                    for (AppNotification n : notifications) {
+                        if (!n.read()) unread++;
+                        notifModel.addRow(new Object[]{
+                                n.read() ? "✓" : "●",
+                                localizeCategory(n.category(), ctx.getI18n()),
+                                n.title(),
+                                n.message(),
+                                n.createdAt() != null ? DT_FMT.format(n.createdAt()) : ""
+                        });
+                    }
+                    TableSorting.restoreSelection(notifTable, notifications, AppNotification::id, selected);
+                    summaryLabel.setText(ctx.getI18n().t("todo.kpi.notifications").toUpperCase(Locale.ROOT) + ": " + unread);
+                },
+                ex -> {
+                    if (!background) {
+                        UiErrors.show(this, ex, ctx.getI18n());
+                    }
+                });
     }
 
     static String localizeCategory(String category, I18nManager i18n) {
