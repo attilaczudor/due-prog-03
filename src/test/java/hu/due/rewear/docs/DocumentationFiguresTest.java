@@ -446,8 +446,12 @@ class DocumentationFiguresTest {
     void everyLinkBetweenDocumentsLeadsSomewhere() throws IOException {
         Pattern link = Pattern.compile("\\[[^\\]]+\\]\\(([^)\\s]+)\\)");
         List<String> broken = new ArrayList<>();
-        List<Path> documents = new ArrayList<>(List.of(
-                Path.of("README.md"), Path.of("AGENTS.md"), Path.of("CLAUDE.md")));
+        List<Path> documents = new ArrayList<>(List.of(Path.of("README.md"), Path.of("AGENTS.md")));
+        // A local pointer file that a tool reads first; it is not tracked, so it is checked only when present.
+        Path pointer = Path.of("CLAUDE.md");
+        if (Files.isRegularFile(pointer)) {
+            documents.add(pointer);
+        }
         if (localDocsPresent()) {
             try (Stream<Path> files = Files.walk(LOCAL_DOCS)) {
                 documents.addAll(files.filter(Files::isRegularFile)

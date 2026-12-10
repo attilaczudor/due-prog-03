@@ -71,8 +71,12 @@ graphify-out/
 Thumbs.db
 Desktop.ini
 
-# Deep research working notes (the finished report lives in reports/)
+# Deep research working notes and finished reports: local only
 research_notes/
+/reports/
+
+# Local tool pointer file
+/CLAUDE.md
 
 # Documentation, reports, diagrams and handovers: maintainer's local workspace, not tracked
 /docs/
