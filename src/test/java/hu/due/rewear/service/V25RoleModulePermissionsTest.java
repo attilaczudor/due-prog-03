@@ -13,6 +13,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import javax.swing.SwingUtilities;
 import javax.swing.JCheckBox;
+import javax.swing.JTable;
 import javax.swing.JToggleButton;
 import java.awt.Component;
 import java.awt.Container;
@@ -168,6 +169,49 @@ class V25RoleModulePermissionsTest {
         assertEquals(0, service.checkTranslationUpdate(admin, i18n.externalSourceStatus(csv.toString()), i18n));
         Files.delete(csv);
         assertEquals(1, service.checkTranslationUpdate(admin, i18n.externalSourceStatus(csv.toString()), i18n));
+    }
+
+    @Test
+    void roleMatrixKeepsModuleAndRoleNamesReadableInANarrowWindow() throws Exception {
+        AppContext ctx = newCtx();
+        assertTrue(ctx.getAuthService().login("superadmin", "superadmin123".toCharArray()).isSuccess());
+        ctx.getI18n().setLanguage("hu");
+
+        SwingUtilities.invokeAndWait(() -> {
+            AdminModulesPanel panel = new AdminModulesPanel(ctx);
+            panel.refreshData();
+            JTable table = components(panel, JTable.class).findFirst().orElseThrow();
+            // 800 is about what the default window leaves beside both menus; 500 is the smallest window.
+            for (int width : new int[]{800, 500}) {
+                panel.setSize(width, 640);
+                layOut(panel);
+                layOut(panel);
+                for (int row = 0; row < table.getRowCount(); row++) {
+                    Component cell = table.prepareRenderer(table.getCellRenderer(row, 0), row, 0);
+                    assertTrue(cell.getPreferredSize().width <= table.getColumnModel().getColumn(0).getWidth(),
+                            "Module name cut off at " + width + ": " + table.getValueAt(row, 0));
+                }
+                for (int column = 2; column < table.getColumnCount(); column++) {
+                    var tableColumn = table.getColumnModel().getColumn(column);
+                    var renderer = tableColumn.getHeaderRenderer() != null
+                            ? tableColumn.getHeaderRenderer() : table.getTableHeader().getDefaultRenderer();
+                    Component header = renderer.getTableCellRendererComponent(
+                            table, tableColumn.getHeaderValue(), false, false, -1, column);
+                    assertTrue(header.getPreferredSize().width <= tableColumn.getWidth(),
+                            "Role name cut off at " + width + ": " + tableColumn.getHeaderValue());
+                }
+                boolean fits = table.getWidth() <= table.getParent().getWidth();
+                assertEquals(width == 800, fits, "At " + width + " every column should "
+                        + (width == 800 ? "fit" : "keep its width and scroll sideways"));
+            }
+        });
+    }
+
+    private static void layOut(Container container) {
+        container.doLayout();
+        for (Component child : container.getComponents()) {
+            if (child instanceof Container nested) layOut(nested);
+        }
     }
 
     private static List<String> menuLabels(AdminView view) {

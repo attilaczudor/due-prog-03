@@ -15,6 +15,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import javax.swing.AbstractButton;
 import javax.swing.JButton;
+import javax.swing.JTable;
 import javax.swing.SwingUtilities;
 import java.awt.Component;
 import java.awt.Container;
@@ -92,6 +93,28 @@ class UiLocalizationTest {
 
         assertTrue(i18n.tForLanguage("en", "admin.db.file_info", "/tmp/db", "42").contains("/tmp/db"));
         assertTrue(i18n.tForLanguage("hu", "admin.db.file_info", "/tmp/db", "42").startsWith("Fájl: "));
+    }
+
+    @Test
+    void personalTodoDateIsADeadlineNotAPaymentDeadline() throws Exception {
+        I18nManager i18n = freshI18n();
+        AppContext ctx = new AppContext(new DatabaseManager(tempDir.resolve("todo-label.db")),
+                new AppPreferences(tempDir.resolve("todo-label.properties")), i18n);
+        i18n.setLanguage("hu");
+        SwingUtilities.invokeAndWait(() -> {
+            TodoView view = new TodoView(ctx, target -> { });
+            List<JTable> tables = new ArrayList<>();
+            collectTables(view, tables);
+            JTable personal = tables.stream().filter(t -> "✓".equals(t.getColumnName(0))).findFirst().orElseThrow();
+            assertEquals("HATÁRIDŐ", personal.getColumnName(3));
+        });
+    }
+
+    private static void collectTables(Component c, List<JTable> tables) {
+        if (c instanceof JTable table) tables.add(table);
+        if (c instanceof Container container) {
+            for (Component child : container.getComponents()) collectTables(child, tables);
+        }
     }
 
     @Test
