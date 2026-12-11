@@ -137,7 +137,46 @@ class NavReportingTest {
         String xml = NavInvoiceXmlWriter.toXml(reporting.assemble(report));
         assertTrue(xml.contains("<originalInvoiceNumber>" + invoice.invoiceNumber() + "</originalInvoiceNumber>"),
                 "A cancellation that does not name what it cancels is not a cancellation");
-        assertTrue(xml.contains("<modificationIndex>"), "NAV orders a chain of corrections by this index");
+        assertTrue(xml.contains("<modificationIndex>1</modificationIndex>"),
+                "NAV orders a chain of corrections by this index");
+        // 250 kg at 400 HUF plus 27%, taken back.
+        assertAll(
+                () -> assertTrue(xml.contains("<quantity>-250</quantity>"), xml),
+                () -> assertTrue(xml.contains("<unitPrice>400"), xml),
+                () -> assertTrue(xml.contains("<lineNetAmount>-100000"), xml),
+                () -> assertTrue(xml.contains("<lineVatAmount>-27000"), xml),
+                () -> assertTrue(xml.contains("<invoiceNetAmount>-100000"), xml),
+                () -> assertTrue(xml.contains("<invoiceVatAmount>-27000"), xml),
+                () -> assertTrue(xml.contains("<invoiceGrossAmount>-127000"), xml),
+                () -> assertTrue(xml.contains("<lineModificationReference><lineNumberReference>2</lineNumberReference>"
+                        + "<lineOperation>CREATE</lineOperation></lineModificationReference>"), xml),
+                () -> assertTrue(xml.contains("<base:postalCode>2400</base:postalCode><base:city>Dunaújváros</base:city>"),
+                        xml));
+    }
+
+    @Test
+    void anInvoiceAndItsCancellationPassNavsOwnSchema() {
+        enableReporting(false);
+        var invoice = outgoingInvoice(InvoiceStatus.ISSUED);
+        String created = NavInvoiceXmlWriter.toXml(reporting.assemble(reportFor(invoice.id())));
+        var creditNote = ctx.getInvoiceService().issueCreditNote(invoice.id(), userId);
+        String cancelled = NavInvoiceXmlWriter.toXml(reporting.assemble(reportFor(creditNote.id())));
+
+        NavSchema.assertValid(created);
+        NavSchema.assertValid(cancelled);
+    }
+
+    @Test
+    void aForeignCurrencyInvoiceToAPrivateBuyerWithItsOwnUnitPassesNavsSchema() {
+        enableReporting(false);
+        var invoice = ctx.getInvoiceService().createManualInvoice(
+                InvoiceDirection.OUTGOING, InvoiceCategory.WHOLESALE_SALES, null, null,
+                "Kiss Anna", null, "Fő utca 1.", "anna@test.hu",
+                "Pallet hire", new BigDecimal("2"), "pallet", new BigDecimal("3.50"),
+                new BigDecimal("27"), "HU-27", "EUR", BusinessClock.today(),
+                BusinessClock.today().plusDays(14), InvoiceStatus.ISSUED, userId);
+
+        NavSchema.assertValid(NavInvoiceXmlWriter.toXml(reporting.assemble(reportFor(invoice.id()))));
     }
 
     // ------------------------------------------------------------------ the switch
@@ -362,9 +401,10 @@ class NavReportingTest {
                 BusinessClock.today().plusDays(14), InvoiceStatus.ISSUED, userId);
 
         assertEquals(1, reporting.runQueue(userId).submitted());
-        assertTrue(nav.submittedInvoices.get(0).contains("<base:case>AAM</base:case>"));
+        assertTrue(nav.submittedInvoices.get(0).contains("<case>AAM</case>"));
         assertFalse(nav.submittedInvoices.get(0).contains("<vatPercentage>"),
                 "An exempt line carries a case, not a rate");
+        NavSchema.assertValid(nav.submittedInvoices.get(0));
     }
 
     // ------------------------------------------------------------------ annulment and the state machine

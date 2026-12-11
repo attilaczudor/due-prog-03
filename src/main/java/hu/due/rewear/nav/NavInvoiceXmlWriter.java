@@ -116,6 +116,7 @@ public final class NavInvoiceXmlWriter {
         for (ReportableInvoice.Line line : invoice.lines()) {
             out.append("<line>")
                .append(el("lineNumber", Integer.toString(line.lineNumber())))
+               .append(lineReference(invoice.reference(), line))
                .append(el("lineExpressionIndicator", "true"))
                .append(el("lineDescription", line.description()))
                .append(el("quantity", amount(line.quantity())))
@@ -141,6 +142,20 @@ public final class NavInvoiceXmlWriter {
         return out.append("</invoiceLines>").toString();
     }
 
+    /**
+     * In an amending document every line says what it does to the chain. A cancelling line is a new one,
+     * numbered on from the original's last line.
+     */
+    private static String lineReference(ReportableInvoice.Reference reference, ReportableInvoice.Line line) {
+        if (reference == null) {
+            return "";
+        }
+        return "<lineModificationReference>"
+                + el("lineNumberReference", Integer.toString(reference.originalLines() + line.lineNumber()))
+                + el("lineOperation", "CREATE")
+                + "</lineModificationReference>";
+    }
+
     private static String vatRate(ReportableInvoice.Line line) {
         if (!line.isExempt()) {
             return "<lineVatRate>" + el("vatPercentage", rate(line.vatPercentage())) + "</lineVatRate>";
@@ -150,8 +165,8 @@ public final class NavInvoiceXmlWriter {
                     + " no NAV exemption case. Set the exemption case on the tax type before reporting.", false);
         }
         return "<lineVatRate><vatExemption>"
-                + baseEl("case", line.vatExemptionCase())
-                + baseEl("reason", line.vatExemptionReason() == null ? line.vatExemptionCase()
+                + el("case", line.vatExemptionCase())
+                + el("reason", line.vatExemptionReason() == null ? line.vatExemptionCase()
                         : line.vatExemptionReason())
                 + "</vatExemption></lineVatRate>";
     }
@@ -164,8 +179,9 @@ public final class NavInvoiceXmlWriter {
             out.append("<vatRate>").append(el("vatPercentage", rate(first.vatPercentage()))).append("</vatRate>");
         } else if (first != null) {
             out.append("<vatRate><vatExemption>")
-               .append(baseEl("case", first.vatExemptionCase() == null ? "" : first.vatExemptionCase()))
-               .append(baseEl("reason", first.vatExemptionReason() == null ? "" : first.vatExemptionReason()))
+               .append(el("case", first.vatExemptionCase() == null ? "" : first.vatExemptionCase()))
+               .append(el("reason", first.vatExemptionReason() == null ? first.vatExemptionCase()
+                       : first.vatExemptionReason()))
                .append("</vatExemption></vatRate>");
         }
         return out.append("<vatRateNetData>")
@@ -192,7 +208,8 @@ public final class NavInvoiceXmlWriter {
     private static String simpleAddress(ReportableInvoice.Party party) {
         return "<base:simpleAddress>"
                 + baseEl("countryCode", blankTo(party.countryCode(), "HU"))
-                + optionalBase("postalCode", party.postalCode())
+                // NAV requires a postcode; 0000 stands for one the address does not give.
+                + baseEl("postalCode", blankTo(party.postalCode(), "0000"))
                 + baseEl("city", blankTo(party.city(), "-"))
                 + baseEl("additionalAddressDetail", blankTo(party.addressDetail(), "-"))
                 + "</base:simpleAddress>";
