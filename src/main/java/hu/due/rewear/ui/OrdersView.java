@@ -11,6 +11,7 @@ import hu.due.rewear.model.InventoryPackage;
 import hu.due.rewear.model.Order;
 import hu.due.rewear.model.Invoice;
 import hu.due.rewear.model.OrderItem;
+import hu.due.rewear.service.OrderService;
 import hu.due.rewear.model.OrderStatus;
 import hu.due.rewear.model.PackageFilter;
 import hu.due.rewear.model.PackageStatus;
@@ -396,21 +397,25 @@ public final class OrdersView extends JPanel implements NavigableView {
             return;
         }
         I18nManager i18n = ctx.getI18n();
-        if (!currentItems.isEmpty()) {
-            int confirm = JOptionPane.showConfirmDialog(
-                    this,
-                    i18n.t("orders.currency_change_confirm", order.orderNumber(), target),
-                    i18n.t("common.confirm"),
-                    JOptionPane.YES_NO_OPTION);
-            if (confirm != JOptionPane.YES_OPTION) {
+        try {
+            Map<Long, BigDecimal> agreed = Map.of();
+            if (!currentItems.isEmpty()) {
+                List<OrderService.AgreedPrice> negotiated = ctx.getOrderService().agreedPrices(order.id(), target);
+                if (!negotiated.isEmpty()) {
+                    agreed = AgreedPriceDialog.ask(this, i18n, order, target, negotiated).orElse(null);
+                } else if (JOptionPane.showConfirmDialog(this,
+                        i18n.t("orders.currency_change_confirm", order.orderNumber(), target),
+                        i18n.t("common.confirm"), JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) {
+                    agreed = null;
+                }
+            }
+            if (agreed == null) {
                 syncingCurrencyCombo = true;
                 orderCurrencyCombo.setSelectedItem(order.effectiveCurrencyCode());
                 syncingCurrencyCombo = false;
                 return;
             }
-        }
-        try {
-            ctx.getOrderService().changeOrderCurrency(order.id(), target);
+            ctx.getOrderService().changeOrderCurrency(order.id(), target, agreed);
             refreshDataSelecting(order.id());
         } catch (Exception ex) {
             syncingCurrencyCombo = true;

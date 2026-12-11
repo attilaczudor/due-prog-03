@@ -1317,6 +1317,12 @@ error.order.assign_driver_and_dock,Assign a fulfilment driver and collection doc
 error.order.cannot_add_status,Cannot add packages to order in status: {0},Ebben az állapotban nem adhatók csomagok a rendeléshez: {0}
 error.order.package_not_in_stock,Package {0} is not in stock.,A(z) {0} csomag nincs készleten.
 error.order.allocation_complete_or_outside,The requested quantity is complete or the package is outside active storage.,A kért mennyiség már teljes vagy a csomag aktív raktárhelyen kívül van.
+orders.agreed.package,Package,Csomag
+orders.agreed.current,Agreed price/kg ({0}),Eddigi ár/kg ({0})
+orders.agreed.new,New price/kg ({0}),Új ár/kg ({0})
+orders.agreed.message,"These lines of order {0} have an agreed price. Check or type the new price in {1}; the list price is filled in where it is known. Other lines move to the {1} list price.","A(z) {0} rendelés alábbi tételeinek egyedi ára van. Ellenőrizze vagy írja be az új árat {1} devizában; ahol ismert, a listaár van kitöltve. A többi tétel a {1} listaárra vált."
+error.order.agreed_price_needed,Enter the new price for {0}: it has an agreed price.,Adja meg a(z) {0} új árát: egyedi ára van.
+error.order.no_list_price,There is no list price in {0} without today's exchange rate. Try again when the rate can be fetched.,"A mai árfolyam nélkül nincs {0} listaár. Próbálja újra, ha az árfolyam elérhető."
 error.order.price_non_negative,Price per kg must be 0 or greater.,A kilogrammonkénti ár nem lehet negatív.
 error.order.collection_before_packing,Change collection assignment before the order starts packing.,Az összekészítés megkezdése előtt módosítsa a kiadási hozzárendelést.
 error.order.driver_required,Select an active forklift driver.,Válasszon aktív targoncást.

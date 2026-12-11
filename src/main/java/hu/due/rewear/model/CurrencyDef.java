@@ -62,6 +62,11 @@ public record CurrencyDef(
         return Math.max(2, decimals);
     }
 
+    /** The one rounding rule for an order price or line, so an order and its invoice agree. */
+    public static BigDecimal priceRounded(BigDecimal amount, int decimals) {
+        return roundForScale(amount, invoicePlaces(decimals));
+    }
+
     /** The VAT of one invoice line. An invoice's VAT is the sum of these. */
     public static BigDecimal lineVat(BigDecimal net, BigDecimal ratePercent) {
         return net.multiply(ratePercent).movePointLeft(2).setScale(2, RoundingMode.HALF_UP);

@@ -23,6 +23,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -49,6 +50,64 @@ public final class OrderService {
     private final StockMovementDao movementDao;
     private final InvoiceDao invoiceDao;
     private final OrderDemandDao demand = new OrderDemandDao();
+    private ExchangeRates exchangeRates;
+
+    /**
+     * A negotiated price that a currency change would otherwise lose.
+     *
+     * @param listPrice the list price in the new currency, or {@code null} when it cannot be worked out now
+     */
+    public record AgreedPrice(long orderItemId, String packageQrCode, BigDecimal agreed, BigDecimal listPrice) {
+    }
+
+    /** Needed for currencies that have no list price of their own. */
+    public void setExchangeRates(ExchangeRates exchangeRates) {
+        this.exchangeRates = exchangeRates;
+    }
+
+    /**
+     * Forints and euros have their own list prices. Any other currency is priced from the euro list price at
+     * today's MNB rates. Fetched before a transaction opens: the rate service records what it fetched.
+     *
+     * @return how many units of {@code currency} one euro is worth, one for a currency with its own list
+     *         price, or {@code null} when no rate is available
+     */
+    private BigDecimal perEuro(String currency) {
+        if ("HUF".equalsIgnoreCase(currency) || "EUR".equalsIgnoreCase(currency)) {
+            return BigDecimal.ONE;
+        }
+        if (exchangeRates == null) {
+            return null;
+        }
+        try {
+            LocalDate today = BusinessClock.today();
+            return exchangeRates.forInvoice("EUR", today, null)
+                    .divide(exchangeRates.forInvoice(currency, today, null), 10, RoundingMode.HALF_UP);
+        } catch (ExchangeRates.Unavailable ex) {
+            LOG.warn("No list price in {} without an exchange rate", currency, ex);
+            return null;
+        }
+    }
+
+    private static BigDecimal listPrice(InventoryPackage pkg, String currency, BigDecimal perEuro) {
+        if (perEuro == null) {
+            return null;
+        }
+        if ("HUF".equalsIgnoreCase(currency) || "EUR".equalsIgnoreCase(currency)) {
+            return pkg.effectivePricePerKg(currency);
+        }
+        return CurrencyDef.priceRounded(pkg.effectivePricePerKg("EUR").multiply(perEuro),
+                CurrencyDef.defaultDecimalsFor(currency));
+    }
+
+    private static IllegalStateException noListPrice(String currency) {
+        return UserFacingException.invalidState("error.order.no_list_price",
+                "There is no list price in " + currency + " without today's exchange rate.", currency);
+    }
+
+    private String currencyOf(long orderId) {
+        return orderDao.findById(orderId).map(Order::effectiveCurrencyCode).orElse("EUR");
+    }
 
     public record Availability(OrderDemandDao.Line line, int reserved, int available) {
         public int shortage() { return Math.max(0, line.quantity() - reserved - available); }
@@ -216,6 +275,7 @@ public final class OrderService {
     }
 
     public Order allocateRequestedProducts(long orderId, long userId) {
+        BigDecimal perEuro = perEuro(currencyOf(orderId));
         Order result = db.executeInImmediateTransaction(conn -> {
             Order order = requireOrder(conn, orderId);
             if (order.deliveryDate() == null || order.status() != OrderStatus.DRAFT) {
@@ -247,7 +307,7 @@ public final class OrderService {
             }
             LocalDateTime now = BusinessClock.now();
             for (long packageId : planned) {
-                reservePackage(conn, order, packageDao.findById(conn, packageId).orElseThrow(), null, userId, now);
+                reservePackage(conn, order, packageDao.findById(conn, packageId).orElseThrow(), null, perEuro, userId, now);
             }
             requireDemandComplete(conn, order);
             recalculateTotals(conn, orderId, order.currencyDecimals());
@@ -301,6 +361,7 @@ public final class OrderService {
     }
 
     public Order addPackageToOrder(long orderId, long packageId, BigDecimal customPricePerKg, long userId) {
+        BigDecimal perEuro = perEuro(currencyOf(orderId));
         LocalDateTime now = BusinessClock.now();
         InventoryPackage pkg = db.executeInImmediateTransaction(conn -> {
             Order order = orderDao.findById(conn, orderId)
@@ -329,7 +390,7 @@ public final class OrderService {
                             "The requested quantity is complete or the package is outside active storage.");
                 }
             }
-            reservePackage(conn, order, available, customPricePerKg, userId, now);
+            reservePackage(conn, order, available, customPricePerKg, perEuro, userId, now);
             recalculateTotals(conn, orderId, order.currencyDecimals());
             return available;
         });
@@ -356,14 +417,18 @@ public final class OrderService {
     }
 
     private void reservePackage(Connection conn, Order order, InventoryPackage pkg, BigDecimal customPricePerKg,
-                                long userId, LocalDateTime now) throws SQLException {
+                                BigDecimal perEuro, long userId, LocalDateTime now) throws SQLException {
         int decimals = order.currencyDecimals();
-        BigDecimal price = customPricePerKg != null ? customPricePerKg : pkg.effectivePricePerKg(order.effectiveCurrencyCode());
-        if (price == null || price.signum() < 0) {
+        BigDecimal price = customPricePerKg != null ? customPricePerKg
+                : listPrice(pkg, order.effectiveCurrencyCode(), perEuro);
+        if (price == null && customPricePerKg == null) {
+            throw noListPrice(order.effectiveCurrencyCode());
+        }
+        if (price.signum() < 0) {
             throw UserFacingException.invalidInput("error.order.price_non_negative", "Price per kg must be >= 0");
         }
-        BigDecimal unitPrice = CurrencyDef.roundForScale(price, decimals);
-        BigDecimal lineTotal = CurrencyDef.roundForScale(pkg.weightKg().multiply(unitPrice), decimals);
+        BigDecimal unitPrice = CurrencyDef.priceRounded(price, decimals);
+        BigDecimal lineTotal = CurrencyDef.priceRounded(pkg.weightKg().multiply(unitPrice), decimals);
         if (!packageDao.transition(conn, pkg.id(), PackageStatus.IN_STOCK, PackageStatus.RESERVED, now)) {
             throw UserFacingException.invalidState("error.order.package_not_in_stock",
                     "Package " + pkg.qrCode() + " is no longer in stock.", pkg.qrCode());
@@ -534,13 +599,50 @@ public final class OrderService {
     }
 
     /**
-     * Switches an open (DRAFT / PACKING) order to any active currency (HUF, EUR, USD, ...),
-     * recalculating every allocated package's unit price and updating order totals.
+     * The lines whose price is not the list price: someone agreed them, so a change of currency must not
+     * replace them without asking.
      */
+    public List<AgreedPrice> agreedPrices(long orderId, String targetCurrencyCode) {
+        String target = targetCurrencyCode.trim().toUpperCase(Locale.ROOT);
+        String current = currencyOf(orderId);
+        BigDecimal oldPerEuro = perEuro(current);
+        BigDecimal newPerEuro = perEuro(target);
+        return db.executeInTransaction(conn -> {
+            List<AgreedPrice> agreed = new ArrayList<>();
+            for (OrderItem item : orderItemDao.findByOrderId(conn, orderId)) {
+                InventoryPackage pkg = packageDao.findById(conn, item.packageId()).orElseThrow();
+                if (isAgreed(item, listPrice(pkg, current, oldPerEuro))) {
+                    agreed.add(new AgreedPrice(item.id(), item.packageQrCode(), item.pricePerKg(),
+                            listPrice(pkg, target, newPerEuro)));
+                }
+            }
+            return agreed;
+        });
+    }
+
+    /** A price that cannot be shown to be the list price is treated as agreed. */
+    private static boolean isAgreed(OrderItem item, BigDecimal listPrice) {
+        return listPrice == null || item.pricePerKg().compareTo(listPrice) != 0;
+    }
+
     public Order changeOrderCurrency(long orderId, String targetCurrencyCode) {
+        return changeOrderCurrency(orderId, targetCurrencyCode, Map.of());
+    }
+
+    /**
+     * Switches an open (DRAFT / PACKING) order to any active currency. Lines at list price move to the list
+     * price in the new currency.
+     *
+     * @param agreedInNewCurrency order item id to price per kg, one for every line of {@link #agreedPrices}
+     */
+    public Order changeOrderCurrency(long orderId, String targetCurrencyCode,
+                                     Map<Long, BigDecimal> agreedInNewCurrency) {
         String cur = (targetCurrencyCode != null && !targetCurrencyCode.isBlank())
                 ? targetCurrencyCode.trim().toUpperCase(Locale.ROOT) : "EUR";
         int decimals = CurrencyDef.defaultDecimalsFor(cur);
+        String current = currencyOf(orderId);
+        BigDecimal oldPerEuro = perEuro(current);
+        BigDecimal newPerEuro = perEuro(cur);
         return db.executeInImmediateTransaction(conn -> {
             Order order = requireOrder(conn, orderId);
             if (order.status() != OrderStatus.DRAFT && order.status() != OrderStatus.PACKING) {
@@ -556,9 +658,23 @@ public final class OrderService {
             orderDao.updateCurrency(conn, orderId, cur);
             for (OrderItem item : orderItemDao.findByOrderId(conn, orderId)) {
                 InventoryPackage pkg = packageDao.findById(conn, item.packageId()).orElseThrow();
-                BigDecimal unitPrice = pkg.effectivePricePerKg(cur);
-                BigDecimal lineTotal = CurrencyDef.roundForScale(pkg.weightKg().multiply(unitPrice), decimals);
-                orderItemDao.updateItemPricing(conn, item.id(), unitPrice, lineTotal);
+                BigDecimal unitPrice = agreedInNewCurrency.get(item.id());
+                if (unitPrice == null) {
+                    boolean sameCurrency = order.effectiveCurrencyCode().equalsIgnoreCase(current);
+                    if (!sameCurrency || isAgreed(item, listPrice(pkg, current, oldPerEuro))) {
+                        throw UserFacingException.invalidState("error.order.agreed_price_needed",
+                                "Enter the new price for " + item.packageQrCode() + ".", item.packageQrCode());
+                    }
+                    unitPrice = listPrice(pkg, cur, newPerEuro);
+                    if (unitPrice == null) {
+                        throw noListPrice(cur);
+                    }
+                } else if (unitPrice.signum() < 0) {
+                    throw UserFacingException.invalidInput("error.order.price_non_negative", "Price per kg must be >= 0");
+                }
+                BigDecimal rounded = CurrencyDef.priceRounded(unitPrice, decimals);
+                orderItemDao.updateItemPricing(conn, item.id(), rounded,
+                        CurrencyDef.priceRounded(pkg.weightKg().multiply(rounded), decimals));
             }
             recalculateTotals(conn, orderId, decimals);
             LOG.info("Changed order {} currency to {}", order.orderNumber(), cur);
@@ -587,8 +703,8 @@ public final class OrderService {
                     .findFirst()
                     .orElseThrow(() -> new IllegalArgumentException("Order item not found: " + orderItemId));
             int decimals = order.currencyDecimals();
-            BigDecimal roundedUnit = CurrencyDef.roundForScale(newPricePerKg, decimals);
-            BigDecimal lineTotal = CurrencyDef.roundForScale(target.weightKg().multiply(roundedUnit), decimals);
+            BigDecimal roundedUnit = CurrencyDef.priceRounded(newPricePerKg, decimals);
+            BigDecimal lineTotal = CurrencyDef.priceRounded(target.weightKg().multiply(roundedUnit), decimals);
             orderItemDao.updateItemPricing(conn, orderItemId, roundedUnit, lineTotal);
             recalculateTotals(conn, orderId, decimals);
             LOG.info("Updated item {} on order {} to {} {}/kg", target.packageQrCode(),
@@ -834,6 +950,6 @@ public final class OrderService {
                 }
             }
         }
-        orderDao.updateTotals(conn, orderId, totalW, CurrencyDef.roundForScale(totalP, decimals));
+        orderDao.updateTotals(conn, orderId, totalW, CurrencyDef.priceRounded(totalP, decimals));
     }
 }

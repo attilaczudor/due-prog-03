@@ -52,10 +52,10 @@ public record InventoryPackage(
         int decimals = CurrencyDef.defaultDecimalsFor(currencyCode);
         BigDecimal productPrice = isHuf ? garmentPriceHufPerKg : garmentPriceEurPerKg;
         if (productPrice != null && productPrice.compareTo(BigDecimal.ZERO) > 0) {
-            return CurrencyDef.roundForScale(productPrice, decimals);
+            return CurrencyDef.priceRounded(productPrice, decimals);
         }
         BigDecimal gradePrice = isHuf ? defaultPriceHufPerKg : defaultPricePerKg;
-        return CurrencyDef.roundForScale(gradePrice != null ? gradePrice : BigDecimal.ZERO, decimals);
+        return CurrencyDef.priceRounded(gradePrice != null ? gradePrice : BigDecimal.ZERO, decimals);
     }
 
     public BigDecimal effectivePricePerKg(CurrencyCode currency) {
