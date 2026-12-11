@@ -153,7 +153,7 @@ public final class DowntimeService {
                     "A stoppage that started more than a day ago is over by now."
                             + " Record it with the time it started again.");
         }
-        LocalDate day = LocalDateTime.ofInstant(started, BusinessClock.ZONE).toLocalDate();
+        LocalDate day = BusinessClock.workDayOf(LocalDateTime.ofInstant(started, BusinessClock.ZONE));
         Long reason = reasonId == null ? null : activeReason(reasonId).id();
         long id = db.executeInImmediateTransaction(conn -> {
             if (downtime.hasOverlap(conn, teamId, sorterId, started, null)) {
@@ -210,7 +210,7 @@ public final class DowntimeService {
         }
         DowntimeReason reason = activeReason(reasonId);
         int minutes = minutesBetween(started, ended);
-        LocalDate day = startedAt.toLocalDate();
+        LocalDate day = BusinessClock.workDayOf(startedAt);
         long id = db.executeInImmediateTransaction(conn -> {
             if (downtime.hasOverlap(conn, teamId, sorterId, started, ended)) {
                 throw UserFacingException.invalidState("downtime.overlapping_period",

@@ -285,7 +285,7 @@ public final class TodoService {
      */
     private void appendOwnBenchTodos(User worker, List<SystemTodoItem> items, I18nManager i18n) {
         RoleCode role = worker.roleCode();
-        WorkListDao.OwnShift mine = workList.ownShift(worker.id(), role, BusinessClock.today());
+        WorkListDao.OwnShift mine = workList.ownShift(worker.id(), role, BusinessClock.workDay());
 
         // P1: a stoppage covering this person that nobody has closed. Until it is closed it has no reason
         // and no minutes, so it is missing from every figure the shift is judged by.
@@ -332,7 +332,7 @@ public final class TodoService {
         // rather than measured against a number that belongs to somebody else's bench.
         if (role == RoleCode.SORTER && mine.targetGrams() > 0) {
             items.add(new SystemTodoItem(
-                    "bench-target:" + worker.id() + ":" + BusinessClock.today(),
+                    "bench-target:" + worker.id() + ":" + BusinessClock.workDay(),
                     3, "P3", i18n.t("todo.cat.own_bench"),
                     i18n.t("todo.sys.own_target",
                             FormatUtil.stripZeros(SortingService.kg(mine.processedGrams())),
@@ -343,7 +343,7 @@ public final class TodoService {
             ));
         } else if (role == RoleCode.SORTING_HELPER && mine.processedGrams() > 0) {
             items.add(new SystemTodoItem(
-                    "bench-helped:" + worker.id() + ":" + BusinessClock.today(),
+                    "bench-helped:" + worker.id() + ":" + BusinessClock.workDay(),
                     3, "P3", i18n.t("todo.cat.own_bench"),
                     i18n.t("todo.sys.own_helped", FormatUtil.stripZeros(SortingService.kg(mine.processedGrams()))),
                     i18n.t("todo.sys.own_helped_detail"),
@@ -488,7 +488,7 @@ public final class TodoService {
      * worked has nothing to pay yet, and asking about it would make the list cry wolf every morning.
      */
     private void appendPayrollTodos(List<SystemTodoItem> items, I18nManager i18n) {
-        LocalDate day = BusinessClock.today().minusDays(1);
+        LocalDate day = BusinessClock.workDay().minusDays(1);
         for (WorkListDao.MissingRate gap : workList.daysWithoutRate(day)) {
             items.add(new SystemTodoItem(
                     "payroll-rate:" + day + ":" + gap.workerId() + ":" + gap.departmentId(),

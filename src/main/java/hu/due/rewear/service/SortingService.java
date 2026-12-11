@@ -124,7 +124,8 @@ public final class SortingService {
         });
     }
 
-    public LocalDate today() { return BusinessClock.today(); }
+    /** The sorting day, which for night work is the day the shift started. */
+    public LocalDate today() { return BusinessClock.workDay(); }
 
     /**
      * Records one daily collection arriving at the facility from a collection area. The lot is not yet
