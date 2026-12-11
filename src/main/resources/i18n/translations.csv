@@ -311,6 +311,7 @@ status.invoice.OVERDUE,Overdue,Lejárt
 status.invoice.CANCELLED,Cancelled,Sztornózva
 invoice.issue_date,Issue Date,Kiállítás dátuma
 invoice.due_date,Due Date,Fizetési határidő
+invoice.supply_date,Supply Date,Teljesítés dátuma
 invoice.net_amount,Net Amount,Nettó összeg
 invoice.vat,VAT,ÁFA
 invoice.gross_amount,Gross Total,Bruttó végösszeg

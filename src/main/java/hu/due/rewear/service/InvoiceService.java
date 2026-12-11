@@ -236,14 +236,15 @@ public final class InvoiceService {
         BigDecimal vatRate = normalizeVatRate(effectiveTax.ratePercent());
         String taxCode = effectiveTax.code();
         String cur = order.effectiveCurrencyCode();
-        int decimals = financeConfigDao.decimalPlacesFor(cur);
+        int decimals = CurrencyDef.invoicePlaces(financeConfigDao.decimalPlacesFor(cur));
 
-        BigDecimal netTotal = CurrencyDef.roundForScale(orderItems.stream()
-                .map(OrderItem::lineTotal)
-                .reduce(BigDecimal.ZERO, BigDecimal::add), decimals);
-        BigDecimal vatAmount = CurrencyDef.roundForScale(netTotal.multiply(vatRate)
-                .divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP), decimals);
-        BigDecimal grossAmount = CurrencyDef.roundForScale(netTotal.add(vatAmount), decimals);
+        List<BigDecimal> lineNets = orderItems.stream()
+                .map(item -> CurrencyDef.roundForScale(item.lineTotal(), decimals))
+                .toList();
+        BigDecimal netTotal = lineNets.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal vatAmount = lineNets.stream().map(net -> CurrencyDef.lineVat(net, vatRate))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal grossAmount = netTotal.add(vatAmount);
 
         LocalDate today = BusinessClock.today();
         LocalDate dueDate = today.plusDays(14);
@@ -460,7 +461,7 @@ public final class InvoiceService {
                     "At least one invoice line item is required.");
         }
         String cur = (currencyCode != null && !currencyCode.isBlank()) ? currencyCode.trim().toUpperCase(Locale.ROOT) : "EUR";
-        int decimals = financeConfigDao.decimalPlacesFor(cur);
+        int decimals = CurrencyDef.invoicePlaces(financeConfigDao.decimalPlacesFor(cur));
         BigDecimal effectiveVat = normalizeVatRate(vatRate != null ? vatRate : DEFAULT_VAT_RATE);
         String effectiveTaxCode = (taxTypeCode != null && !taxTypeCode.isBlank())
                 ? taxTypeCode.trim().toUpperCase(Locale.ROOT)
@@ -485,10 +486,9 @@ public final class InvoiceService {
             net = net.add(lineNet);
             computed.add(new ComputedLine(desc, line.quantity(), unit, rUnit, lineNet));
         }
-        net = CurrencyDef.roundForScale(net, decimals);
-        BigDecimal vat = CurrencyDef.roundForScale(
-                net.multiply(effectiveVat).divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP), decimals);
-        BigDecimal gross = CurrencyDef.roundForScale(net.add(vat), decimals);
+        BigDecimal vat = computed.stream().map(line -> CurrencyDef.lineVat(line.lineNet(), effectiveVat))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal gross = net.add(vat);
 
         LocalDate effIssue = issueDate != null ? issueDate : BusinessClock.today();
         LocalDate effDue = dueDate != null ? dueDate : effIssue.plusDays(14);

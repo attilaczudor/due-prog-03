@@ -179,6 +179,50 @@ class NavReportingTest {
         NavSchema.assertValid(NavInvoiceXmlWriter.toXml(reporting.assemble(reportFor(invoice.id()))));
     }
 
+    @Test
+    void aForintInvoiceKeepsTwoDecimalsAndItsVatIsTheSumOfItsLines() {
+        enableReporting(false);
+        var line = new hu.due.rewear.service.InvoiceService.InvoiceLineInput(
+                "Label", BigDecimal.ONE, "db", new BigDecimal("1.05"));
+        var invoice = ctx.getInvoiceService().createMultiLineManualInvoice(
+                InvoiceDirection.OUTGOING, InvoiceCategory.WHOLESALE_SALES, null, null,
+                "Pontos Kft.", "11111111-2-07", "2400 Dunaújváros", "buyer@test.hu",
+                List.of(line, line, line), new BigDecimal("27"), "HU-27", "HUF", BusinessClock.today(),
+                BusinessClock.today().plusDays(14), InvoiceStatus.ISSUED, userId);
+
+        // 27% of 1.05 is 0.28 on each line; 27% of the 3.15 total would be 0.85.
+        assertEquals(new BigDecimal("3.15"), invoice.netAmount());
+        assertEquals(new BigDecimal("0.84"), invoice.vatAmount());
+        assertEquals(new BigDecimal("3.99"), invoice.grossAmount());
+        String xml = NavInvoiceXmlWriter.toXml(reporting.assemble(reportFor(invoice.id())));
+        assertTrue(xml.contains("<invoiceVatAmount>0.84</invoiceVatAmount>"), xml);
+        assertEquals("3.99 HUF", hu.due.rewear.model.CurrencyDef.formatAmount(invoice.grossAmount(), "HUF", 0));
+        assertEquals("400 HUF", hu.due.rewear.model.CurrencyDef.formatAmount(new BigDecimal("400.00"), "HUF", 0));
+    }
+
+    @Test
+    void navIsToldTheDayTheOrderShippedAndTheDayPaymentIsDue() throws SQLException {
+        enableReporting(false);
+        var invoice = outgoingInvoice(InvoiceStatus.ISSUED);
+        var shipped = BusinessClock.today().minusDays(3);
+        String uninvoiced = "(SELECT MIN(o.id) FROM orders o WHERE NOT EXISTS"
+                + " (SELECT 1 FROM invoices i WHERE i.order_id = o.id))";
+        ctx.getDatabaseManager().runInTransaction(conn -> {
+            try (Statement st = conn.createStatement()) {
+                st.execute("UPDATE orders SET shipped_at = '" + shipped + "T10:00:00Z' WHERE id = " + uninvoiced);
+                st.execute("UPDATE invoices SET order_id = " + uninvoiced + " WHERE id = " + invoice.id());
+            }
+        });
+        String created = NavInvoiceXmlWriter.toXml(reporting.assemble(reportFor(invoice.id())));
+        var creditNote = ctx.getInvoiceService().issueCreditNote(invoice.id(), userId);
+        String cancelled = NavInvoiceXmlWriter.toXml(reporting.assemble(reportFor(creditNote.id())));
+
+        assertTrue(created.contains("<invoiceDeliveryDate>" + shipped + "</invoiceDeliveryDate>"), created);
+        assertTrue(created.contains("<paymentDate>" + invoice.dueDate() + "</paymentDate>"), created);
+        assertTrue(cancelled.contains("<invoiceDeliveryDate>" + shipped + "</invoiceDeliveryDate>"), cancelled);
+        NavSchema.assertValid(created);
+    }
+
     // ------------------------------------------------------------------ the switch
 
     @Test

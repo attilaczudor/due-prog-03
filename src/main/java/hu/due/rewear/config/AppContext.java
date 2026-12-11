@@ -269,7 +269,7 @@ public final class AppContext {
         this.labelPdfExporter = new LabelPdfExporter(ticketLabelPainter);
         this.csvExportService = new CsvExportService(i18n);
         this.deliveryNotePdfExporter = new DeliveryNotePdfExporter(i18n, qrCodeService);
-        this.invoicePdfExporter = new InvoicePdfExporter(i18n, qrCodeService, settingsDao::getCompanyProfile);
+        this.invoicePdfExporter = new InvoicePdfExporter(i18n, qrCodeService, settingsDao::getCompanyProfile, invoiceDao::supplyDate);
         this.invoiceArchiveService = new InvoiceArchiveService(invoicesDir, invoicePdfExporter);
         InvoiceService.Access invoiceAccess = userId -> userDao.findById(userId)
                 .filter(User::active)

@@ -237,10 +237,14 @@ public final class DemoDataSeeder {
                     boolean isHu = cust == null || CountryDirectory.isHungary(cust.effectiveCountryCode());
                     BigDecimal appliedVat = isHu ? vat27 : BigDecimal.ZERO;
                     String taxCode = isHu ? "HU-27" : "EU-0";
-                    BigDecimal net = CurrencyDef.roundForScale(ord.totalPrice(), dec);
-                    BigDecimal vat = CurrencyDef.roundForScale(
-                            net.multiply(appliedVat).divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP), dec);
-                    BigDecimal gross = CurrencyDef.roundForScale(net.add(vat), dec);
+                    BigDecimal net = BigDecimal.ZERO;
+                    BigDecimal vat = BigDecimal.ZERO;
+                    for (OrderItem item : items) {
+                        BigDecimal lineNet = CurrencyDef.roundForScale(item.lineTotal(), CurrencyDef.invoicePlaces(dec));
+                        net = net.add(lineNet);
+                        vat = vat.add(CurrencyDef.lineVat(lineNet, appliedVat));
+                    }
+                    BigDecimal gross = net.add(vat);
                     boolean paid = ord.status() == OrderStatus.SHIPPED && outSeq == 1;
                     String invNo = String.format("INV-OUT-%d-%04d", today.getYear(), outSeq++);
                     long invId = invoiceDao.insert(conn, invNo, InvoiceDirection.OUTGOING,
@@ -258,8 +262,8 @@ public final class DemoDataSeeder {
                     for (OrderItem oi : items) {
                         String desc = oi.packageQrCode() + " (" + oi.summaryEn() + ")";
                         invoiceDao.insertItem(conn, invId, desc, oi.weightKg(), "kg",
-                                CurrencyDef.roundForScale(oi.pricePerKg(), dec),
-                                CurrencyDef.roundForScale(oi.lineTotal(), dec));
+                                CurrencyDef.roundForScale(oi.pricePerKg(), CurrencyDef.invoicePlaces(dec)),
+                                CurrencyDef.roundForScale(oi.lineTotal(), CurrencyDef.invoicePlaces(dec)));
                     }
                 }
             }

@@ -26,8 +26,10 @@ import java.io.OutputStream;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -44,12 +46,21 @@ public final class InvoicePdfExporter {
     private final QrCodeService qrService;
     private final Supplier<CompanyProfile> companyProfileSupplier;
 
+    private final Function<Invoice, LocalDate> supplyDate;
+
     public InvoicePdfExporter(I18nManager i18n, QrCodeService qrService) {
         this(i18n, qrService, CompanyProfile::defaults);
     }
 
     public InvoicePdfExporter(I18nManager i18n, QrCodeService qrService,
                               Supplier<CompanyProfile> companyProfileSupplier) {
+        this(i18n, qrService, companyProfileSupplier, Invoice::issueDate);
+    }
+
+    public InvoicePdfExporter(I18nManager i18n, QrCodeService qrService,
+                              Supplier<CompanyProfile> companyProfileSupplier,
+                              Function<Invoice, LocalDate> supplyDate) {
+        this.supplyDate = supplyDate;
         this.i18n = i18n;
         this.qrService = qrService;
         this.companyProfileSupplier = companyProfileSupplier != null
@@ -244,16 +255,24 @@ public final class InvoicePdfExporter {
             g.setColor(Color.BLACK);
             g.drawRect(Math.round(margin), Math.round(y), Math.round(contentW), Math.round(metaH));
 
-            float col4 = contentW / 4f;
+            // The supply date has a cell of its own only when it is not the day of issue.
+            LocalDate supplied = supplyDate.apply(inv);
+            boolean separate = !supplied.equals(inv.issueDate());
+            float col4 = contentW / (separate ? 5f : 4f);
             paintMetaCell(g, i18n.t("invoice.issue_date").toUpperCase(Locale.ROOT), inv.issueDate().toString(), margin + 8, y + 13);
-            paintMetaCell(g, i18n.t("invoice.due_date").toUpperCase(Locale.ROOT), inv.dueDate().toString(), margin + col4 + 8, y + 13);
+            if (separate) {
+                paintMetaCell(g, i18n.t("invoice.supply_date").toUpperCase(Locale.ROOT), supplied.toString(),
+                        margin + col4 + 8, y + 13);
+            }
+            float shift = separate ? col4 : 0;
+            paintMetaCell(g, i18n.t("invoice.due_date").toUpperCase(Locale.ROOT), inv.dueDate().toString(), margin + shift + col4 + 8, y + 13);
             paintMetaCell(g, i18n.t("common.status").toUpperCase(Locale.ROOT),
-                    i18n.t("status.invoice." + inv.status().name()).toUpperCase(Locale.ROOT), margin + col4 * 2 + 8, y + 13);
+                    i18n.t("status.invoice." + inv.status().name()).toUpperCase(Locale.ROOT), margin + shift + col4 * 2 + 8, y + 13);
             String refVal = inv.orderNumber() != null
                     ? inv.orderNumber()
                     : i18n.t("invoice.category." + inv.category().name());
             paintMetaCell(g, (inv.orderNumber() != null ? i18n.t("orders.order_number") : i18n.t("invoice.category")).toUpperCase(Locale.ROOT),
-                    refVal, margin + col4 * 3 + 8, y + 13);
+                    refVal, margin + shift + col4 * 3 + 8, y + 13);
 
             y += metaH + 14;
         }
