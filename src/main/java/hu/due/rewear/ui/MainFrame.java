@@ -125,6 +125,7 @@ public final class MainFrame extends JFrame implements LanguageChangeListener, T
     private final Runnable notifListener = () -> javax.swing.SwingUtilities.invokeLater(this::refreshSidebarBadges);
     private final Runnable moduleListener = () -> javax.swing.SwingUtilities.invokeLater(this::rebuildSidebarNavigation);
     private final javax.swing.Timer autoRefreshTimer;
+    private final ScreenLock screenLock;
 
     private String currentViewKey;
     private boolean sidebarCollapsed = false;
@@ -153,6 +154,7 @@ public final class MainFrame extends JFrame implements LanguageChangeListener, T
         this.autoRefreshTimer = new javax.swing.Timer(10_000, e -> performBackgroundAutoRefresh());
         this.autoRefreshTimer.setRepeats(true);
         this.autoRefreshTimer.start();
+        this.screenLock = new ScreenLock(this, ctx, this::performLogout);
         navigateTo(VIEW_DASHBOARD);
 
         pack();
@@ -903,6 +905,7 @@ public final class MainFrame extends JFrame implements LanguageChangeListener, T
      */
     @Override
     public void dispose() {
+        screenLock.close();
         autoRefreshTimer.stop();
         ctx.getI18n().removeListener(this);
         ThemeManager.removeListener(this);

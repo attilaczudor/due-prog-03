@@ -1332,6 +1332,12 @@ error.order.scan_qr_required,Scan or enter a package QR code.,Olvasson be vagy �
 error.order.not_open_handover,Order is not open for handover (status: {0}).,A rendelés nem nyitott átadásra (állapot: {0}).
 error.order.arrive_before_scan,Mark the customer as arrived before scanning packages.,Csomagok beolvasása előtt jelölje a vevő érkezését.
 error.order.verify_loading_permission,Only warehouse management and the assigned fulfilment driver can verify loading.,A felrakodást csak a raktárvezetés és a kijelölt targoncás igazolhatja.
+lock.title,Screen locked,Zárolt képernyő
+lock.message,{0}: enter your password to continue.,{0}: a folytatáshoz írja be a jelszavát.
+lock.password,Password,Jelszó
+lock.unlock,Unlock,Feloldás
+lock.sign_out,Sign out,Kijelentkezés
+lock.wrong_password,Wrong password.,Hibás jelszó.
 error.permission.order_terms,"Only management may change prices or currency, or cancel or reopen an order.","Árat és devizát módosítani, rendelést törölni vagy újranyitni csak a vezetés tud."
 error.permission.stock_move,"Only a Warehouse Manager, Station Manager or Supply Driver may move packages.","Csomagot csak raktárvezető, állomásvezető vagy alapanyag-targoncás mozgathat."
 error.order.package_not_reserved,Package {0} is no longer reserved.,A(z) {0} csomag már nincs lefoglalva.

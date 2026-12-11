@@ -69,6 +69,24 @@ public final class AuthService {
         }
     }
 
+    /** Checks the signed-in user's own password again, to open a locked screen. The array is wiped. */
+    public boolean unlock(char[] password) {
+        try {
+            if (password == null || password.length == 0) {
+                return false;
+            }
+            String plain = new String(password);
+            return session.getCurrentUser()
+                    .flatMap(current -> userDao.findById(current.id()))
+                    .filter(user -> user.active() && BCrypt.checkpw(plain, user.passwordHash()))
+                    .isPresent();
+        } finally {
+            if (password != null) {
+                Arrays.fill(password, '\0');
+            }
+        }
+    }
+
     public void logout() {
         session.getCurrentUser().ifPresent(u -> LOG.info("User '{}' logged out", u.username()));
         session.logout();
