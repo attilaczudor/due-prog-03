@@ -178,7 +178,16 @@ public final class InvoiceService {
      */
     public TaxType resolveDefaultTaxForCustomer(Customer customer) {
         String country = customer != null ? customer.effectiveCountryCode() : "HU";
-        return financeConfigDao.resolveDefaultTaxTypeForCountry(country);
+        return financeConfigDao.resolveSalesTaxType(country);
+    }
+
+    /** Changing how the whole company charges VAT is the Super Admin's decision alone. */
+    public void setVatTreatment(hu.due.rewear.model.VatTreatment treatment) {
+        if (!session.isSuperAdmin()) {
+            throw UserFacingException.invalidState("error.invoice.vat_treatment_denied",
+                    "Only a Super Admin may change the company VAT treatment.");
+        }
+        financeConfigDao.saveVatTreatment(java.util.Objects.requireNonNull(treatment, "treatment"));
     }
 
     /** Auto-resolves tax type from the order customer's country. */

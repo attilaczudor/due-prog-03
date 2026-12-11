@@ -336,6 +336,7 @@ invoice.item.qty,Qty,Menny.
 invoice.item.unit,Unit,Egység
 invoice.item.unit_price,Unit Price,Egységár
 invoice.item.line_net,Line Net,Nettó érték
+invoice.item.line_amount,Amount,Érték
 invoice.pdf.title,Invoice,Számla
 invoice.pdf.seller,Seller / Issuer,Eladó / Kiállító
 invoice.pdf.buyer,Buyer / Bill To,Vevő
@@ -1332,6 +1333,13 @@ error.order.scan_qr_required,Scan or enter a package QR code.,Olvasson be vagy �
 error.order.not_open_handover,Order is not open for handover (status: {0}).,A rendelés nem nyitott átadásra (állapot: {0}).
 error.order.arrive_before_scan,Mark the customer as arrived before scanning packages.,Csomagok beolvasása előtt jelölje a vevő érkezését.
 error.order.verify_loading_permission,Only warehouse management and the assigned fulfilment driver can verify loading.,A felrakodást csak a raktárvezetés és a kijelölt targoncás igazolhatja.
+invoice.settings.vat.title,Company VAT treatment,A cég ÁFA-módja
+invoice.settings.vat.hint,Sets the VAT type new sales invoices start with. A single invoice may use another.,Az új értékesítési számlák ezzel az ÁFA-típussal indulnak. Egy-egy számlán más is választható.
+invoice.settings.vat.NORMAL,Normal VAT,Általános ÁFA
+invoice.settings.vat.MARGIN_SCHEME,Margin scheme (second-hand goods),Különbözet szerinti adózás (használt cikk)
+invoice.settings.vat.SMALL_BUSINESS,Small-business exemption (AAM),Alanyi adómentesség (AAM)
+invoice.settings.vat.saved,VAT treatment saved.,Az ÁFA-mód mentve.
+error.invoice.vat_treatment_denied,Only a Super Admin may change the company VAT treatment.,A cég ÁFA-módját csak a Szuper Admin módosíthatja.
 lock.title,Screen locked,Zárolt képernyő
 lock.message,{0}: enter your password to continue.,{0}: a folytatáshoz írja be a jelszavát.
 lock.password,Password,Jelszó

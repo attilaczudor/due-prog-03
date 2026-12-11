@@ -552,7 +552,9 @@ final class InvoiceFormDialogs {
         }
 
         private void suggestTax() {
-            TaxType suggested = ctx.getFinanceConfigDao().resolveDefaultTaxTypeForCountry(country());
+            // The company's treatment governs what it sells; a supplier's invoice carries the supplier's VAT.
+            TaxType suggested = outgoing ? ctx.getFinanceConfigDao().resolveSalesTaxType(country())
+                    : ctx.getFinanceConfigDao().resolveDefaultTaxTypeForCountry(country());
             selectTaxInCombo(taxes, suggested);
         }
 

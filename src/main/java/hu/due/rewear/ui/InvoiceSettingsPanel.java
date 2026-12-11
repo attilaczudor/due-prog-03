@@ -7,6 +7,7 @@ import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.CompanyProfile;
 import hu.due.rewear.model.CurrencyDef;
 import hu.due.rewear.model.TaxType;
+import hu.due.rewear.model.VatTreatment;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
@@ -38,6 +39,12 @@ final class InvoiceSettingsPanel extends JPanel {
     private final JPanel ibanRows = new JPanel(new GridBagLayout());
     private final Map<String, JTextField> ibanFields = new LinkedHashMap<>();
     private final JButton saveCompany = new JButton();
+
+    private final JPanel vatCard = new JPanel(new BorderLayout(0, 8));
+    private final JLabel vatTitle = new JLabel();
+    private final JLabel vatHint = new JLabel();
+    private final JComboBox<String> vatChoice = new JComboBox<>();
+    private final JButton saveVat = new JButton();
 
     private final JLabel taxTitle = new JLabel();
     private final JLabel currencyTitle = new JLabel();
@@ -83,7 +90,19 @@ final class InvoiceSettingsPanel extends JPanel {
         companyCard.add(body, BorderLayout.CENTER);
         companyCard.add(actions(saveCompany), BorderLayout.SOUTH);
 
-        for (JComponent part : List.of(title, companyCard, taxCard, currencyCard)) {
+        vatTitle.setFont(ThemeManager.monoFont(Font.BOLD, 13f));
+        vatCard.add(vatTitle, BorderLayout.NORTH);
+        var vatBody = new JPanel(new BorderLayout(0, 6));
+        vatBody.setOpaque(false);
+        vatBody.add(vatChoice, BorderLayout.NORTH);
+        vatBody.add(vatHint, BorderLayout.SOUTH);
+        vatCard.add(vatBody, BorderLayout.CENTER);
+        vatCard.add(actions(saveVat), BorderLayout.SOUTH);
+        vatChoice.setEnabled(ctx.getSession().isSuperAdmin());
+        saveVat.setEnabled(ctx.getSession().isSuperAdmin());
+        saveVat.addActionListener(e -> saveVatTreatment());
+
+        for (JComponent part : List.of(title, companyCard, vatCard, taxCard, currencyCard)) {
             part.setAlignmentX(LEFT_ALIGNMENT);
             stack.add(part);
             stack.add(Box.createVerticalStrut(10));
@@ -181,6 +200,26 @@ final class InvoiceSettingsPanel extends JPanel {
         setField(companyEmail, profile.email());
         refreshLists();
         rebuildIbans(profile.ibansByCurrency());
+        showVatTreatment();
+    }
+
+    private void showVatTreatment() {
+        int chosen = ctx.getFinanceConfigDao().vatTreatment().ordinal();
+        vatChoice.removeAllItems();
+        for (VatTreatment treatment : VatTreatment.values()) {
+            vatChoice.addItem(t("invoice.settings.vat." + treatment.name()));
+        }
+        vatChoice.setSelectedIndex(chosen);
+    }
+
+    private void saveVatTreatment() {
+        try {
+            ctx.getInvoiceService().setVatTreatment(VatTreatment.values()[vatChoice.getSelectedIndex()]);
+            JOptionPane.showMessageDialog(this, t("invoice.settings.vat.saved"), t("common.success"),
+                    JOptionPane.INFORMATION_MESSAGE);
+        } catch (RuntimeException ex) {
+            showError(ex);
+        }
     }
 
     private static void setField(JTextField field, String value) {
@@ -344,6 +383,10 @@ final class InvoiceSettingsPanel extends JPanel {
         ibanTitle.setText(t("invoice.settings.iban"));
         companyLabels.forEach((label, key) -> label.setText(t(key)));
         saveCompany.setText(t("common.save").toUpperCase(Locale.ROOT));
+        vatTitle.setText(t("invoice.settings.vat.title").toUpperCase(Locale.ROOT));
+        vatHint.setText(t("invoice.settings.vat.hint"));
+        saveVat.setText(saveCompany.getText());
+        showVatTreatment();
         taxTitle.setText(t("invoice.settings.taxes").toUpperCase(Locale.ROOT));
         currencyTitle.setText(t("invoice.settings.currencies").toUpperCase(Locale.ROOT));
         addTax.setText("+ " + t("common.add").toUpperCase(Locale.ROOT));
@@ -356,8 +399,10 @@ final class InvoiceSettingsPanel extends JPanel {
 
     void applyTheme() {
         stack.setBackground(ThemeManager.bg());
-        for (JPanel card : List.of(companyCard, taxCard, currencyCard)) BrutalistStyle.applyBoxCard(card, 10, 12);
-        for (JLabel label : List.of(title, companyTitle, ibanTitle, taxTitle, currencyTitle)) label.setForeground(ThemeManager.fg());
+        for (JPanel card : List.of(companyCard, vatCard, taxCard, currencyCard)) BrutalistStyle.applyBoxCard(card, 10, 12);
+        for (JLabel label : List.of(title, companyTitle, ibanTitle, vatTitle, vatHint, taxTitle, currencyTitle)) {
+            label.setForeground(ThemeManager.fg());
+        }
         BrutalistStyle.stylePrimaryButton(saveCompany);
         BrutalistStyle.stylePrimaryButton(addTax);
         BrutalistStyle.stylePrimaryButton(addCurrency);
