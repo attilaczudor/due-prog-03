@@ -85,6 +85,8 @@ class BusinessClockTest {
     @Test
     void sortingAndPayrollShareTheBusinessDayInsteadOfKeepingTheirOwnClocks() {
         machineInLosAngelesAndClockPinned();
+        // 06:30 in Budapest, past the night shift; in Los Angeles it is still the evening before.
+        BusinessClock.useForTesting(Clock.fixed(Instant.parse("2026-11-25T05:30:00Z"), BusinessClock.ZONE));
         AppContext ctx = newContext();
 
         assertEquals(LocalDate.of(2026, 11, 25), ctx.getSortingService().today());
