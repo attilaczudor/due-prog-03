@@ -28,6 +28,7 @@ import java.util.function.Function;
 
 final class PayrollView extends JPanel implements NavigableView {
     private final AppContext ctx;
+    private final boolean readOnly;
     private final PayrollService service;
     private final SectionNavigation sections;
     private final JTextField dayField = new JTextField(10);
@@ -46,6 +47,7 @@ final class PayrollView extends JPanel implements NavigableView {
         super(new BorderLayout(0, 8));
         this.ctx = ctx;
         service = ctx.getPayrollService();
+        readOnly = ctx.getSession().isReadOnly();
         sections = new SectionNavigation(ctx.getI18n());
         day = service.today();
         dayField.setText(day.toString());
@@ -99,6 +101,8 @@ final class PayrollView extends JPanel implements NavigableView {
 
     private void addAction(JPanel target, String key, boolean primary, Runnable run) {
         var button = new JButton();
+        // An accountant may pick the day to look at, and nothing else.
+        button.setVisible(!readOnly || key.equals("payroll.show_day"));
         actions.add(new Action(button, key, primary));
         target.add(button);
         button.addActionListener(event -> {
@@ -178,7 +182,7 @@ final class PayrollView extends JPanel implements NavigableView {
 
     private JComboBox<Option<RoleCode>> roleChoices(RoleCode selected) {
         var box = new JComboBox<Option<RoleCode>>();
-        for (RoleCode role : RoleCode.values()) box.addItem(new Option<>(role, roleName(role)));
+        for (RoleCode role : RoleCode.values()) if (role.isEmployee()) box.addItem(new Option<>(role, roleName(role)));
         if (selected != null) select(box, selected);
         return box;
     }

@@ -98,6 +98,11 @@ public final class SessionContext {
         return currentUser != null && currentUser.roleCode() == roleCode;
     }
 
+    /** An outside adviser who may look but not change anything. */
+    public synchronized boolean isReadOnly() {
+        return currentUser != null && currentUser.roleCode().isReadOnly();
+    }
+
     public synchronized boolean isSuperAdmin() {
         return hasRole(RoleCode.SUPER_ADMIN);
     }

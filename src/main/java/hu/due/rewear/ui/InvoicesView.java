@@ -233,6 +233,9 @@ public final class InvoicesView extends JPanel implements NavigableView {
         setLayout(new BorderLayout(12, 0));
         setBorder(BorderFactory.createEmptyBorder(14, 18, 14, 18));
         folders.addFooterButton(smartFoldersButton);
+        if (ctx.getSession().isReadOnly()) {
+            folders.hideCreate();
+        }
         add(folders, BorderLayout.WEST);
 
         buildInvoiceList();

@@ -53,6 +53,9 @@ public final class VatCheckService {
     /** Waits for the register, so call it away from the event thread. */
     public VatCheck check(long customerId) {
         User user = session.requireCurrentUser();
+        if (user.roleCode().isReadOnly()) {
+            throw UserFacingException.accessDenied("error.read_only", "This user type can look but not change.");
+        }
         Customer partner = customers.findById(customerId)
                 .orElseThrow(() -> new IllegalArgumentException("Partner not found: " + customerId));
         EuVatNumber number = numberOf(partner).orElseThrow(() -> UserFacingException.invalidInput(

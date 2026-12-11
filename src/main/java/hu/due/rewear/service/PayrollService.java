@@ -69,7 +69,7 @@ public final class PayrollService {
         return db.executeInTransaction(conn -> new Workspace(
                 query(conn, """
                         SELECT u.id,u.full_name,r.code,u.active,b.monthly_gross_huf,b.effective_from
-                        FROM users u JOIN roles r ON r.id=u.role_id
+                        FROM users u JOIN roles r ON r.id=u.role_id AND r.code<>'ACCOUNTANT'
                         LEFT JOIN payroll_worker_base b ON b.worker_id=u.id AND b.effective_from=(
                             SELECT MAX(effective_from) FROM payroll_worker_base WHERE worker_id=u.id AND effective_from<=?)
                         ORDER BY u.full_name,u.id
@@ -108,7 +108,7 @@ public final class PayrollService {
     }
 
     public void addDepartment(String name, Long sortingTeam) {
-        actor();
+        writer();
         if (name == null || name.isBlank() || name.strip().length() > 80) {
             throw UserFacingException.invalidInput("error.payroll.department_length",
                     "Enter a department name of up to 80 characters.");
@@ -118,7 +118,7 @@ public final class PayrollService {
     }
 
     public void saveMonthlyGross(long worker, LocalDate effectiveFrom, long huf) {
-        long actor = actor();
+        long actor = writer();
         validateMoney(huf);
         db.runInTransaction(conn -> update(conn, """
                 INSERT INTO payroll_worker_base(worker_id,effective_from,monthly_gross_huf,changed_by) VALUES(?,?,?,?)
@@ -128,7 +128,7 @@ public final class PayrollService {
     }
 
     public void saveRate(long department, RoleCode role, LocalDate effectiveFrom, long huf, BigDecimal bonusPercent) {
-        long actor = actor();
+        long actor = writer();
         validateMoney(huf);
         int bonus = points(bonusPercent, true);
         db.runInTransaction(conn -> update(conn, """
@@ -140,7 +140,7 @@ public final class PayrollService {
 
     public void saveShift(long shift, long worker, LocalDate date, long department, RoleCode role,
                           BigDecimal shiftPercent, boolean approvedBonus) {
-        long actor = actor();
+        long actor = writer();
         int share = points(shiftPercent, false);
         db.runInTransaction(conn -> {
             if (shift == 0) {
@@ -165,7 +165,7 @@ public final class PayrollService {
     }
 
     public void deleteShift(long shift) {
-        actor();
+        writer();
         db.runInTransaction(conn -> update(conn, "DELETE FROM payroll_shifts WHERE id=?", shift));
     }
 
@@ -188,6 +188,15 @@ public final class PayrollService {
                 """, r -> new Performance(r.getLong("worker_id"), r.getString("full_name"),
                 r.getString("department"), role(r), r.getLong("sorted_grams"), r.getLong("packed_grams"),
                 r.getLong("bags"), nullableLong(r,"target_grams")), date, date);
+    }
+
+    /** Whoever may change payroll preparation: the accountant sees it but may not. */
+    private long writer() {
+        long actor = actor();
+        if (session.isReadOnly()) {
+            throw UserFacingException.accessDenied("error.read_only", "This user type can look but not change.");
+        }
+        return actor;
     }
 
     private long actor() {

@@ -11,7 +11,8 @@ import java.util.Set;
  *      ├─ MANAGER          raktárvezető — warehouse, partners, orders, finance
  *      ├─ PRODUCTION_LEAD  termelési vezető — the sorting operation as a whole
  *      │  └─ SHIFT_LEAD    műszakvezető — one shift on the floor, and its rota
- *      └─ HR_PAYROLL       bérszámfejtés — payroll, rota and worker records
+ *      ├─ HR_PAYROLL       bérszámfejtés — payroll, rota and worker records
+ *      └─ ACCOUNTANT       könyvelő — reads the books and payroll preparation, changes nothing
  *
  *   Floor roles: OPERATOR (állomásvezető), SUPPLY_DRIVER (alapanyag-targoncás),
  *   DELIVERY_DRIVER (kiszállítási targoncás), SORTER (válogató), SORTING_HELPER (válogatósegéd)
@@ -28,6 +29,8 @@ public enum RoleCode {
     PRODUCTION_LEAD,
     SHIFT_LEAD,
     HR_PAYROLL,
+    /** The company's bookkeeper, usually from outside: sees the books and changes nothing. */
+    ACCOUNTANT,
     OPERATOR,
     SUPPLY_DRIVER,
     DELIVERY_DRIVER,
@@ -49,6 +52,16 @@ public enum RoleCode {
     /** Roles that work on the warehouse floor rather than in the office. */
     public static final Set<RoleCode> FLOOR =
             EnumSet.of(OPERATOR, SUPPLY_DRIVER, DELIVERY_DRIVER, COLLECTION_DRIVER, SORTER, SORTING_HELPER);
+
+    /** An outside adviser who reads invoices, partners and payroll preparation and may not change them. */
+    public boolean isReadOnly() {
+        return this == ACCOUNTANT;
+    }
+
+    /** Whether the person works for the company, as opposed to advising it from outside. */
+    public boolean isEmployee() {
+        return this != ACCOUNTANT;
+    }
 
     public boolean isManagement() {
         return MANAGEMENT.contains(this);

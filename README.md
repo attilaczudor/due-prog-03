@@ -78,6 +78,7 @@ The accounts below exist only in a demo workspace, and the login screen offers t
 | **Sorting Helper** | `helper01`–`helper05` | `helper123` | Pack graded bags, send them to the station, view team progress |
 | **Supply Driver** | `forklift` | `forklift123` | Confirm assigned raw deliveries and put away labelled stock |
 | **Fulfilment Driver** | `forklift2` | `forklift2123` | Collect assigned orders and verify vehicle loading |
+| **Accountant** | `accountant` | `accountant123` | Read invoices, partners and payroll preparation; changes nothing |
 | **Collection Driver** | `collector01` … `collector05` | `collector123` | See the street containers assigned to them |
 
 ---

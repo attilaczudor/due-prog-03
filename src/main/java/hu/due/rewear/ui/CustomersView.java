@@ -56,6 +56,7 @@ public final class CustomersView extends JPanel implements NavigableView {
 
     private final AppContext ctx;
 
+    private final boolean readOnly;
     private final JButton addBtn = new JButton();
     private final JButton editBtn = new JButton();
     private final JButton statementBtn = new JButton();
@@ -85,6 +86,7 @@ public final class CustomersView extends JPanel implements NavigableView {
 
     public CustomersView(AppContext ctx) {
         this.ctx = ctx;
+        this.readOnly = ctx.getSession().isReadOnly();
 
         setLayout(new BorderLayout(0, 10));
         setBorder(BorderFactory.createEmptyBorder(16, 20, 16, 20));
@@ -123,6 +125,10 @@ public final class CustomersView extends JPanel implements NavigableView {
     }
 
     private void wireEvents() {
+        // An accountant reads the partners and their statements; adding, editing and checking are not theirs.
+        addBtn.setVisible(!readOnly);
+        editBtn.setVisible(!readOnly);
+        checkVatBtn.setVisible(!readOnly);
         addBtn.addActionListener(e -> openCustomerDialog(null));
         editBtn.addActionListener(e -> {
             Customer c = getSelectedCustomer();
