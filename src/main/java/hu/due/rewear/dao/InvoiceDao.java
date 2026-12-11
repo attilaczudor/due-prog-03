@@ -430,8 +430,7 @@ public final class InvoiceDao {
                     created_by, created_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """;
-        double rate = (exchangeRate != null && exchangeRate.compareTo(BigDecimal.ZERO) > 0)
-                ? exchangeRate.doubleValue() : hu.due.rewear.model.CurrencyCode.DEFAULT_EUR_HUF_RATE.doubleValue();
+        BigDecimal rate = rateOrDefault(exchangeRate);
         try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setString(1, invoiceNumber.trim());
             ps.setString(2, direction.name());
@@ -452,7 +451,7 @@ public final class InvoiceDao {
             ExactDecimal.set(ps, 17, vatAmount);
             ExactDecimal.set(ps, 18, grossAmount);
             ps.setString(19, currency != null && !currency.isBlank() ? currency.trim().toUpperCase(Locale.ROOT) : "EUR");
-            ps.setDouble(20, rate);
+            ExactDecimal.set(ps, 20, rate);
             ps.setLong(21, createdBy);
             ps.setString(22, DaoDateUtil.format(createdAt));
             ps.executeUpdate();
@@ -500,8 +499,7 @@ public final class InvoiceDao {
             ExactDecimal.set(ps, 4, vatAmount);
             ExactDecimal.set(ps, 5, grossAmount);
             ps.setString(6, currency != null && !currency.isBlank() ? currency.trim().toUpperCase(Locale.ROOT) : "EUR");
-            ps.setDouble(7, (exchangeRate != null && exchangeRate.compareTo(BigDecimal.ZERO) > 0)
-                    ? exchangeRate.doubleValue() : hu.due.rewear.model.CurrencyCode.DEFAULT_EUR_HUF_RATE.doubleValue());
+            ExactDecimal.set(ps, 7, rateOrDefault(exchangeRate));
             ps.setLong(8, invoiceId);
             ps.executeUpdate();
         }
@@ -607,7 +605,7 @@ public final class InvoiceDao {
                 ExactDecimal.get(rs, "vat_amount"),
                 ExactDecimal.get(rs, "gross_amount"),
                 rs.getString("currency"),
-                rate(rs.getDouble("exchange_rate")),
+                atLeastTwoPlaces(ExactDecimal.get(rs, "exchange_rate")),
                 rs.getString("attachment_path"),
                 rs.getLong("created_by"),
                 rs.getString("created_by_name"),
@@ -615,9 +613,13 @@ public final class InvoiceDao {
         );
     }
 
-    /** An exchange rate keeps up to six places (some currencies are quoted per hundred), and at least two. */
-    private static BigDecimal rate(double v) {
-        BigDecimal exact = BigDecimal.valueOf(v).setScale(6, RoundingMode.HALF_UP).stripTrailingZeros();
+    private static BigDecimal rateOrDefault(BigDecimal rate) {
+        return rate != null && rate.signum() > 0 ? rate : hu.due.rewear.model.CurrencyCode.DEFAULT_EUR_HUF_RATE;
+    }
+
+    /** A rate is shown with its own places and at least two. */
+    private static BigDecimal atLeastTwoPlaces(BigDecimal rate) {
+        BigDecimal exact = rate.stripTrailingZeros();
         return exact.scale() < 2 ? exact.setScale(2, RoundingMode.UNNECESSARY) : exact;
     }
 

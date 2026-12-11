@@ -5,17 +5,19 @@ import hu.due.rewear.dao.DaoException;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Moves money and mass from SQLite's {@code REAL} to an exact decimal string.
+ * Moves money, mass and exchange rates from SQLite's {@code REAL} to an exact decimal string.
  * <p>
  * A binary floating point number cannot hold every decimal amount, so an amount written as {@code REAL} is
  * not always the amount that comes back, and adding many of them drifts. Each money column is rewritten as
  * text. SQLite already renders a stored float as a short decimal, so the conversion itself is clean; the
  * {@code printf} step is there to cap an amount that carries more precision than money ever should — a price
- * left behind by a division, say — at four decimals, which is more than any currency used here needs.
+ * left behind by a division, say — at four decimals, which is more than any currency used here needs. An
+ * exchange rate keeps six, because a currency quoted per hundred units has more places once divided down.
  * <p>
  * Column types in SQLite belong to the table definition, so each table is rebuilt once from the current
  * schema, its indexes recreated and its ids preserved.
@@ -23,8 +25,8 @@ import java.util.Map;
 final class ExactDecimalMigration {
 
     /**
-     * Every column that must be exact, by table: money, and mass in kilograms. Percentages and exchange
-     * rates are left alone — the values in use are exact in binary and they are not charged per unit.
+     * Every column that must be exact, by table: money, mass in kilograms, and the exchange rate the forint
+     * amounts are computed from. Percentages are left alone — the values in use are exact in binary.
      */
     private static final Map<String, List<String>> EXACT_COLUMNS = Map.of(
             "garment_types", List.of("price_eur_per_kg", "price_huf_per_kg"),
@@ -34,7 +36,7 @@ final class ExactDecimalMigration {
             "inventory_packages", List.of("weight_kg"),
             "orders", List.of("total_price", "total_weight_kg"),
             "order_items", List.of("price_per_kg", "line_total"),
-            "invoices", List.of("net_amount", "vat_amount", "gross_amount"),
+            "invoices", List.of("net_amount", "vat_amount", "gross_amount", "exchange_rate"),
             "invoice_items", List.of("unit_price", "line_net", "quantity"));
 
     private final DatabaseManager db;
@@ -46,7 +48,7 @@ final class ExactDecimalMigration {
     void upgrade(String schema) {
         try (var conn = db.getConnection(); var statement = conn.createStatement()) {
             List<String> stale = EXACT_COLUMNS.keySet().stream().sorted()
-                    .filter(table -> storesAnyAsReal(conn, table)).toList();
+                    .filter(table -> !realColumns(conn, table).isEmpty()).toList();
             if (stale.isEmpty()) {
                 return;
             }
@@ -55,9 +57,10 @@ final class ExactDecimalMigration {
             try {
                 for (String table : stale) {
                     // Normalise the numbers while the column is still REAL, then rebuild the table as text.
-                    for (String column : EXACT_COLUMNS.get(table)) {
+                    for (String column : realColumns(conn, table)) {
+                        String places = "exchange_rate".equals(column) ? "%.6f" : "%.4f";
                         statement.executeUpdate("UPDATE " + table + " SET " + column
-                                + " = rtrim(rtrim(printf('%.4f', " + column + "), '0'), '.')");
+                                + " = rtrim(rtrim(printf('" + places + "', " + column + "), '0'), '.')");
                     }
                     SortingRosterMigration.rebuild(conn, schema, table);
                     SortingRosterMigration.recreateIndexes(conn, schema, table);
@@ -75,21 +78,22 @@ final class ExactDecimalMigration {
                 throw ex;
             }
         } catch (SQLException ex) {
-            throw new DaoException("Could not store money and mass as exact decimals", ex);
+            throw new DaoException("Could not store money, mass and rates as exact decimals", ex);
         }
     }
 
-    /** True while the table's own definition still declares any of its exact columns as {@code REAL}. */
-    private static boolean storesAnyAsReal(Connection conn, String table) {
+    /** The table's exact columns that its own definition still declares as {@code REAL}. */
+    private static List<String> realColumns(Connection conn, String table) {
         try (var ps = conn.prepareStatement("PRAGMA table_info(" + table + ")");
              ResultSet rs = ps.executeQuery()) {
             List<String> exact = EXACT_COLUMNS.get(table);
+            List<String> real = new ArrayList<>();
             while (rs.next()) {
                 if (exact.contains(rs.getString("name")) && "REAL".equalsIgnoreCase(rs.getString("type"))) {
-                    return true;
+                    real.add(rs.getString("name"));
                 }
             }
-            return false;
+            return real;
         } catch (SQLException ex) {
             throw new DaoException("Could not inspect " + table, ex);
         }

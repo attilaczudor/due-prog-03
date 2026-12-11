@@ -283,7 +283,8 @@ CREATE TABLE IF NOT EXISTS invoices (
     gross_amount TEXT NOT NULL DEFAULT '0'
         CHECK ((CAST(gross_amount AS TEXT) GLOB '[0-9]*' OR CAST(gross_amount AS TEXT) GLOB '-[0-9]*') AND ltrim(CAST(gross_amount AS TEXT), '-') NOT GLOB '*[^0-9.]*' AND CAST(gross_amount AS TEXT) NOT GLOB '*.*.*' AND CAST(gross_amount AS TEXT) NOT GLOB '*.' AND CAST(gross_amount AS TEXT) NOT GLOB '--*'),
     currency TEXT NOT NULL DEFAULT 'EUR',
-    exchange_rate REAL NOT NULL DEFAULT 400.0 CHECK (exchange_rate > 0),
+    exchange_rate TEXT NOT NULL DEFAULT '400'
+        CHECK (CAST(exchange_rate AS TEXT) GLOB '[0-9]*' AND CAST(exchange_rate AS TEXT) NOT GLOB '*[^0-9.]*' AND CAST(exchange_rate AS TEXT) NOT GLOB '*.*.*' AND CAST(exchange_rate AS TEXT) NOT GLOB '*.' AND CAST(exchange_rate AS REAL) > 0),
     attachment_path TEXT,
     archived_pdf_path TEXT,
     credit_for_invoice_id INTEGER REFERENCES invoices(id) ON DELETE SET NULL,
