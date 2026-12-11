@@ -104,6 +104,25 @@ run-windows.bat        # Windows
 
 ---
 
+## What each folder in the checkout is
+
+Only `src/`, the Maven wrapper (`mvnw`, `mvnw.cmd`, `.mvn/`), the launchers and the files at the root are
+tracked. Everything else is made by the build, the application or a tool, and Git ignores it.
+
+| Folder | What it holds | Made by | If you delete it |
+| --- | --- | --- | --- |
+| `src/` | Source, SQL schema, translations, images, tests | Tracked | — |
+| `data/` | The live SQLite database, `app.properties`, the invoice, receipt and mail-attachment vaults | The application, on first start | **Everything recorded is lost.** It is the only copy; make a backup from Admin first |
+| `exports/` | CSV and PDF files a user exported | The application | Those files are gone; nothing else breaks |
+| `logs/` | Daily application logs | The application | Only the history of past runs is lost |
+| `target/` | The built jar and the test reports | `./mvnw` | Rebuilt by the next build |
+| `.runtime/` | A local JDK 17 (a symlink, or the Temurin download of the launchers) | The launchers, or set by hand | Fetched again by the launchers; point `JAVA_HOME` elsewhere to build |
+| `graphify-out/` | The code knowledge graph | `graphify update .` | Rebuilt by the next update |
+| `docs/` | The maintainer's handovers, reports and university documents | The maintainer | Not in a clone; nothing in the build needs it |
+| `.agents/` | Another tool's local graphify settings | That tool | Nothing in the build needs it |
+
+---
+
 ## University Documentation (`docs/`)
 
 The `docs/` folder is kept in the maintainer's local workspace and is not part of this repository.
