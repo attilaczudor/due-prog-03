@@ -5,6 +5,8 @@ import hu.due.rewear.model.CompanyProfile;
 import hu.due.rewear.model.CurrencyDef;
 import hu.due.rewear.model.Customer;
 import hu.due.rewear.model.Invoice;
+import hu.due.rewear.model.InvoiceCategory;
+import hu.due.rewear.model.InvoiceDirection;
 import hu.due.rewear.model.InvoiceStatus;
 import hu.due.rewear.model.PartnerAgingStatement;
 import hu.due.rewear.ui.LogoAssets;
@@ -47,7 +49,7 @@ public final class PartnerStatementService {
     }
 
     /**
-     * Aggregates all non-cancelled invoices for {@code partner} into strictly separated per-currency
+     * Aggregates all non-cancelled invoices for {@code partner}, receivables and payables apart, into per-currency
      * aging buckets relative to {@code asOfDate} (Current, 1–30d, 31–60d, 60+d overdue).
      */
     public PartnerAgingStatement computeStatement(Customer partner,
@@ -55,7 +57,8 @@ public final class PartnerStatementService {
                                                   Map<String, Integer> decByCur,
                                                   LocalDate asOfDate) {
         LocalDate ref = asOfDate != null ? asOfDate : BusinessClock.today();
-        Map<String, MutableAging> acc = new LinkedHashMap<>();
+        Map<String, MutableAging> receivable = new LinkedHashMap<>();
+        Map<String, MutableAging> payable = new LinkedHashMap<>();
 
         if (partnerInvoices != null) {
             for (Invoice inv : partnerInvoices) {
@@ -66,8 +69,9 @@ public final class PartnerStatementService {
                 int dec = decByCur != null
                         ? decByCur.getOrDefault(cur, CurrencyDef.defaultDecimalsFor(cur))
                         : CurrencyDef.defaultDecimalsFor(cur);
-                MutableAging m = acc.computeIfAbsent(cur, k -> new MutableAging(k, dec));
-                BigDecimal amt = inv.grossAmount() != null ? inv.grossAmount() : BigDecimal.ZERO;
+                Map<String, MutableAging> side = sideOf(inv) == InvoiceDirection.OUTGOING ? receivable : payable;
+                MutableAging m = side.computeIfAbsent(cur, k -> new MutableAging(k, dec));
+                BigDecimal amt = signedGross(inv);
                 m.totalBilled = m.totalBilled.add(amt);
 
                 if (inv.status() == InvoiceStatus.PAID) {
@@ -89,21 +93,39 @@ public final class PartnerStatementService {
             }
         }
 
+        return new PartnerAgingStatement(partner, ref, totals(receivable), totals(payable));
+    }
+
+    /**
+     * The side of the account an invoice belongs to. A credit note for a paid invoice is booked as money moving
+     * the other way, but it belongs with the invoice it reverses and is subtracted there.
+     */
+    private static InvoiceDirection sideOf(Invoice invoice) {
+        if (invoice.category() != InvoiceCategory.CREDIT_NOTE) {
+            return invoice.direction();
+        }
+        return invoice.direction() == InvoiceDirection.OUTGOING ? InvoiceDirection.INCOMING : InvoiceDirection.OUTGOING;
+    }
+
+    private static BigDecimal signedGross(Invoice invoice) {
+        BigDecimal gross = invoice.grossAmount() != null ? invoice.grossAmount() : BigDecimal.ZERO;
+        return invoice.category() == InvoiceCategory.CREDIT_NOTE ? gross.negate() : gross;
+    }
+
+    private static Map<String, PartnerAgingStatement.CurrencyAging> totals(Map<String, MutableAging> acc) {
         Map<String, PartnerAgingStatement.CurrencyAging> result = new LinkedHashMap<>();
         for (MutableAging m : acc.values()) {
             result.put(m.currency, new PartnerAgingStatement.CurrencyAging(
                     m.currency, m.decimals,
-                    CurrencyDef.roundForScale(m.totalBilled, CurrencyDef.shownPlaces(m.totalBilled, m.decimals)),
-                    CurrencyDef.roundForScale(m.totalPaid, CurrencyDef.shownPlaces(m.totalPaid, m.decimals)),
-                    CurrencyDef.roundForScale(m.currentNotDue, CurrencyDef.shownPlaces(m.currentNotDue, m.decimals)),
-                    CurrencyDef.roundForScale(m.overdue1to30, CurrencyDef.shownPlaces(m.overdue1to30, m.decimals)),
-                    CurrencyDef.roundForScale(m.overdue31to60, CurrencyDef.shownPlaces(m.overdue31to60, m.decimals)),
-                    CurrencyDef.roundForScale(m.overdue60Plus, CurrencyDef.shownPlaces(m.overdue60Plus, m.decimals)),
-                    CurrencyDef.roundForScale(m.totalOpen, CurrencyDef.shownPlaces(m.totalOpen, m.decimals)),
-                    m.openCount
-            ));
+                    shown(m.totalBilled, m), shown(m.totalPaid, m), shown(m.currentNotDue, m),
+                    shown(m.overdue1to30, m), shown(m.overdue31to60, m), shown(m.overdue60Plus, m),
+                    shown(m.totalOpen, m), m.openCount));
         }
-        return new PartnerAgingStatement(partner, ref, result);
+        return result;
+    }
+
+    private static BigDecimal shown(BigDecimal amount, MutableAging m) {
+        return CurrencyDef.roundForScale(amount, CurrencyDef.shownPlaces(amount, m.decimals));
     }
 
     public DocumentPageSource createPageSource(PartnerAgingStatement statement,
@@ -205,60 +227,10 @@ public final class PartnerStatementService {
                     + "   |   " + FormatUtil.truncate(FormatUtil.safe(p.address()), 38), margin + 8, y + 33);
             y += 56;
 
-            // Multi-Currency Aging Buckets Table
-            g.setColor(Color.BLACK);
-            g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 9));
-            g.drawString(i18n.t("partners.statement.aging_section").toUpperCase(Locale.ROOT), margin, y);
-            y += 6;
-
-            float[] ageCols = {48f, 92f, 92f, 92f, 92f, contentW - 416f};
-            String[] ageHdrs = {
-                    i18n.t("currency.label").toUpperCase(Locale.ROOT),
-                    i18n.t("partners.statement.current").toUpperCase(Locale.ROOT),
-                    "1–30 D",
-                    "31–60 D",
-                    "60+ D",
-                    i18n.t("partners.statement.total_open").toUpperCase(Locale.ROOT)
-            };
-            g.fillRect(Math.round(margin), Math.round(y), Math.round(contentW), 20);
-            g.setColor(Color.WHITE);
-            g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 8));
-            float cx = margin;
-            for (int i = 0; i < ageHdrs.length; i++) {
-                g.drawString(FormatUtil.truncate(ageHdrs[i], 14), cx + 4, y + 13);
-                cx += ageCols[i];
-            }
-            y += 20;
-
-            g.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 8));
-            g.setStroke(new BasicStroke(0.6f));
-            if (st.byCurrency().isEmpty()) {
-                g.setColor(Color.BLACK);
-                g.drawRect(Math.round(margin), Math.round(y), Math.round(contentW), 20);
-                g.drawString("—", margin + 8, y + 13);
-                y += 20;
-            } else {
-                for (PartnerAgingStatement.CurrencyAging a : st.byCurrency().values()) {
-                    g.setColor(Color.BLACK);
-                    g.drawRect(Math.round(margin), Math.round(y), Math.round(contentW), 20);
-                    String[] cells = {
-                            a.currency(),
-                            CurrencyDef.formatAmount(a.currentNotDue(), a.currency(), a.decimalPlaces()),
-                            CurrencyDef.formatAmount(a.overdue1to30(), a.currency(), a.decimalPlaces()),
-                            CurrencyDef.formatAmount(a.overdue31to60(), a.currency(), a.decimalPlaces()),
-                            CurrencyDef.formatAmount(a.overdue60Plus(), a.currency(), a.decimalPlaces()),
-                            CurrencyDef.formatAmount(a.totalOpen(), a.currency(), a.decimalPlaces()) + " (" + a.openInvoiceCount() + ")"
-                    };
-                    cx = margin;
-                    for (int i = 0; i < cells.length; i++) {
-                        g.drawString(FormatUtil.truncate(cells[i], 16), cx + 4, y + 13);
-                        cx += ageCols[i];
-                    }
-                    y += 20;
-                }
-            }
-            y += 14;
+            y = paintAging(g, margin, contentW, y, "partners.statement.receivables", st.receivables());
+            y = paintAging(g, margin, contentW, y, "partners.statement.payables", st.payables());
         }
+
 
         // Invoice History Table
         g.setColor(Color.BLACK);
@@ -266,7 +238,7 @@ public final class PartnerStatementService {
         g.drawString(i18n.t("invoice.tab.list").toUpperCase(Locale.ROOT), margin, y);
         y += 6;
 
-        float[] cols = {104f, 64f, 66f, 66f, 70f, contentW - 370f};
+        float[] cols = {94f, 68f, 84f, 86f, 64f, contentW - 396f};
         String[] hdrs = {
                 i18n.t("invoice.number").toUpperCase(Locale.ROOT),
                 i18n.t("invoice.direction").toUpperCase(Locale.ROOT),
@@ -280,7 +252,7 @@ public final class PartnerStatementService {
         g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 8));
         float cx = margin;
         for (int i = 0; i < hdrs.length; i++) {
-            g.drawString(FormatUtil.truncate(hdrs[i], 16), cx + 4, y + 13);
+            g.drawString(FormatUtil.truncate(hdrs[i], 18), cx + 4, y + 13);
             cx += cols[i];
         }
         y += 20;
@@ -301,11 +273,11 @@ public final class PartnerStatementService {
                     : CurrencyDef.defaultDecimalsFor(cur);
             String[] cells = {
                     FormatUtil.truncate(inv.invoiceNumber(), 18),
-                    i18n.t("invoice.direction.short." + inv.direction().name()),
+                    i18n.t("invoice.direction.short." + sideOf(inv).name()),
                     inv.issueDate().toString(),
                     inv.dueDate().toString(),
                     FormatUtil.truncate(i18n.t("status.invoice." + inv.status().name()).toUpperCase(Locale.ROOT), 12),
-                    CurrencyDef.formatAmount(inv.grossAmount(), cur, dec)
+                    CurrencyDef.formatAmount(signedGross(inv), cur, dec)
             };
             cx = margin;
             for (int c = 0; c < cells.length; c++) {
@@ -321,6 +293,62 @@ public final class PartnerStatementService {
         String footer = "REWEAR WMS  //  " + st.partner().name()
                 + "  //  " + i18n.t("print.page_of", pageNum, totalPages);
         g.drawString(footer, margin, pageH - 22f);
+    }
+
+    private float paintAging(Graphics2D g, float margin, float contentW, float y, String sectionKey,
+                             Map<String, PartnerAgingStatement.CurrencyAging> rows) {
+        g.setColor(Color.BLACK);
+        g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 9));
+        g.drawString(i18n.t(sectionKey).toUpperCase(Locale.ROOT), margin, y);
+        y += 6;
+
+        float[] ageCols = {48f, 92f, 92f, 92f, 92f, contentW - 416f};
+        String[] ageHdrs = {
+                i18n.t("currency.label").toUpperCase(Locale.ROOT),
+                i18n.t("partners.statement.current").toUpperCase(Locale.ROOT),
+                "1–30 D",
+                "31–60 D",
+                "60+ D",
+                i18n.t("partners.statement.total_open").toUpperCase(Locale.ROOT)
+        };
+        g.fillRect(Math.round(margin), Math.round(y), Math.round(contentW), 20);
+        g.setColor(Color.WHITE);
+        g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 8));
+        float cx = margin;
+        for (int i = 0; i < ageHdrs.length; i++) {
+            g.drawString(FormatUtil.truncate(ageHdrs[i], 14), cx + 4, y + 13);
+            cx += ageCols[i];
+        }
+        y += 20;
+
+        g.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 8));
+        g.setStroke(new BasicStroke(0.6f));
+        if (rows.isEmpty()) {
+            g.setColor(Color.BLACK);
+            g.drawRect(Math.round(margin), Math.round(y), Math.round(contentW), 20);
+            g.drawString("—", margin + 8, y + 13);
+            y += 20;
+        } else {
+            for (PartnerAgingStatement.CurrencyAging a : rows.values()) {
+                g.setColor(Color.BLACK);
+                g.drawRect(Math.round(margin), Math.round(y), Math.round(contentW), 20);
+                String[] cells = {
+                        a.currency(),
+                        CurrencyDef.formatAmount(a.currentNotDue(), a.currency(), a.decimalPlaces()),
+                        CurrencyDef.formatAmount(a.overdue1to30(), a.currency(), a.decimalPlaces()),
+                        CurrencyDef.formatAmount(a.overdue31to60(), a.currency(), a.decimalPlaces()),
+                        CurrencyDef.formatAmount(a.overdue60Plus(), a.currency(), a.decimalPlaces()),
+                        CurrencyDef.formatAmount(a.totalOpen(), a.currency(), a.decimalPlaces()) + " (" + a.openInvoiceCount() + ")"
+                };
+                cx = margin;
+                for (int i = 0; i < cells.length; i++) {
+                    g.drawString(FormatUtil.truncate(cells[i], 16), cx + 4, y + 13);
+                    cx += ageCols[i];
+                }
+                y += 20;
+            }
+        }
+        return y + 14;
     }
 
     private static final class MutableAging {

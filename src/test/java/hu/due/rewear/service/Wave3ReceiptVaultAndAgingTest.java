@@ -11,6 +11,7 @@ import hu.due.rewear.model.InvoiceCategory;
 import hu.due.rewear.model.InvoiceDirection;
 import hu.due.rewear.model.InvoiceStatus;
 import hu.due.rewear.model.PartnerAgingStatement;
+import hu.due.rewear.util.BusinessClock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -179,7 +180,7 @@ class Wave3ReceiptVaultAndAgingTest {
         Map<String, Integer> dec = ctx.getFinanceConfigDao().decimalPlacesMap();
         PartnerAgingStatement stmt = ctx.getPartnerStatementService().computeStatement(partner, batch, dec, asOf);
 
-        PartnerAgingStatement.CurrencyAging eur = stmt.byCurrency().get("EUR");
+        PartnerAgingStatement.CurrencyAging eur = stmt.receivables().get("EUR");
         assertEquals(0, new BigDecimal("100.00").compareTo(eur.currentNotDue()));
         assertEquals(0, new BigDecimal("200.00").compareTo(eur.overdue1to30()));
         assertEquals(0, new BigDecimal("300.00").compareTo(eur.overdue31to60()));
@@ -187,7 +188,7 @@ class Wave3ReceiptVaultAndAgingTest {
         assertEquals(0, new BigDecimal("1000.00").compareTo(eur.totalOpen()));
         assertEquals(4, eur.openInvoiceCount());
 
-        PartnerAgingStatement.CurrencyAging huf = stmt.byCurrency().get("HUF");
+        PartnerAgingStatement.CurrencyAging huf = stmt.receivables().get("HUF");
         assertEquals(0, new BigDecimal("100000").compareTo(huf.overdue1to30()));
         assertEquals(0, new BigDecimal("100000").compareTo(huf.totalOpen()));
         assertEquals(1, huf.openInvoiceCount());
@@ -196,5 +197,40 @@ class Wave3ReceiptVaultAndAgingTest {
         Path pdf = tempDir.resolve("partner-aging-statement.pdf");
         ctx.getPartnerStatementService().export(stmt, batch, dec, pdf);
         assertTrue(Files.exists(pdf) && Files.size(pdf) > 2000);
+    }
+
+    @Test
+    void whatThePartnerOwesAndWhatWeOweStayApartAndACreditNoteOffsetsItsInvoice() {
+        long adminId = ctx.getSession().requireCurrentUser().id();
+        Customer partner = ctx.getCustomerDao().findAll(false).get(0);
+        LocalDate today = BusinessClock.today();
+        Invoice sale = ctx.getInvoiceService().createManualInvoice(
+                InvoiceDirection.OUTGOING, InvoiceCategory.WHOLESALE_SALES, null, partner.id(),
+                partner.name(), partner.taxNumber(), partner.address(), partner.email(),
+                "Sale", BigDecimal.TEN, "kg", new BigDecimal("10.00"),
+                BigDecimal.ZERO, "EU-0", "EUR", today, today.plusDays(14), InvoiceStatus.ISSUED, adminId);
+        Invoice purchase = ctx.getInvoiceService().createManualInvoice(
+                InvoiceDirection.INCOMING, InvoiceCategory.RAW_STOCK_PURCHASE, "SUP-1", partner.id(),
+                partner.name(), partner.taxNumber(), partner.address(), partner.email(),
+                "Purchase", BigDecimal.ONE, "kg", new BigDecimal("40.00"),
+                BigDecimal.ZERO, "EU-0", "EUR", today, today.plusDays(14), InvoiceStatus.ISSUED, adminId);
+        Invoice credited = ctx.getInvoiceService().createManualInvoice(
+                InvoiceDirection.OUTGOING, InvoiceCategory.WHOLESALE_SALES, null, partner.id(),
+                partner.name(), partner.taxNumber(), partner.address(), partner.email(),
+                "Returned sale", BigDecimal.ONE, "kg", new BigDecimal("25.00"),
+                BigDecimal.ZERO, "EU-0", "EUR", today, today.plusDays(14), InvoiceStatus.ISSUED, adminId);
+        credited = ctx.getInvoiceService().changeStatus(credited.id(), InvoiceStatus.PAID, adminId);
+        Invoice credit = ctx.getInvoiceService().issueCreditNote(credited.id(), adminId);
+
+        PartnerAgingStatement stmt = ctx.getPartnerStatementService().computeStatement(partner,
+                List.of(sale, purchase, credited, credit), ctx.getFinanceConfigDao().decimalPlacesMap(), today);
+
+        PartnerAgingStatement.CurrencyAging owedToUs = stmt.receivables().get("EUR");
+        PartnerAgingStatement.CurrencyAging owedByUs = stmt.payables().get("EUR");
+        assertEquals(0, new BigDecimal("100").compareTo(owedToUs.totalOpen()));
+        assertEquals(0, new BigDecimal("40").compareTo(owedByUs.totalOpen()));
+        assertEquals(0, new BigDecimal("100").compareTo(owedToUs.totalBilled()), "the credited sale nets to nothing");
+        assertEquals(0, BigDecimal.ZERO.compareTo(owedToUs.totalPaid()), "the refund cancels the payment");
+        assertEquals(0, new BigDecimal("40").compareTo(owedByUs.totalBilled()), "a credit note is not a purchase");
     }
 }

@@ -288,7 +288,7 @@ invoice.kpi.income,Total Income (Outgoing),Összes bevétel (Kimenő)
 invoice.kpi.expenses,Total Expenses (Incoming),Összes kiadás (Bejövő)
 invoice.kpi.balance,Net Balance (Income − Expenses),Nettó egyenleg (Bevétel − Kiadás)
 invoice.kpi.unpaid,Open / Unpaid Invoices,Fizetésre váró számlák
-invoice.direction,Type,Irányszám / Típus
+invoice.direction,Type,Irány
 invoice.direction.OUTGOING,Outgoing (Income),Kimenő (Bevétel)
 invoice.direction.INCOMING,Incoming (Expense),Bejövő (Kiadás)
 invoice.direction.short.OUTGOING,OUTGOING +,KIMENŐ +
@@ -422,7 +422,8 @@ invoice.receipt.removed,Receipt attachment removed.,Bizonylat csatolmány eltáv
 invoice.receipt.remove_confirm,Remove the attached receipt from invoice {0}?,Eltávolítja a csatolt bizonylatot a(z) {0} számláról?
 partners.statement.btn,Statement / Aging PDF,Egyenlegközlő / Korosítás PDF
 partners.statement.pdf_title,Partner Account Statement & Aging,Partner egyenlegközlő és korosítás
-partners.statement.aging_section,Multi-Currency Open Balance Aging,Devizánkénti nyitott egyenleg korosítás
+partners.statement.receivables,Owed to us by the partner (open amounts by age),A partner tartozik nekünk (nyitott tételek korosítva)
+partners.statement.payables,Owed by us to the partner (open amounts by age),Mi tartozunk a partnernek (nyitott tételek korosítva)
 partners.statement.current,Current,Nem lejárt
 partners.statement.total_open,Total Open,Összes nyitott
 admin.tab.system,System,Rendszer
