@@ -40,6 +40,7 @@ final class FakeNavService implements AutoCloseable {
     volatile int failWithStatus;
     volatile String signatureProblem;
     volatile boolean omitTransactionId;
+    volatile boolean holdsInvoice;
     volatile String lastManageRequestId;
 
     FakeNavService(String signKey, String exchangeKey) throws IOException {
@@ -50,6 +51,9 @@ final class FakeNavService implements AutoCloseable {
         server.createContext("/invoiceService/v3/manageInvoice", exchange -> handle(exchange, this::manageInvoice));
         server.createContext("/invoiceService/v3/queryTransactionStatus",
                 exchange -> handle(exchange, this::queryStatus));
+        server.createContext("/invoiceService/v3/queryInvoiceCheck",
+                exchange -> handle(exchange, body -> "<?xml version=\"1.0\"?><QueryInvoiceCheckResponse>"
+                        + "<invoiceCheckResult>" + holdsInvoice + "</invoiceCheckResult></QueryInvoiceCheckResponse>"));
         server.start();
     }
 
@@ -138,7 +142,7 @@ final class FakeNavService implements AutoCloseable {
         if (omitTransactionId) {
             return "<?xml version=\"1.0\"?><ManageInvoiceResponse/>";
         }
-        return "<?xml version=\"1.0\"?><ManageInvoiceResponse><transactionId>TX-0001</transactionId>"
+        return "<?xml version=\"1.0\"?><ManageInvoiceResponse><transactionId>TX0001</transactionId>"
                 + "</ManageInvoiceResponse>";
     }
 

@@ -15,8 +15,9 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 /**
  * NAV's own published schema, applied to what the application would send.
  *
- * <p>The files are NAV's and are not part of this repository. Put {@code common.xsd}, {@code invoiceBase.xsd}
- * and {@code invoiceData.xsd} in {@code docs/nav-xsd/} to run these checks; without them they are skipped.
+ * <p>The files are NAV's and are not part of this repository. Put {@code common.xsd}, {@code invoiceBase.xsd},
+ * {@code invoiceData.xsd} and {@code invoiceApi.xsd} in {@code docs/nav-xsd/} to run these checks; without them
+ * they are skipped.
  */
 final class NavSchema {
 
@@ -25,12 +26,20 @@ final class NavSchema {
     private NavSchema() { }
 
     static void assertValid(String invoiceData) {
-        Path[] files = {FOLDER.resolve("common.xsd"), FOLDER.resolve("invoiceBase.xsd"),
-                FOLDER.resolve("invoiceData.xsd")};
+        assertValid(invoiceData, "invoiceData.xsd");
+    }
+
+    /** A request envelope, against the interface's own schema. */
+    static void assertValidRequest(String request) {
+        assertValid(request, "invoiceApi.xsd");
+    }
+
+    private static void assertValid(String document, String schema) {
+        Path[] files = {FOLDER.resolve("common.xsd"), FOLDER.resolve("invoiceBase.xsd"), FOLDER.resolve(schema)};
         for (Path file : files) {
             assumeTrue(Files.isRegularFile(file), () -> "NAV schema not present: " + file);
         }
-        assertDoesNotThrow(() -> validate(files, invoiceData), invoiceData);
+        assertDoesNotThrow(() -> validate(files, document), document);
     }
 
     private static void validate(Path[] files, String xml) throws org.xml.sax.SAXException, IOException {

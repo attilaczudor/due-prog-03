@@ -232,7 +232,7 @@ class NavReportingTest {
 
         NavReport submitted = reportFor(invoice.id());
         assertEquals(NavReportState.SUBMITTED, submitted.state());
-        assertEquals("TX-0001", submitted.transactionId(), "The transaction id is the evidence of reporting");
+        assertEquals("TX0001", submitted.transactionId(), "The transaction id is the evidence of reporting");
 
         var second = reporting.runQueue(userId);
         assertEquals(1, second.confirmed());
@@ -240,6 +240,7 @@ class NavReportingTest {
         assertEquals(NavReportState.DONE, done.state());
         assertTrue(done.state().isReported());
         assertNotNull(done.completedAt());
+        nav.requests.forEach(request -> NavSchema.assertValidRequest(request.substring(request.indexOf(' ') + 1)));
     }
 
     @Test
@@ -341,6 +342,61 @@ class NavReportingTest {
     }
 
     @Test
+    void anUnansweredSendIsSettledByAskingNavWhenNavHasTheInvoice() {
+        enableReporting(true);
+        var invoice = outgoingInvoice(InvoiceStatus.ISSUED);
+        nav.omitTransactionId = true;
+        reporting.runQueue(userId);
+        nav.holdsInvoice = true;
+
+        later(() -> assertEquals(1, reporting.runQueue(userId).confirmed()));
+
+        assertEquals(NavReportState.DONE, reportFor(invoice.id()).state());
+        assertEquals(1, nav.submittedInvoices.size(), "NAV was asked, not sent the invoice again");
+    }
+
+    @Test
+    void anUnansweredSendNavDoesNotShowIsFlaggedOnceAndSentAgainOnlyByAPerson() {
+        enableReporting(true);
+        var invoice = outgoingInvoice(InvoiceStatus.ISSUED);
+        nav.omitTransactionId = true;
+        reporting.runQueue(userId);
+        long reportId = reportFor(invoice.id()).id();
+        assertEquals(0, nav.requests.stream().filter(r -> r.contains("queryInvoiceCheck")).count());
+        assertThrows(IllegalStateException.class, () -> reporting.resendUnacknowledged(reportId, userId),
+                "A request just sent may still be answered");
+
+        later(() -> {
+            assertEquals(1, reporting.runQueue(userId).needsReview());
+            assertEquals(1, reporting.runQueue(userId).needsReview());
+            long flags = ctx.getNavReportDao().findEvents(reportId).stream()
+                    .filter(event -> String.valueOf(event.detail()).contains("A person has to decide"))
+                    .count();
+            assertEquals(1, flags, "People are told once");
+            assertEquals(1, nav.submittedInvoices.size(), "The queue never resends on its own");
+
+            nav.omitTransactionId = false;
+            assertTrue(reporting.resendUnacknowledged(reportId, userId));
+            assertEquals(1, reporting.runQueue(userId).submitted());
+        });
+
+        assertEquals(2, nav.submittedInvoices.size());
+        assertEquals(NavReportState.SUBMITTED, reportFor(invoice.id()).state());
+        nav.requests.forEach(request -> NavSchema.assertValidRequest(request.substring(request.indexOf(' ') + 1)));
+    }
+
+    /** Runs {@code work} as if ten minutes had passed, by which time no answer is still on its way. */
+    private void later(Runnable work) {
+        BusinessClock.useForTesting(
+                java.time.Clock.offset(BusinessClock.clock(), java.time.Duration.ofMinutes(10)));
+        try {
+            work.run();
+        } finally {
+            BusinessClock.resetForTesting();
+        }
+    }
+
+    @Test
     void aFailedLocalCommitAfterAcceptanceCannotPutTheInvoiceBackOnTheWire() throws SQLException {
         enableReporting(true);
         var invoice = outgoingInvoice(InvoiceStatus.ISSUED);
@@ -361,7 +417,7 @@ class NavReportingTest {
         assertThrows(IllegalStateException.class, () -> reporting.retry(report.id(), userId));
         assertNotNull(report.requestId());
         assertTrue(ctx.getNavReportDao().findEvents(report.id()).stream()
-                .anyMatch(event -> String.valueOf(event.detail()).contains("TX-0001")),
+                .anyMatch(event -> String.valueOf(event.detail()).contains("TX0001")),
                 "Keep the transaction id even if the submitted state could not be written");
     }
 
@@ -513,6 +569,11 @@ class NavReportingTest {
         NavReportingService other = serviceWith(settings -> realClient(settings));
         java.util.List<NavReportingService.QueueRun> nested = new java.util.ArrayList<>();
         self[0] = serviceWith(settings -> new NavClient() {
+            @Override
+            public boolean queryInvoiceCheck(String invoiceNumber) {
+                return false;
+            }
+
             private final NavClient real = realClient(settings);
 
             @Override
@@ -550,6 +611,11 @@ class NavReportingTest {
         long reportId = reportFor(invoice.id()).id();
         NavReportingService[] self = new NavReportingService[1];
         self[0] = serviceWith(settings -> new NavClient() {
+            @Override
+            public boolean queryInvoiceCheck(String invoiceNumber) {
+                return false;
+            }
+
             private final NavClient real = realClient(settings);
 
             @Override
@@ -584,6 +650,11 @@ class NavReportingTest {
         var invoice = outgoingInvoice(InvoiceStatus.ISSUED);
         long reportId = reportFor(invoice.id()).id();
         NavReportingService service = serviceWith(settings -> new NavClient() {
+            @Override
+            public boolean queryInvoiceCheck(String invoiceNumber) {
+                return false;
+            }
+
             private final NavClient real = realClient(settings);
 
             @Override
@@ -612,7 +683,7 @@ class NavReportingTest {
         assertEquals(NavReportState.ABORTED, report.state(), "The person's decision was overwritten");
         assertNull(report.transactionId());
         assertTrue(ctx.getNavReportDao().findEvents(reportId).stream()
-                        .anyMatch(event -> String.valueOf(event.detail()).contains("TX-0001")),
+                        .anyMatch(event -> String.valueOf(event.detail()).contains("TX0001")),
                 "NAV's transaction id must still be kept somewhere a person can find it");
     }
 
@@ -704,6 +775,11 @@ class NavReportingTest {
 
         // NAV returns a processing result for a different index (2): must NOT be applied to index 1.
         NavReportingService unmatchedService = serviceWith(settings -> new NavClient() {
+            @Override
+            public boolean queryInvoiceCheck(String invoiceNumber) {
+                return false;
+            }
+
             private final NavClient real = realClient(settings);
 
             @Override
@@ -738,6 +814,11 @@ class NavReportingTest {
             @Override
             public String manageInvoice(String requestId, String token, java.util.List<Submission> submissions) {
                 return real.manageInvoice(requestId, token, submissions);
+            }
+
+            @Override
+            public boolean queryInvoiceCheck(String invoiceNumber) {
+                return real.queryInvoiceCheck(invoiceNumber);
             }
 
             @Override
@@ -790,7 +871,12 @@ class NavReportingTest {
         values.put(Field.TAX_NUMBER, "27891042");
         values.put(Field.VAT_CODE, "2");
         values.put(Field.COUNTY_CODE, "07");
-        values.put(Field.LOGIN, "tech-user-1");
+        values.put(Field.LOGIN, "techuser1");
+        values.put(Field.SOFTWARE_ID, "HU27891042REWEAR01");
+        values.put(Field.SOFTWARE_NAME, "ReWear WMS");
+        values.put(Field.SOFTWARE_VERSION, "1.0");
+        values.put(Field.DEVELOPER, "ReWear Logistics Kft.");
+        values.put(Field.DEVELOPER_CONTACT, "billing@rewear-wms.hu");
         ctx.getSettingsDao().saveNavSettings(new NavSettings(values));
         ctx.getNavCredentialStore().save(new NavCredentials("Technical-Pass-2026", SIGN_KEY, EXCHANGE_KEY));
     }

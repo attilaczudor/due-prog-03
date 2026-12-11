@@ -88,6 +88,20 @@ public final class NavHttpClient implements NavClient {
         return NavResponses.processingResults(NavResponses.parse(reply));
     }
 
+    @Override
+    public boolean queryInvoiceCheck(String invoiceNumber) {
+        Instant at = BusinessClock.clock().instant();
+        String requestId = NavRequestSigner.newRequestId();
+        String reply = post("/queryInvoiceCheck", NavEnvelope.queryInvoiceCheck(
+                settings, credentials, requestId, at, invoiceNumber));
+        String result = NavResponses.text(reply, "invoiceCheckResult");
+        // No answer is not the answer "no": treating it as one would invite sending the invoice twice.
+        if (!"true".equals(result) && !"false".equals(result)) {
+            throw new NavException("NAV gave no answer about invoice " + invoiceNumber, true);
+        }
+        return "true".equals(result);
+    }
+
     private String post(String path, String body) {
         HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl + path))
                 .header("Content-Type", "application/xml")
