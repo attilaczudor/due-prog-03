@@ -318,7 +318,7 @@ class GradeYieldTest {
     @Test
     void aBaselineIsLearnedFromTheSitesOwnHistoryAndVarianceIsMeasuredAgainstIt() {
         sortRun("YL-B1", "1000", "CR", "100", "A", "400");
-        LocalDate today = BusinessClock.today();
+        LocalDate today = BusinessClock.workDay();
 
         long baselineId = yields.captureBaseline("Autumn line", today.minusDays(7), today, "First full month", true);
 
@@ -344,7 +344,7 @@ class GradeYieldTest {
     @Test
     void onlyOneBaselineIsEverTheOneBeingMeasuredAgainst() {
         sortRun("YL-B3", "1000", "CR", "100");
-        LocalDate today = BusinessClock.today();
+        LocalDate today = BusinessClock.workDay();
         long first = yields.captureBaseline("First", today.minusDays(7), today, null, true);
         long second = yields.captureBaseline("Second", today.minusDays(7), today, null, true);
 
@@ -357,7 +357,7 @@ class GradeYieldTest {
 
     @Test
     void aBaselineNeedsAPeriodWithWorkInItAndCannotBeTakenFromTheFuture() {
-        LocalDate today = BusinessClock.today();
+        LocalDate today = BusinessClock.workDay();
         assertThrows(IllegalArgumentException.class,
                 () -> yields.captureBaseline("Empty", today.minusDays(7), today, null, true),
                 "Nothing was sorted, so there is no mix to learn from");
@@ -373,7 +373,7 @@ class GradeYieldTest {
     @Test
     void readingYieldAndSettingTheBaselineAreDifferentPermissions() {
         sortRun("YL-R", "1000", "CR", "100");
-        LocalDate today = BusinessClock.today();
+        LocalDate today = BusinessClock.workDay();
 
         ctx.getSession().login(sorter);
         assertThrows(IllegalStateException.class, () -> yields.report(Scope.all()),

@@ -31,6 +31,7 @@ Desktop Java 17 GUI warehouse, QR labeling, scanning, forklift logistics, intern
 - **B2B Partners (Buyers & Providers), Orders & Native Multi-Currency Invoicing:**
   - Manage buyers (`CUSTOMER`), providers (`SUPPLIER`), or both (`BOTH`) with ISO country codes, preferred currency, and 1-click **Partner Account Statements & 30/60/90-day Aging PDFs**.
   - A normal invoice is issued only after the order has shipped. Before that there is a printable pro forma, and money already received gets a prepayment invoice that the final invoice takes off.
+  - Night work counts for the day the shift started: until 06:00, sorting, packing and stoppages are recorded under the previous day.
   - After 15 minutes without keyboard or mouse input the screen locks until the signed-in user types their password; open forms are kept.
   - Prices, currency, cancelling and reopening an order are for Super Admin, Admin and Warehouse Manager. Moving a package by hand is for Warehouse Manager, Station Manager and Supply Driver.
   - Changing an order's currency moves list-priced lines to the new list price and asks for the new price of every negotiated line. Currencies without their own list price are priced from the euro one at the National Bank rates.

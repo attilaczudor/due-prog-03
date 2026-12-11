@@ -36,6 +36,19 @@ public final class BusinessClock {
         return LocalDate.now(clock);
     }
 
+    /**
+     * The day that work done now counts for: night work belongs to the day the shift started, so before the
+     * morning shift begins at six it is still yesterday.
+     */
+    public static LocalDate workDay() {
+        return workDayOf(now());
+    }
+
+    /** The same rule for work that happened at a given warehouse time. */
+    public static LocalDate workDayOf(LocalDateTime moment) {
+        return moment.minusHours(6).toLocalDate();
+    }
+
     /** The current local date and time in the warehouse zone. */
     public static LocalDateTime now() {
         return LocalDateTime.now(clock);

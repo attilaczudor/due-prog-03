@@ -617,7 +617,7 @@ final class SortingDemoSeeder {
             // Today's work is anchored to whatever time the demo is opened at, so the shift it falls in is
             // not known when the sheet is written out: opened in the evening, the morning's window holds
             // nothing and the sheet would read nought kilograms beside a week of real ones.
-            if (day.equals(BusinessClock.today())) {
+            if (day.equals(BusinessClock.workDay())) {
                 LocalDateTime finished = lastFinishedOn(conn, day);
                 var slot = finished == null ? null
                         : hu.due.rewear.service.ShiftHandoverService.currentSlot(finished);
@@ -716,7 +716,7 @@ final class SortingDemoSeeder {
      */
     private static List<LocalDate> historyDays() {
         var days = new ArrayList<LocalDate>();
-        LocalDate day = BusinessClock.today();
+        LocalDate day = BusinessClock.workDay();
         days.add(day);
         while (days.size() < HISTORY_DAYS) {
             day = day.minusDays(1);

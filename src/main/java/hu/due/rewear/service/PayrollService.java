@@ -52,7 +52,7 @@ public final class PayrollService {
     }
 
     public LocalDate today() {
-        return BusinessClock.today();
+        return BusinessClock.workDay();
     }
 
     public void initializeDepartments() {
