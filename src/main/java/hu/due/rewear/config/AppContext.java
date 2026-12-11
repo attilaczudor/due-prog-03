@@ -49,6 +49,7 @@ import hu.due.rewear.service.FinancialReportPdfExporter;
 import hu.due.rewear.service.InventoryService;
 import hu.due.rewear.service.InvoicePdfExporter;
 import hu.due.rewear.service.InvoiceArchiveService;
+import hu.due.rewear.service.ExchangeRates;
 import hu.due.rewear.service.InvoiceService;
 import hu.due.rewear.service.LabelPdfExporter;
 import hu.due.rewear.service.NotificationService;
@@ -275,7 +276,8 @@ public final class AppContext {
                 .map(user -> roleModuleService.isModuleEnabled(user.roleCode(), AppModule.INVOICES))
                 .orElse(false);
         this.invoiceService = new InvoiceService(databaseManager, invoiceDao, orderDao, orderItemDao,
-                customerDao, financeConfigDao, invoiceArchiveService, session, invoiceAccess);
+                customerDao, financeConfigDao, invoiceArchiveService, session, invoiceAccess,
+                new ExchangeRates(ExchangeRates.Source.configured(), settingsDao));
         this.financialReportPdfExporter = new FinancialReportPdfExporter(i18n, settingsDao::getCompanyProfile);
         this.partnerStatementService = new PartnerStatementService(i18n, settingsDao::getCompanyProfile);
         this.receiptVaultService = new ReceiptVaultService(receiptsDir, invoiceDao, session, invoiceAccess);

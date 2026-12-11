@@ -161,6 +161,10 @@
                 <configuration>
                     <forkedProcessTimeoutInSeconds>2400</forkedProcessTimeoutInSeconds>
                     <forkedProcessExitTimeoutInSeconds>60</forkedProcessExitTimeoutInSeconds>
+                    <systemPropertyVariables>
+                        <!-- Tests never ask the National Bank for a rate. -->
+                        <rewear.fx.fixed>400.00</rewear.fx.fixed>
+                    </systemPropertyVariables>
                     <properties>
                         <configurationParameters>
                             junit.jupiter.execution.timeout.default=180 s

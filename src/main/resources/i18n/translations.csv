@@ -1439,3 +1439,10 @@ error.putaway.peer_key_changed,This station is already trusted with a different 
 error.putaway.restore_signing_key,Restore the signing key for this station.,Állítsa vissza ennek az állomásnak az aláírókulcsát.
 error.putaway.choose_other_station,Choose a different station at this site.,Válasszon másik állomást ezen a telephelyen.
 error.putaway.station_not_trusted,This warehouse station is not trusted.,Ez a raktári állomás nem megbízható.
+error.fx.rate_unavailable,No MNB exchange rate is available for {0} on {1}.,"Nincs elérhető MNB-árfolyam ({0}, {1})."
+error.fx.rate_positive,The exchange rate must be greater than zero.,Az árfolyamnak nullánál nagyobbnak kell lennie.
+invoice.fx.title,Exchange rate,Árfolyam
+invoice.fx.enter,Type a rate,Árfolyam beírása
+invoice.fx.use_last,Use last rate,Utolsó árfolyam
+invoice.fx.last,"Last rate from MNB: {0} HUF, published for {1}.","Utolsó MNB-árfolyam: {0} HUF, dátuma: {1}."
+invoice.fx.prompt,Forints for 1 {0}:,Hány forint 1 {0}?

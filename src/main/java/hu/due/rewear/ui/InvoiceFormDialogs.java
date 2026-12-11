@@ -602,7 +602,12 @@ final class InvoiceFormDialogs {
                     }
                     TaxType tax = selectedTax();
                     if (tax == null) throw UserFacingException.of("invoice.entry.tax_required");
-                    if (orderMode()) return Optional.of(ctx.getInvoiceService().saveReviewedOrder(reviewed, tax, user));
+                    if (orderMode()) {
+                        Optional<Invoice> saved = ExchangeRateChoice.save(owner, i18n,
+                                rate -> ctx.getInvoiceService().saveReviewedOrder(reviewed, tax, user, rate));
+                        if (saved.isPresent()) return saved;
+                        continue;
+                    }
                     if (partnerName.getText().isBlank()) throw UserFacingException.of("invoice.entry.partner_required");
                     if (!country().matches("[A-Z]{2}")) throw UserFacingException.of("invoice.entry.country_invalid");
                     List<InvoiceService.InvoiceLineInput> lines = totalOnly.isSelected() ? List.of() : manualLines.parseLines(i18n);
@@ -619,7 +624,9 @@ final class InvoiceFormDialogs {
                             category, invoiceNumber.getText(), partner, lines, net, tax,
                             java.util.Objects.toString(currencies.getSelectedItem(), "EUR"),
                             BusinessClock.today(), BusinessClock.today().plusDays(14), status, user, receipt);
-                    return Optional.of(ctx.getInvoiceService().saveManualEntry(entry, ctx.getReceiptVaultService()));
+                    Optional<Invoice> saved = ExchangeRateChoice.save(owner, i18n,
+                            rate -> ctx.getInvoiceService().saveManualEntry(entry, ctx.getReceiptVaultService(), rate));
+                    if (saved.isPresent()) return saved;
                 } catch (InvoiceService.OrderChangedException ex) {
                     JOptionPane.showMessageDialog(owner, i18n.t("invoice.entry.order_changed"), title, JOptionPane.WARNING_MESSAGE);
                     orderChanged(orderLookup.selected());

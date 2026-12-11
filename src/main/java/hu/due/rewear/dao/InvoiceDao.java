@@ -607,12 +607,18 @@ public final class InvoiceDao {
                 ExactDecimal.get(rs, "vat_amount"),
                 ExactDecimal.get(rs, "gross_amount"),
                 rs.getString("currency"),
-                bd(rs.getDouble("exchange_rate")),
+                rate(rs.getDouble("exchange_rate")),
                 rs.getString("attachment_path"),
                 rs.getLong("created_by"),
                 rs.getString("created_by_name"),
                 DaoDateUtil.parse(rs.getString("created_at"))
         );
+    }
+
+    /** An exchange rate keeps up to six places (some currencies are quoted per hundred), and at least two. */
+    private static BigDecimal rate(double v) {
+        BigDecimal exact = BigDecimal.valueOf(v).setScale(6, RoundingMode.HALF_UP).stripTrailingZeros();
+        return exact.scale() < 2 ? exact.setScale(2, RoundingMode.UNNECESSARY) : exact;
     }
 
     private static BigDecimal bd(double v) {
