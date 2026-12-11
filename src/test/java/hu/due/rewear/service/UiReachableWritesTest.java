@@ -96,9 +96,10 @@ class UiReachableWritesTest {
         assertEquals("HUF", sameCurrency.effectiveCurrencyCode());
         assertEquals(0, switched.totalPrice().compareTo(sameCurrency.totalPrice()));
 
-        // Issuing an active invoice blocks subsequent currency changes
-        ctx.getInvoiceService().ensureInvoiceForOrder(order.id(), manager.id());
-        assertThrows(OrderService.ActiveInvoiceException.class,
+        // A prepayment is money in the order's currency, so it blocks further currency changes
+        ctx.getInvoiceService().issueAdvanceInvoice(order.id(), BigDecimal.ONE, null, BusinessClock.today(),
+                manager.id(), null);
+        assertThrows(IllegalStateException.class,
                 () -> orders.changeOrderCurrency(order.id(), "EUR"));
 
         // Closed (cancelled) order also rejects currency change

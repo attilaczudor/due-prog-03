@@ -69,6 +69,15 @@ public final class InvoicePdfExporter {
     }
 
     public DocumentPageSource createPageSource(Invoice invoice, List<InvoiceItem> items) {
+        return pageSource(invoice, items, false);
+    }
+
+    /** A payment request laid out like the invoice to come, and marked as not being one. */
+    public DocumentPageSource createProFormaSource(Invoice invoice, List<InvoiceItem> items) {
+        return pageSource(invoice, items, true);
+    }
+
+    private DocumentPageSource pageSource(Invoice invoice, List<InvoiceItem> items, boolean proForma) {
         List<InvoiceItem> safeItems = items == null ? List.of() : List.copyOf(items);
         int totalPages = computePageCount(safeItems.size());
 
@@ -80,7 +89,7 @@ public final class InvoicePdfExporter {
 
             @Override
             public String getDisplayTitle() {
-                return i18n.t("invoice.pdf.title") + " — " + invoice.invoiceNumber();
+                return i18n.t(proForma ? "invoice.pro_forma.title" : "invoice.pdf.title") + " — " + invoice.invoiceNumber();
             }
 
             @Override
@@ -101,7 +110,7 @@ public final class InvoicePdfExporter {
                 List<InvoiceItem> slice = startIdx < endIdx ? safeItems.subList(startIdx, endIdx) : List.of();
                 boolean isLast = (pageIndex == totalPages - 1);
                 InvoicePdfExporter.this.paintPage(g, pageWidthPt, pageHeightPt, invoice, slice, startIdx,
-                        pageIndex + 1, totalPages, isLast);
+                        pageIndex + 1, totalPages, isLast, proForma);
             }
         };
     }
@@ -177,7 +186,7 @@ public final class InvoicePdfExporter {
 
     private void paintPage(Graphics2D g, float pageW, float pageH,
                            Invoice inv, List<InvoiceItem> slice,
-                           int startIndex, int pageNum, int totalPages, boolean isLastPage) {
+                           int startIndex, int pageNum, int totalPages, boolean isLastPage, boolean proForma) {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 
@@ -198,6 +207,9 @@ public final class InvoicePdfExporter {
         boolean isCreditNote = inv.category() == InvoiceCategory.CREDIT_NOTE;
         String title = isCreditNote
                 ? i18n.t("invoice.credit_note.pdf_title").toUpperCase(Locale.ROOT)
+                : proForma ? i18n.t("invoice.pro_forma.title").toUpperCase(Locale.ROOT)
+                : inv.category() == InvoiceCategory.ADVANCE_PAYMENT
+                        ? i18n.t("invoice.advance.pdf_title").toUpperCase(Locale.ROOT)
                 : i18n.t("invoice.pdf.title").toUpperCase(Locale.ROOT)
                         + " // " + i18n.t("invoice.direction." + inv.direction().name()).toUpperCase(Locale.ROOT);
         float titleX = margin + 46;
@@ -239,12 +251,14 @@ public final class InvoicePdfExporter {
                 paintCompanyBlock(g, rightHeader, invCur, rx + 8, y + 14, colW - 16);
             }
 
-            // Right QR code
-            float qx = margin + contentW - qrSize;
-            BufferedImage qr = qrService.generateQrImage(inv.invoiceNumber(), 220);
-            g.drawImage(qr, Math.round(qx), Math.round(y), Math.round(qrSize), Math.round(qrSize), null);
-            g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 7));
-            paintQrCaption(g, inv.invoiceNumber(), qx, y + qrSize + 12, qrSize);
+            // Right QR code; a pro forma carries none, because there is no invoice to scan
+            if (!proForma) {
+                float qx = margin + contentW - qrSize;
+                BufferedImage qr = qrService.generateQrImage(inv.invoiceNumber(), 220);
+                g.drawImage(qr, Math.round(qx), Math.round(y), Math.round(qrSize), Math.round(qrSize), null);
+                g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 7));
+                paintQrCaption(g, inv.invoiceNumber(), qx, y + qrSize + 12, qrSize);
+            }
 
             y += boxH + 12;
 
@@ -267,7 +281,8 @@ public final class InvoicePdfExporter {
             float shift = separate ? col4 : 0;
             paintMetaCell(g, i18n.t("invoice.due_date").toUpperCase(Locale.ROOT), inv.dueDate().toString(), margin + shift + col4 + 8, y + 13);
             paintMetaCell(g, i18n.t("common.status").toUpperCase(Locale.ROOT),
-                    i18n.t("status.invoice." + inv.status().name()).toUpperCase(Locale.ROOT), margin + shift + col4 * 2 + 8, y + 13);
+                    i18n.t(proForma ? "invoice.pro_forma.not_invoice" : "status.invoice." + inv.status().name())
+                            .toUpperCase(Locale.ROOT), margin + shift + col4 * 2 + 8, y + 13);
             String refVal = inv.orderNumber() != null
                     ? inv.orderNumber()
                     : i18n.t("invoice.category." + inv.category().name());

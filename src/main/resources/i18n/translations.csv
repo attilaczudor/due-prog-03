@@ -297,6 +297,16 @@ invoice.number,Invoice No.,Számlaszám
 invoice.partner,Partner / Vendor,Partner / Szállító
 invoice.category,Category,Kategória
 invoice.category.WHOLESALE_SALES,Wholesale Sales,Nagykereskedelmi értékesítés
+invoice.category.ADVANCE_PAYMENT,Prepayment,Előleg
+invoice.advance.pdf_title,Prepayment invoice,Előlegszámla
+invoice.advance.deducted,Prepayment deducted: {0},Előleg levonása: {0}
+invoice.pro_forma.title,Pro forma (payment request),Díjbekérő (pro forma)
+invoice.pro_forma.not_invoice,Not an invoice,Nem számla
+orders.advance.btn,Prepayment invoice,Előlegszámla
+orders.advance.hint,"Records money you have already received for this order. The final invoice, issued after shipping, takes it off. To ask for payment before the money arrives, use the pro forma under the order's documents.","A rendelésre már beérkezett pénzt rögzíti. A kiszállítás után kiállított végszámla levonja. Ha a pénz előtt kell fizetést kérni, a rendelés bizonylatai közt lévő díjbekérőt használja."
+orders.advance.net,Net amount received ({0}),Beérkezett nettó összeg ({0})
+orders.advance.received_on,Date received (YYYY-MM-DD),Beérkezés napja (ÉÉÉÉ-HH-NN)
+orders.advance.saved,Prepayment invoice {0} has been issued.,A(z) {0} előlegszámla elkészült.
 invoice.category.OTHER_INCOME,Other Income,Egyéb bevétel
 invoice.category.RAW_STOCK_PURCHASE,Unsorted Stock Purchase,Ruha / bála beszerzés
 invoice.category.TRANSPORT_LOGISTICS,Transport & Logistics,Szállítás és logisztika
@@ -1266,7 +1276,15 @@ error.invoice.reversed_payment_locked,"Invoice {0} is reversed by a credit note,
 error.invoice.overdue_automatic,Overdue is set automatically from the due date.,A lejárt állapot a fizetési határidő alapján automatikusan áll be.
 error.invoice.invalid_transition,Invoice {0} cannot move from {1} to {2}.,A(z) {0} számla nem állítható át erről az állapotról ({1}) erre: {2}.
 error.invoice.order_changed,The order changed while being reviewed. Reload and try again.,A rendelés az ellenőrzés közben megváltozott. Frissítsen és próbálja újra.
-error.invoice.handover_required,Complete the verified order handover before invoicing.,Számlázás előtt fejezze be az ellenőrzött rendelésátadást.
+error.invoice.not_shipped,"A normal invoice can be issued only after the order has shipped. Before that, use the pro forma in the order's documents, or record a prepayment invoice for money received.","Végszámla csak a rendelés kiszállítása után állítható ki. Addig használja a rendelés bizonylatai közt lévő díjbekérőt, vagy rögzítsen előlegszámlát a beérkezett pénzről."
+error.invoice.advance_order_status,A prepayment invoice is for an order that has not shipped or been invoiced.,Előlegszámla csak még ki nem szállított és ki nem számlázott rendeléshez állítható ki.
+error.invoice.advance_positive,The prepayment must be greater than zero.,Az előleg összege legyen nagyobb nullánál.
+error.invoice.advance_date,The date received cannot be in the future.,A beérkezés napja nem lehet jövőbeli.
+error.invoice.advance_exceeds,"The prepayments exceed the order by {0}. Add to the order, or reverse a prepayment with a credit note.","Az előlegek {0} összeggel meghaladják a rendelést. Bővítse a rendelést, vagy sztornózzon egy előlegszámlát."
+error.invoice.advance_tax,Use the VAT type of the prepayment invoice: {0}.,Az előlegszámla ÁFA-típusát használja: {0}.
+error.invoice.advance_used,Reverse the order's final invoice with a credit note first.,Előbb a rendelés végszámláját sztornózza.
+error.invoice.advance_locked,Prepayment invoice {0} records money received. Reverse it with a credit note.,A(z) {0} előlegszámla beérkezett pénzt rögzít. Sztornó számlával vonható vissza.
+error.order.active_advance,This order has a prepayment invoice. Reverse it with a credit note first.,A rendeléshez előlegszámla tartozik. Előbb sztornózza.
 error.invoice.order_lines_required,An active order with at least one line is required.,Legalább egy tételt tartalmazó aktív rendelés szükséges.
 error.invoice.vat_configured_required,Choose a VAT type with a configured rate.,Válasszon beállított kulccsal rendelkező ÁFA típust.
 error.invoice.net_or_lines_required,Enter a non-negative net total or add invoice lines.,Adjon meg nem negatív nettó végösszeget vagy vegyen fel számlatételeket.

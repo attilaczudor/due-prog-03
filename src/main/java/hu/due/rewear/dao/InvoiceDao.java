@@ -21,6 +21,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.Optional;
 import java.util.Locale;
 
@@ -43,7 +45,7 @@ public final class InvoiceDao {
             """;
 
     private static final String ORDER_INVOICES = BASE_SELECT + """
-            WHERE i.order_id = ? AND i.direction = 'OUTGOING' AND i.category <> 'CREDIT_NOTE'
+            WHERE i.order_id = ? AND i.direction = 'OUTGOING' AND i.category NOT IN ('CREDIT_NOTE', 'ADVANCE_PAYMENT')
             """;
 
     private static final String NUMBERS = "SELECT invoice_number AS number FROM invoices";
@@ -142,6 +144,51 @@ public final class InvoiceDao {
                 )
                 ORDER BY i.status = 'DRAFT', i.id DESC LIMIT 1
                 """);
+    }
+
+    public List<Invoice> findActiveAdvances(long orderId) {
+        try (Connection conn = db.getConnection()) {
+            return findActiveAdvances(conn, orderId);
+        } catch (SQLException e) {
+            throw new DaoException("Failed to list prepayments for order: " + orderId, e);
+        }
+    }
+
+    /** The prepayment invoices of an order that no credit note has reversed. */
+    public List<Invoice> findActiveAdvances(Connection conn, long orderId) throws SQLException {
+        String sql = BASE_SELECT + """
+                WHERE i.order_id = ? AND i.category = 'ADVANCE_PAYMENT' AND i.status <> 'CANCELLED'
+                AND NOT EXISTS (
+                    SELECT 1 FROM invoices credit
+                    WHERE credit.category = 'CREDIT_NOTE' AND credit.credit_for_invoice_id = i.id
+                )
+                ORDER BY i.id
+                """;
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setLong(1, orderId);
+            try (ResultSet rs = ps.executeQuery()) {
+                List<Invoice> list = new ArrayList<>();
+                while (rs.next()) {
+                    list.add(mapInvoice(rs));
+                }
+                return list;
+            }
+        }
+    }
+
+    /** Which lines of an invoice take a prepayment off: item id to the prepayment invoice's id. */
+    public Map<Long, Long> findAdvanceDeductions(Connection conn, long invoiceId) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT id, advance_invoice_id FROM invoice_items WHERE invoice_id = ? AND advance_invoice_id IS NOT NULL")) {
+            ps.setLong(1, invoiceId);
+            try (ResultSet rs = ps.executeQuery()) {
+                Map<Long, Long> links = new HashMap<>();
+                while (rs.next()) {
+                    links.put(rs.getLong(1), rs.getLong(2));
+                }
+                return links;
+            }
+        }
     }
 
     private Optional<Invoice> findOrderInvoice(Connection conn, long orderId, String sql) throws SQLException {
@@ -477,6 +524,10 @@ public final class InvoiceDao {
     }
 
     public LocalDate supplyDate(Connection conn, Invoice invoice) throws SQLException {
+        // A prepayment is taxed on the day the money arrived.
+        if (invoice.category() == InvoiceCategory.ADVANCE_PAYMENT && invoice.paidDate() != null) {
+            return invoice.paidDate();
+        }
         if (invoice.orderId() != null) {
             try (PreparedStatement ps = conn.prepareStatement("SELECT shipped_at FROM orders WHERE id = ?")) {
                 ps.setLong(1, invoice.orderId());
@@ -493,9 +544,16 @@ public final class InvoiceDao {
 
     public void insertItem(Connection conn, long invoiceId, String description,
                            BigDecimal quantity, String unit, BigDecimal unitPrice, BigDecimal lineNet) throws SQLException {
+        insertItem(conn, invoiceId, description, quantity, unit, unitPrice, lineNet, null);
+    }
+
+    public void insertItem(Connection conn, long invoiceId, String description,
+                           BigDecimal quantity, String unit, BigDecimal unitPrice, BigDecimal lineNet,
+                           Long advanceInvoiceId) throws SQLException {
         String sql = """
-                INSERT INTO invoice_items (invoice_id, description, quantity, unit, unit_price, line_net)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO invoice_items (invoice_id, description, quantity, unit, unit_price, line_net,
+                                           advance_invoice_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """;
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setLong(1, invoiceId);
@@ -504,6 +562,7 @@ public final class InvoiceDao {
             ps.setString(4, unit != null && !unit.isBlank() ? unit.trim() : "kg");
             ExactDecimal.set(ps, 5, unitPrice);
             ExactDecimal.set(ps, 6, lineNet);
+            ps.setObject(7, advanceInvoiceId);
             ps.executeUpdate();
         }
     }

@@ -225,7 +225,7 @@ public final class DemoDataSeeder {
         LocalDateTime now = BusinessClock.now();
 
         db.runInTransaction(conn -> {
-            // Outgoing invoices linked to shipped/active demo orders
+            // The shipped demo order is invoiced; the one still being packed has a prepayment.
             int outSeq = 1;
             for (Order ord : orders) {
                 if (ord.status() == OrderStatus.SHIPPED || ord.status() == OrderStatus.PACKING) {
@@ -244,21 +244,34 @@ public final class DemoDataSeeder {
                         net = net.add(lineNet);
                         vat = vat.add(CurrencyDef.lineVat(lineNet, appliedVat));
                     }
+                    boolean prepayment = ord.status() == OrderStatus.PACKING;
+                    if (prepayment) {
+                        net = net.multiply(new BigDecimal("0.30"))
+                                .setScale(CurrencyDef.invoicePlaces(dec), RoundingMode.HALF_UP);
+                        vat = CurrencyDef.lineVat(net, appliedVat);
+                    }
                     BigDecimal gross = net.add(vat);
-                    boolean paid = ord.status() == OrderStatus.SHIPPED && outSeq == 1;
+                    // A prepayment is invoiced the day its money arrives; the sale is still waiting to be paid.
+                    LocalDate issued = today.minusDays(prepayment ? 3 : 1);
                     String invNo = String.format("INV-OUT-%d-%04d", today.getYear(), outSeq++);
                     long invId = invoiceDao.insert(conn, invNo, InvoiceDirection.OUTGOING,
-                            InvoiceCategory.WHOLESALE_SALES, ord.id(), ord.customerId(),
+                            prepayment ? InvoiceCategory.ADVANCE_PAYMENT : InvoiceCategory.WHOLESALE_SALES,
+                            ord.id(), ord.customerId(),
                             cust != null ? cust.name() : ord.customerName(),
                             cust != null ? cust.taxNumber() : null,
                             cust != null ? cust.address() : null,
                             cust != null ? cust.email() : null,
-                            paid ? InvoiceStatus.PAID : InvoiceStatus.ISSUED,
-                            today.minusDays(paid ? 5 : 1),
-                            today.plusDays(paid ? 9 : 13),
-                            paid ? today.minusDays(3) : null,
+                            prepayment ? InvoiceStatus.PAID : InvoiceStatus.ISSUED,
+                            issued,
+                            prepayment ? issued : today.plusDays(13),
+                            prepayment ? issued : null,
                             net, appliedVat, taxCode, vat, gross, cur, CurrencyCode.DEFAULT_EUR_HUF_RATE,
-                            creatorId, now.minusDays(paid ? 5 : 1));
+                            creatorId, now.minusDays(prepayment ? 3 : 1));
+                    if (prepayment) {
+                        invoiceDao.insertItem(conn, invId, "Előleg / Prepayment: " + ord.orderNumber(),
+                                BigDecimal.ONE, "db", net, net);
+                        continue;
+                    }
                     for (OrderItem oi : items) {
                         String desc = oi.packageQrCode() + " (" + oi.summaryEn() + ")";
                         invoiceDao.insertItem(conn, invId, desc, oi.weightKg(), "kg",

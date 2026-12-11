@@ -126,6 +126,7 @@ class SchemaConstraintsTest {
                 new hu.due.rewear.model.PackageFilter(null, PackageStatus.IN_STOCK, null, null, null, null, null))
                 .get(0).id();
         ctx.getOrderService().addPackageToOrder(order.id(), pkgId, new BigDecimal("5.00"), userId);
+        ctx.getOrderService().shipOrder(order.id(), userId);
         Invoice first = ctx.getInvoiceService().ensureInvoiceForOrder(order.id(), userId);
 
         try (Connection conn = ctx.getDatabaseManager().getConnection();

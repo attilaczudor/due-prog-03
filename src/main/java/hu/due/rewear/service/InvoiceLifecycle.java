@@ -25,6 +25,7 @@ import java.util.Set;
  *   <li>{@code CANCELLED} is reached only through a credit note, which is what keeps the ledger and the
  *       audit trail consistent; it cannot be picked from a menu, and it is final.</li>
  *   <li>A credit note is a document, not a payable: its status never changes by hand.</li>
+ *   <li>A prepayment invoice records money already received, so it stays paid until a credit note reverses it.</li>
  *   <li>Once a credit note reverses a paid invoice, that invoice stays paid; taking the payment back would
  *       leave the credit note's opposite cash movement with nothing to offset.</li>
  * </ul>
@@ -35,7 +36,8 @@ public final class InvoiceLifecycle {
 
     /** Statuses {@code invoice} may be moved to by hand, not counting its current one. */
     public static Set<InvoiceStatus> allowedTargets(Invoice invoice, boolean hasCreditNote) {
-        if (invoice.category() == InvoiceCategory.CREDIT_NOTE) {
+        if (invoice.category() == InvoiceCategory.CREDIT_NOTE
+                || invoice.category() == InvoiceCategory.ADVANCE_PAYMENT) {
             return EnumSet.noneOf(InvoiceStatus.class);
         }
         return switch (invoice.status()) {
@@ -55,6 +57,10 @@ public final class InvoiceLifecycle {
         if (invoice.category() == InvoiceCategory.CREDIT_NOTE) {
             throw UserFacingException.invalidState("error.invoice.credit_note_locked",
                     "Credit note " + number + " is a finished document; its status cannot be changed.", number);
+        }
+        if (invoice.category() == InvoiceCategory.ADVANCE_PAYMENT) {
+            throw UserFacingException.invalidState("error.invoice.advance_locked",
+                    "Prepayment invoice " + number + " records money received. Reverse it with a credit note.", number);
         }
         if (invoice.status() == InvoiceStatus.CANCELLED) {
             throw UserFacingException.invalidState("error.invoice.cancelled_locked",

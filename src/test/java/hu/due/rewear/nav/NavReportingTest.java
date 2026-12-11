@@ -223,6 +223,41 @@ class NavReportingTest {
         NavSchema.assertValid(created);
     }
 
+    @Test
+    void aPrepaymentIsMarkedAndTheFinalInvoiceNamesItAndItsRateInNavsOwnSchema() {
+        enableReporting(false);
+        var invoices = ctx.getInvoiceService();
+        var pkg = ctx.getPackageDao().findByFilter(null).stream()
+                .filter(p -> p.status() == hu.due.rewear.model.PackageStatus.IN_STOCK).findFirst().orElseThrow();
+        long buyer = ctx.getCustomerDao().findBuyers(true).get(0).id();
+        long orderId = ctx.getOrderService().createOrder(buyer, "EUR", null, userId).id();
+        ctx.getOrderService().addPackageToOrder(orderId, pkg.id(), java.math.BigDecimal.TEN, userId);
+        var tax = ctx.getFinanceConfigDao().findTaxTypeByCode("HU-27").orElseThrow();
+        var advance = invoices.issueAdvanceInvoice(orderId, java.math.BigDecimal.TEN, tax,
+                BusinessClock.today(), userId, new java.math.BigDecimal("390"));
+        ctx.getOrderService().shipOrder(orderId, userId);
+        var sale = invoices.saveReviewedOrder(invoices.reviewOrder(orderId), tax, userId,
+                new java.math.BigDecimal("400"));
+
+        String prepaid = NavInvoiceXmlWriter.toXml(reporting.assemble(reportFor(advance.id())));
+        String finished = NavInvoiceXmlWriter.toXml(reporting.assemble(reportFor(sale.id())));
+        var credit = invoices.issueCreditNote(sale.id(), userId);
+        String cancelled = NavInvoiceXmlWriter.toXml(reporting.assemble(reportFor(credit.id())));
+
+        assertTrue(prepaid.contains("<advanceData><advanceIndicator>true</advanceIndicator></advanceData>"), prepaid);
+        for (String xml : java.util.List.of(finished, cancelled)) {
+            assertTrue(xml.contains("<advanceOriginalInvoice>" + advance.invoiceNumber() + "</advanceOriginalInvoice>"),
+                    xml);
+            assertTrue(xml.contains("<advancePaymentDate>" + BusinessClock.today() + "</advancePaymentDate>"), xml);
+            assertTrue(xml.contains("<advanceExchangeRate>390"), xml);
+        }
+        // The deducted line keeps the forint value it was billed at, not today's.
+        assertTrue(finished.contains("<lineNetAmountHUF>-3900"), finished);
+        NavSchema.assertValid(prepaid);
+        NavSchema.assertValid(finished);
+        NavSchema.assertValid(cancelled);
+    }
+
     // ------------------------------------------------------------------ the switch
 
     @Test

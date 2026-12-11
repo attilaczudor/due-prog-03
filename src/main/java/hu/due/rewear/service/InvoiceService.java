@@ -1,5 +1,6 @@
 package hu.due.rewear.service;
 
+import java.util.ArrayList;
 import hu.due.rewear.config.DatabaseManager;
 import hu.due.rewear.dao.CustomerDao;
 import hu.due.rewear.dao.FinanceConfigDao;
@@ -229,20 +230,18 @@ public final class InvoiceService {
         Customer customer = reviewed.customer();
         List<OrderItem> orderItems = reviewed.items();
         Invoice prior = invoiceDao.findActiveForOrder(order.id()).orElse(null);
+        List<Invoice> advances = invoiceDao.findActiveAdvances(order.id());
         TaxType effectiveTax = chosenTax != null ? chosenTax
-                : prior != null ? financeConfigDao.findTaxTypeByCode(prior.effectiveTaxTypeCode())
-                        .orElseGet(() -> resolveDefaultTaxForCustomer(customer))
-                        : resolveDefaultTaxForCustomer(customer);
+                : !advances.isEmpty() ? taxOf(advances.get(0), customer)
+                        : prior != null ? taxOf(prior, customer) : resolveDefaultTaxForCustomer(customer);
         BigDecimal vatRate = normalizeVatRate(effectiveTax.ratePercent());
         String taxCode = effectiveTax.code();
         String cur = order.effectiveCurrencyCode();
         int decimals = CurrencyDef.invoicePlaces(financeConfigDao.decimalPlacesFor(cur));
 
-        List<BigDecimal> lineNets = orderItems.stream()
-                .map(item -> CurrencyDef.roundForScale(item.lineTotal(), decimals))
-                .toList();
-        BigDecimal netTotal = lineNets.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal vatAmount = lineNets.stream().map(net -> CurrencyDef.lineVat(net, vatRate))
+        List<OrderLine> lines = orderLines(orderItems, advances, decimals);
+        BigDecimal netTotal = lines.stream().map(OrderLine::net).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal vatAmount = lines.stream().map(line -> CurrencyDef.lineVat(line.net(), vatRate))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal grossAmount = netTotal.add(vatAmount);
 
@@ -258,42 +257,190 @@ public final class InvoiceService {
         return saveWithDocuments(conn -> {
             Invoice existing = invoiceDao.findActiveForOrder(conn, order.id()).orElse(null);
             if (existing != null && existing.status() != InvoiceStatus.DRAFT) return existing.id();
-            if (!reviewed.equals(reviewOrder(conn, order.id()))) throw new OrderChangedException();
-            if (order.deliveryDate() != null && order.status() != OrderStatus.SHIPPED) {
-                throw UserFacingException.invalidState("error.invoice.handover_required",
-                        "Complete the verified order handover before invoicing.");
+            if (!reviewed.equals(reviewOrder(conn, order.id()))
+                    || !advances.equals(invoiceDao.findActiveAdvances(conn, order.id()))) {
+                throw new OrderChangedException();
             }
             if (order.status() == OrderStatus.CANCELLED || orderItems.isEmpty()) {
                 throw UserFacingException.invalidInput("error.invoice.order_lines_required",
                         "An active order with at least one line is required.");
             }
+            requireShipped(order);
+            requireSameTax(advances, taxCode);
+            if (netTotal.signum() < 0) {
+                throw advancesExceed(order, netTotal.negate(), cur);
+            }
             validateConfiguredVatPair(conn, taxCode, vatRate);
             if (existing != null) {
                 invoiceDao.deleteItemsByInvoiceId(conn, existing.id());
-                insertOrderLines(conn, existing.id(), orderItems, decimals);
+                insertOrderLines(conn, existing.id(), lines);
                 invoiceDao.updateAmounts(conn, existing.id(), netTotal, vatRate, taxCode, vatAmount, grossAmount,
                         cur, exchangeRate);
                 return existing.id();
             }
+            // Nothing is left to collect when the prepayments cover the whole order.
+            boolean settled = !advances.isEmpty() && grossAmount.signum() == 0;
             String invNo = invoiceDao.generateNextInvoiceNumber(conn, InvoiceDirection.OUTGOING);
             long id = invoiceDao.insert(conn, invNo, InvoiceDirection.OUTGOING, InvoiceCategory.WHOLESALE_SALES,
                     order.id(), customer.id(), customer.name(), customer.taxNumber(), customer.address(),
-                    customer.email(), InvoiceStatus.ISSUED, today, dueDate, null,
-                    netTotal, vatRate, taxCode, vatAmount, grossAmount, cur,
+                    customer.email(), settled ? InvoiceStatus.PAID : InvoiceStatus.ISSUED, today, dueDate,
+                    settled ? today : null, netTotal, vatRate, taxCode, vatAmount, grossAmount, cur,
                     exchangeRate, actor, now);
-            insertOrderLines(conn, id, orderItems, decimals);
+            insertOrderLines(conn, id, lines);
             reportingHook.onInvoiceIssued(conn, id, actor);
             return id;
         }, true, null, null);
     }
 
-    private void insertOrderLines(Connection conn, long id, List<OrderItem> items, int decimals) throws SQLException {
+    /** One line of an order invoice; {@code advance} is set on a line that takes an earlier prepayment off. */
+    private record OrderLine(String description, BigDecimal quantity, String unit, BigDecimal unitPrice,
+                             BigDecimal net, Long advance) {
+    }
+
+    private static List<OrderLine> orderLines(List<OrderItem> items, List<Invoice> advances, int decimals) {
+        List<OrderLine> lines = new ArrayList<>();
         for (OrderItem item : items) {
-            String desc = item.packageQrCode() + " (" + item.summaryEn() + ")";
-            invoiceDao.insertItem(conn, id, desc, item.weightKg(), "kg",
+            lines.add(new OrderLine(item.packageQrCode() + " (" + item.summaryEn() + ")", item.weightKg(), "kg",
                     CurrencyDef.roundForScale(item.pricePerKg(), decimals),
-                    CurrencyDef.roundForScale(item.lineTotal(), decimals));
+                    CurrencyDef.roundForScale(item.lineTotal(), decimals), null));
         }
+        for (Invoice advance : advances) {
+            lines.add(new OrderLine(advanceDeductionText(advance.invoiceNumber()), BigDecimal.ONE.negate(), "db",
+                    advance.netAmount(), advance.netAmount().negate(), advance.id()));
+        }
+        return lines;
+    }
+
+    private static String advanceDeductionText(String advanceNumber) {
+        return "Levont előleg / Advance: " + advanceNumber;
+    }
+
+    private void insertOrderLines(Connection conn, long id, List<OrderLine> lines) throws SQLException {
+        for (OrderLine line : lines) {
+            invoiceDao.insertItem(conn, id, line.description(), line.quantity(), line.unit(), line.unitPrice(),
+                    line.net(), line.advance());
+        }
+    }
+
+    private TaxType taxOf(Invoice invoice, Customer customer) {
+        return financeConfigDao.findTaxTypeByCode(invoice.effectiveTaxTypeCode())
+                .orElseGet(() -> resolveDefaultTaxForCustomer(customer));
+    }
+
+    private static void requireShipped(Order order) {
+        if (order.status() != OrderStatus.SHIPPED) {
+            throw UserFacingException.invalidState("error.invoice.not_shipped",
+                    "A normal invoice can be issued only after the order has shipped.");
+        }
+    }
+
+    /** One invoice has one VAT type, so a prepayment and the invoice that takes it off share it. */
+    private static void requireSameTax(List<Invoice> advances, String taxCode) {
+        for (Invoice advance : advances) {
+            if (!advance.effectiveTaxTypeCode().equalsIgnoreCase(taxCode)) {
+                throw UserFacingException.invalidInput("error.invoice.advance_tax",
+                        "Use the VAT type of the prepayment invoice.", advance.effectiveTaxTypeCode());
+            }
+        }
+    }
+
+    private static IllegalStateException advancesExceed(Order order, BigDecimal over, String currency) {
+        return UserFacingException.invalidState("error.invoice.advance_exceeds",
+                "The prepayments are more than order " + order.orderNumber() + " is worth.",
+                CurrencyDef.formatAmount(over, currency));
+    }
+
+    /**
+     * Records money received for an order that has not shipped, as a prepayment invoice. To ask for money
+     * before it arrives there is the {@linkplain #proForma pro forma}.
+     *
+     * @param rate the exchange rate chosen after {@link ExchangeRates.Unavailable}, otherwise {@code null}
+     */
+    public Invoice issueAdvanceInvoice(long orderId, BigDecimal netReceived, TaxType chosenTax, LocalDate receivedOn,
+                                       long userId, BigDecimal rate) {
+        long actor = requireAccess(userId);
+        ReviewedOrder reviewed = reviewOrder(orderId);
+        Order order = reviewed.order();
+        Customer customer = reviewed.customer();
+        String cur = order.effectiveCurrencyCode();
+        int decimals = CurrencyDef.invoicePlaces(financeConfigDao.decimalPlacesFor(cur));
+        if (netReceived == null || CurrencyDef.roundForScale(netReceived, decimals).signum() <= 0) {
+            throw UserFacingException.invalidInput("error.invoice.advance_positive",
+                    "The prepayment must be greater than zero.");
+        }
+        LocalDate today = BusinessClock.today();
+        if (receivedOn == null || receivedOn.isAfter(today)) {
+            throw UserFacingException.invalidInput("error.invoice.advance_date",
+                    "The date received cannot be in the future.");
+        }
+        BigDecimal net = CurrencyDef.roundForScale(netReceived, decimals);
+        TaxType tax = chosenTax != null ? chosenTax : resolveDefaultTaxForCustomer(customer);
+        BigDecimal vatRate = normalizeVatRate(tax.ratePercent());
+        BigDecimal vat = CurrencyDef.lineVat(net, vatRate);
+        BigDecimal exchangeRate = exchangeRates.forInvoice(cur, today, rate);
+
+        return saveWithDocuments(conn -> {
+            Order current = reviewOrder(conn, orderId).order();
+            if (current.status() != OrderStatus.DRAFT && current.status() != OrderStatus.PACKING
+                    || invoiceDao.findActiveForOrder(conn, orderId).isPresent()) {
+                throw UserFacingException.invalidState("error.invoice.advance_order_status",
+                        "A prepayment invoice is for an order that has not shipped or been invoiced.");
+            }
+            if (!current.effectiveCurrencyCode().equals(cur)) {
+                throw new OrderChangedException();
+            }
+            List<Invoice> advances = invoiceDao.findActiveAdvances(conn, orderId);
+            requireSameTax(advances, tax.code());
+            // An order may be paid for in part before anything has been packed for it.
+            if (!reviewed.items().isEmpty()) {
+                BigDecimal worth = orderLines(reviewed.items(), advances, decimals).stream()
+                        .map(OrderLine::net).reduce(BigDecimal.ZERO, BigDecimal::add);
+                if (net.compareTo(worth) > 0) {
+                    throw advancesExceed(order, net.subtract(worth), cur);
+                }
+            }
+            validateConfiguredVatPair(conn, tax.code(), vatRate);
+            String invNo = invoiceDao.generateNextInvoiceNumber(conn, InvoiceDirection.OUTGOING);
+            long id = invoiceDao.insert(conn, invNo, InvoiceDirection.OUTGOING, InvoiceCategory.ADVANCE_PAYMENT,
+                    orderId, customer.id(), customer.name(), customer.taxNumber(), customer.address(),
+                    customer.email(), InvoiceStatus.PAID, today, today, receivedOn,
+                    net, vatRate, tax.code(), vat, net.add(vat), cur, exchangeRate, actor, BusinessClock.now());
+            invoiceDao.insertItem(conn, id, "Előleg / Prepayment: " + order.orderNumber(), BigDecimal.ONE, "db",
+                    net, net);
+            reportingHook.onInvoiceIssued(conn, id, actor);
+            return id;
+        }, true, null, null);
+    }
+
+    /** What a pro forma shows: the order as it would be invoiced now. It is not an invoice and is not stored. */
+    public record ProForma(Invoice invoice, List<InvoiceItem> items) {
+    }
+
+    public ProForma proForma(long orderId) {
+        ReviewedOrder reviewed = reviewOrder(orderId);
+        Order order = reviewed.order();
+        Customer customer = reviewed.customer();
+        String cur = order.effectiveCurrencyCode();
+        int decimals = CurrencyDef.invoicePlaces(financeConfigDao.decimalPlacesFor(cur));
+        List<Invoice> advances = invoiceDao.findActiveAdvances(orderId);
+        TaxType tax = !advances.isEmpty() ? taxOf(advances.get(0), customer) : resolveDefaultTaxForCustomer(customer);
+        BigDecimal vatRate = normalizeVatRate(tax.ratePercent());
+        List<InvoiceItem> items = new ArrayList<>();
+        BigDecimal net = BigDecimal.ZERO;
+        BigDecimal vat = BigDecimal.ZERO;
+        for (OrderLine line : orderLines(reviewed.items(), advances, decimals)) {
+            items.add(new InvoiceItem(items.size() + 1L, 0, line.description(), line.quantity(), line.unit(),
+                    line.unitPrice(), line.net()));
+            net = net.add(line.net());
+            vat = vat.add(CurrencyDef.lineVat(line.net(), vatRate));
+        }
+        LocalDate today = BusinessClock.today();
+        Invoice invoice = new Invoice(0, "PF-" + order.orderNumber(), InvoiceDirection.OUTGOING,
+                InvoiceCategory.WHOLESALE_SALES, null, order.orderNumber(), customer.id(), customer.name(),
+                customer.taxNumber(), customer.address(), customer.email(), InvoiceStatus.DRAFT, today,
+                today.plusDays(14), null, net, vatRate, tax.code(), vat, net.add(vat), cur, BigDecimal.ONE, null,
+                order.createdBy(), null, BusinessClock.now());
+        return new ProForma(invoice, items);
     }
 
     public Invoice createManualInvoice(InvoiceDirection direction,
@@ -657,7 +804,13 @@ public final class InvoiceService {
                 throw UserFacingException.invalidState("error.invoice.already_credited",
                         "Invoice " + orig.invoiceNumber() + " already has a credit note.", orig.invoiceNumber());
             }
+            if (orig.category() == InvoiceCategory.ADVANCE_PAYMENT && orig.orderId() != null
+                    && invoiceDao.findActiveForOrder(conn, orig.orderId()).isPresent()) {
+                throw UserFacingException.invalidState("error.invoice.advance_used",
+                        "Reverse the order's final invoice with a credit note first.");
+            }
             List<InvoiceItem> origItems = invoiceDao.findItemsByInvoiceId(conn, originalInvoiceId);
+            Map<Long, Long> deductions = invoiceDao.findAdvanceDeductions(conn, originalInvoiceId);
             boolean wasPaid = orig.status() == InvoiceStatus.PAID;
             InvoiceDirection cnDir = wasPaid
                     ? (orig.direction() == InvoiceDirection.OUTGOING ? InvoiceDirection.INCOMING : InvoiceDirection.OUTGOING)
@@ -687,7 +840,7 @@ public final class InvoiceService {
             } else {
                 for (InvoiceItem item : origItems) {
                     invoiceDao.insertItem(conn, id, refPrefix + item.description(),
-                            item.quantity(), item.unit(), item.unitPrice(), item.lineNet());
+                            item.quantity(), item.unit(), item.unitPrice(), item.lineNet(), deductions.get(item.id()));
                 }
             }
             reportingHook.onCreditNoteIssued(conn, id, originalInvoiceId, actor);
@@ -717,6 +870,10 @@ public final class InvoiceService {
             boolean wasDraft = existing.status() == InvoiceStatus.DRAFT;
             boolean reversed = invoiceDao.hasCreditNoteFor(conn, invoiceId, creditNoteReference(existing));
             InvoiceLifecycle.require(existing, targetStatus, reversed);
+            if (existing.status() == InvoiceStatus.DRAFT && existing.direction() == InvoiceDirection.OUTGOING
+                    && existing.orderId() != null) {
+                requireShipped(orderDao.findById(conn, existing.orderId()).orElseThrow());
+            }
 
             LocalDate today = BusinessClock.today();
             LocalDate paidDate = targetStatus == InvoiceStatus.PAID

@@ -117,6 +117,7 @@ public final class NavInvoiceXmlWriter {
             out.append("<line>")
                .append(el("lineNumber", Integer.toString(line.lineNumber())))
                .append(lineReference(invoice.reference(), line))
+               .append(advanceData(line.advance()))
                .append(el("lineExpressionIndicator", "true"))
                .append(el("lineDescription", line.description()))
                .append(el("quantity", amount(line.quantity())))
@@ -154,6 +155,21 @@ public final class NavInvoiceXmlWriter {
                 + el("lineNumberReference", Integer.toString(reference.originalLines() + line.lineNumber()))
                 + el("lineOperation", "CREATE")
                 + "</lineModificationReference>";
+    }
+
+    private static String advanceData(ReportableInvoice.Advance advance) {
+        if (advance == null) {
+            return "";
+        }
+        StringBuilder out = new StringBuilder("<advanceData>").append(el("advanceIndicator", "true"));
+        if (advance.originalInvoiceNumber() != null) {
+            out.append("<advancePaymentData>")
+               .append(el("advanceOriginalInvoice", advance.originalInvoiceNumber()))
+               .append(el("advancePaymentDate", advance.paymentDate().toString()))
+               .append(el("advanceExchangeRate", amount(advance.exchangeRate())))
+               .append("</advancePaymentData>");
+        }
+        return out.append("</advanceData>").toString();
     }
 
     private static String vatRate(ReportableInvoice.Line line) {

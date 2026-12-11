@@ -72,12 +72,20 @@ public record ReportableInvoice(
             BigDecimal vatPercentage,
             String vatExemptionCase,
             String vatExemptionReason,
-            Amounts amounts) {
+            Amounts amounts,
+            Advance advance) {
 
         /** True when the line is exempt rather than rated, and must carry an exemption case instead of a rate. */
         public boolean isExempt() {
             return vatPercentage == null || vatPercentage.signum() == 0;
         }
+    }
+
+    /**
+     * Marks a prepayment line. The three values are set only where a final invoice takes a prepayment off, and
+     * name the invoice it was billed on, the day it was paid and the rate used then.
+     */
+    public record Advance(String originalInvoiceNumber, LocalDate paymentDate, BigDecimal exchangeRate) {
     }
 
     /** A net, VAT and gross triple with the forint equivalents alongside. */

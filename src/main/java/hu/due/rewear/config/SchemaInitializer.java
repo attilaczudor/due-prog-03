@@ -65,6 +65,7 @@ public final class SchemaInitializer {
             addColumnIfMissing(conn, "sorting_raw_lots", "source_area", "TEXT NOT NULL DEFAULT ''");
             addColumnIfMissing(conn, "sorting_raw_lots", "location_id", "INTEGER REFERENCES warehouse_locations(id)");
             addColumnIfMissing(conn, "orders", "delivery_date", "TEXT");
+            addColumnIfMissing(conn, "invoice_items", "advance_invoice_id", "INTEGER REFERENCES invoices(id)");
             addColumnIfMissing(conn, "sorting_bags", "packed_by", "INTEGER REFERENCES users(id)");
             addColumnIfMissing(conn, "sorting_bags", "pack_day", "TEXT");
             // A zero-rated line must name an exemption case from NAV's own code list. The code belongs to the
@@ -151,16 +152,19 @@ public final class SchemaInitializer {
         // Enforces at most one active (uncredited, non-cancelled) outgoing sales invoice per order,
         // matching InvoiceDao.findActiveForOrder even when a PAID original was reversed by a credit note.
         try (Statement stmt = conn.createStatement()) {
+            // Replaced rather than kept: an existing database still carries the rule from before prepayments.
+            stmt.execute("DROP TRIGGER IF EXISTS guard_single_active_order_invoice_insert");
+            stmt.execute("DROP TRIGGER IF EXISTS guard_single_active_order_invoice_update");
             stmt.execute("""
                     CREATE TRIGGER IF NOT EXISTS guard_single_active_order_invoice_insert
                     BEFORE INSERT ON invoices
                     WHEN NEW.order_id IS NOT NULL AND NEW.direction = 'OUTGOING'
-                         AND NEW.category <> 'CREDIT_NOTE' AND NEW.status <> 'CANCELLED'
+                         AND NEW.category NOT IN ('CREDIT_NOTE', 'ADVANCE_PAYMENT') AND NEW.status <> 'CANCELLED'
                          AND EXISTS (
                              SELECT 1 FROM invoices existing
                              WHERE existing.order_id = NEW.order_id
                                AND existing.direction = 'OUTGOING'
-                               AND existing.category <> 'CREDIT_NOTE'
+                               AND existing.category NOT IN ('CREDIT_NOTE', 'ADVANCE_PAYMENT')
                                AND existing.status <> 'CANCELLED'
                                AND NOT EXISTS (
                                    SELECT 1 FROM invoices credit
@@ -174,13 +178,13 @@ public final class SchemaInitializer {
                     CREATE TRIGGER IF NOT EXISTS guard_single_active_order_invoice_update
                     BEFORE UPDATE OF order_id, direction, category, status ON invoices
                     WHEN NEW.order_id IS NOT NULL AND NEW.direction = 'OUTGOING'
-                         AND NEW.category <> 'CREDIT_NOTE' AND NEW.status <> 'CANCELLED'
+                         AND NEW.category NOT IN ('CREDIT_NOTE', 'ADVANCE_PAYMENT') AND NEW.status <> 'CANCELLED'
                          AND EXISTS (
                              SELECT 1 FROM invoices existing
                              WHERE existing.order_id = NEW.order_id
                                AND existing.id <> OLD.id
                                AND existing.direction = 'OUTGOING'
-                               AND existing.category <> 'CREDIT_NOTE'
+                               AND existing.category NOT IN ('CREDIT_NOTE', 'ADVANCE_PAYMENT')
                                AND existing.status <> 'CANCELLED'
                                AND NOT EXISTS (
                                    SELECT 1 FROM invoices credit

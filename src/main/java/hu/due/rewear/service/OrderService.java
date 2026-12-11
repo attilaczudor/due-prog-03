@@ -552,6 +552,7 @@ public final class OrderService {
                 return order;
             }
             requireNoActiveInvoice(conn, orderId);
+            requireNoActiveAdvance(conn, orderId);
             orderDao.updateCurrency(conn, orderId, cur);
             for (OrderItem item : orderItemDao.findByOrderId(conn, orderId)) {
                 InventoryPackage pkg = packageDao.findById(conn, item.packageId()).orElseThrow();
@@ -660,6 +661,9 @@ public final class OrderService {
             if (current == OrderStatus.SHIPPED || targetStatus == OrderStatus.CANCELLED) {
                 requireNoActiveInvoice(conn, orderId);
             }
+            if (targetStatus == OrderStatus.CANCELLED) {
+                requireNoActiveAdvance(conn, orderId);
+            }
             if (current == OrderStatus.SHIPPED && targetStatus == OrderStatus.CANCELLED) {
                 // The packages are on a lorry. Cancelling would put them back on sale; reopening the shipment
                 // first brings them back as reserved, and only then can the order be cancelled.
@@ -759,6 +763,14 @@ public final class OrderService {
             LOG.info("Order {} status changed {} -> {} by userId={}", order.orderNumber(), current, targetStatus, userId);
             return orderDao.findById(conn, orderId).orElseThrow();
         });
+    }
+
+    /** Money already invoiced as a prepayment is in the order's currency and belongs to the order. */
+    private void requireNoActiveAdvance(Connection conn, long orderId) throws SQLException {
+        if (!invoiceDao.findActiveAdvances(conn, orderId).isEmpty()) {
+            throw UserFacingException.invalidState("error.order.active_advance",
+                    "This order has a prepayment invoice. Reverse it with a credit note first.");
+        }
     }
 
     private void requireNoActiveInvoice(Connection conn, long orderId) throws SQLException {

@@ -112,6 +112,7 @@ class YearlyNumberingTest {
                 .filter(p -> p.status() == PackageStatus.IN_STOCK).findFirst().orElseThrow();
         long orderId = ctx.getOrderService().createOrder(buyerId, null, userId).id();
         ctx.getOrderService().addPackageToOrder(orderId, stock.id(), BigDecimal.TEN, userId);
+        ctx.getOrderService().shipOrder(orderId, userId);
         assertEquals(Set.of(prefix + String.format(Locale.ROOT, "%04d", firstInvoiceSequence + 4)),
                 parallel(() -> ctx.getInvoiceService().ensureInvoiceForOrder(orderId, userId).invoiceNumber()));
     }

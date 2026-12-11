@@ -13,7 +13,6 @@ import hu.due.rewear.model.InvoiceDirection;
 import hu.due.rewear.model.InvoiceStatus;
 import hu.due.rewear.model.Order;
 import hu.due.rewear.model.OrderItem;
-import hu.due.rewear.model.OrderStatus;
 import hu.due.rewear.model.PackageStatus;
 import hu.due.rewear.util.BusinessClock;
 import org.junit.jupiter.api.BeforeEach;
@@ -175,18 +174,18 @@ class CompanyProfileOverdueAndPricingTest {
         List<OrderItem> items = ctx.getOrderItemDao().findByOrderId(ord.id());
         assertEquals(1, items.size());
 
-        // The negotiated price is finalised before the invoice is issued.
+        // The negotiated price is finalised before the order ships and is invoiced.
         Order updated = ctx.getOrderService().updateOrderItemPrice(ord.id(), items.get(0).id(), new BigDecimal("4.25"));
         BigDecimal expectedTotal = bale.weightKg().multiply(new BigDecimal("4.25")).setScale(2, java.math.RoundingMode.HALF_UP);
         assertEquals(0, expectedTotal.compareTo(updated.totalPrice()));
+        ctx.getOrderService().shipOrder(orderId, adminId);
         Invoice issued = ctx.getInvoiceService().ensureInvoiceForOrder(orderId, adminId);
         assertEquals(0, expectedTotal.compareTo(issued.netAmount()));
         Invoice invoicedAgain = ctx.getInvoiceService().ensureInvoiceForOrder(orderId, adminId);
         assertEquals(issued.id(), invoicedAgain.id());
         assertEquals(issued.grossAmount(), invoicedAgain.grossAmount());
 
-        // Ship order -> further price edits must be rejected with IllegalStateException
-        ctx.getOrderService().changeOrderStatus(ord.id(), OrderStatus.SHIPPED, adminId);
+        // A shipped order's prices can no longer be edited
         long itemId = items.get(0).id();
         assertThrows(IllegalStateException.class,
                 () -> ctx.getOrderService().updateOrderItemPrice(orderId, itemId, new BigDecimal("3.00")));
