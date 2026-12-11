@@ -307,6 +307,7 @@ CREATE TABLE IF NOT EXISTS invoice_items (
         CHECK ((CAST(unit_price AS TEXT) GLOB '[0-9]*' OR CAST(unit_price AS TEXT) GLOB '-[0-9]*') AND ltrim(CAST(unit_price AS TEXT), '-') NOT GLOB '*[^0-9.]*' AND CAST(unit_price AS TEXT) NOT GLOB '*.*.*' AND CAST(unit_price AS TEXT) NOT GLOB '*.' AND CAST(unit_price AS TEXT) NOT GLOB '--*'),
     line_net TEXT NOT NULL
         CHECK ((CAST(line_net AS TEXT) GLOB '[0-9]*' OR CAST(line_net AS TEXT) GLOB '-[0-9]*') AND ltrim(CAST(line_net AS TEXT), '-') NOT GLOB '*[^0-9.]*' AND CAST(line_net AS TEXT) NOT GLOB '*.*.*' AND CAST(line_net AS TEXT) NOT GLOB '*.' AND CAST(line_net AS TEXT) NOT GLOB '--*'),
+    advance_invoice_id INTEGER REFERENCES invoices(id),
     FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE
 );
 

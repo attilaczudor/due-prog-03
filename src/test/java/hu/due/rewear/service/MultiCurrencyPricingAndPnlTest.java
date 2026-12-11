@@ -94,6 +94,7 @@ class MultiCurrencyPricingAndPnlTest {
 
         Order atOrder = ctx.getOrderService().createOrder(atBuyer.id(), "EUR", null, userId);
         atOrder = ctx.getOrderService().addPackageToOrder(atOrder.id(), pkgAt.id(), null, userId);
+        ctx.getOrderService().shipOrder(atOrder.id(), userId);
         Invoice atInv = ctx.getInvoiceService().ensureInvoiceForOrder(atOrder.id(), userId);
         assertEquals("EUR", atInv.effectiveCurrencyCode());
         assertEquals("EU-0", atInv.effectiveTaxTypeCode());
@@ -106,6 +107,7 @@ class MultiCurrencyPricingAndPnlTest {
         BigDecimal expectedHuNet = CurrencyDef.roundForScale(pkgHu.weightKg().multiply(new BigDecimal("1800")), 0);
         assertEquals(0, expectedHuNet.compareTo(huOrder.totalPrice()));
 
+        ctx.getOrderService().shipOrder(huOrder.id(), userId);
         Invoice huInv = ctx.getInvoiceService().ensureInvoiceForOrder(huOrder.id(), userId);
         assertEquals("HUF", huInv.effectiveCurrencyCode());
         assertEquals("HU-27", huInv.effectiveTaxTypeCode());

@@ -127,6 +127,7 @@ class InvoiceAndReversibleOrderTest {
         ctx.getOrderService().updateOrderItemPrice(order.id(), reviewed.items().get(0).id(), new BigDecimal("12.75"));
         assertThrows(InvoiceService.OrderChangedException.class, () -> service.saveReviewedOrder(reviewed, null, userId));
         assertTrue(ctx.getInvoiceDao().findByOrderId(order.id()).isEmpty());
+        ctx.getOrderService().shipOrder(order.id(), userId);
         var latest = service.reviewOrder(order.id());
         Invoice saved = service.saveReviewedOrder(latest, null, userId);
         assertEquals(partner.id(), saved.customerId());
@@ -189,6 +190,7 @@ class InvoiceAndReversibleOrderTest {
                 .findFirst().orElseThrow();
         long orderId = ctx.getOrderService().createOrder(buyer.id(), "EUR", null, userId).id();
         ctx.getOrderService().addPackageToOrder(orderId, pkg.id(), BigDecimal.TEN, userId);
+        ctx.getOrderService().shipOrder(orderId, userId);
         return orderId;
     }
 
@@ -218,6 +220,7 @@ class InvoiceAndReversibleOrderTest {
         var stock = ctx.getPackageDao().findByFilter(null).stream()
                 .filter(p -> p.status() == PackageStatus.IN_STOCK).limit(2).toList();
         orders.addPackageToOrder(orderId, stock.get(0).id(), BigDecimal.TEN, userId);
+        orders.shipOrder(orderId, userId);
         Invoice original = invoices.ensureInvoiceForOrder(orderId, userId);
         if (originalStatus == InvoiceStatus.PAID) {
             invoices.changeStatus(original.id(), originalStatus, userId);
@@ -243,7 +246,9 @@ class InvoiceAndReversibleOrderTest {
         assertEquals(original.id(), dao.findByOrderId(orderId).orElseThrow().id());
         assertTrue(invoices.history(original.id()).stream().anyMatch(event -> event.eventType().equals("CREDIT_NOTE_ISSUED")));
 
+        orders.changeOrderStatus(orderId, OrderStatus.PACKING, userId);
         var corrected = orders.updateOrderItemPrice(orderId, line.id(), BigDecimal.valueOf(18));
+        orders.shipOrder(orderId, userId);
         Invoice replacement = invoices.ensureInvoiceForOrder(orderId, userId);
         assertNotEquals(original.invoiceNumber(), replacement.invoiceNumber());
         assertEquals(0, corrected.totalPrice().compareTo(replacement.netAmount()));
@@ -276,8 +281,8 @@ class InvoiceAndReversibleOrderTest {
         }
 
         // 2. Undo shipment -> revert SHIPPED back to PACKING -> packages return to RESERVED.
-        // The demo order already carries an issued invoice, and since pass 34 a shipped order with a live
-        // invoice cannot be reopened (the invoice says the goods left). The route is a credit note first.
+        // A shipped order with a live invoice cannot be reopened (the invoice says the goods left); the route
+        // is a credit note first.
         ctx.getInvoiceDao().findByOrderId(packingOrder.id())
                 .filter(invoice -> invoice.status() != hu.due.rewear.model.InvoiceStatus.CANCELLED)
                 .ifPresent(invoice -> {
@@ -293,7 +298,12 @@ class InvoiceAndReversibleOrderTest {
             assertEquals(PackageStatus.RESERVED, p.status());
         }
 
-        // 3. Cancel order -> packages released back to IN_STOCK
+        // 3. Cancel order -> packages released back to IN_STOCK. The demo order has a prepayment, which has to
+        // be reversed first.
+        assertThrows(IllegalStateException.class, () ->
+                ctx.getOrderService().changeOrderStatus(packingOrder.id(), OrderStatus.CANCELLED, userId));
+        ctx.getInvoiceDao().findActiveAdvances(packingOrder.id())
+                .forEach(advance -> ctx.getInvoiceService().issueCreditNote(advance.id(), userId));
         Order cancelled = ctx.getOrderService().changeOrderStatus(packingOrder.id(), OrderStatus.CANCELLED, userId);
         assertEquals(OrderStatus.CANCELLED, cancelled.status());
         for (OrderItem oi : items) {
@@ -359,7 +369,7 @@ class InvoiceAndReversibleOrderTest {
 
         // Combined Delivery Note + Invoice A4 PDF export
         Order order = ctx.getOrderDao().findAll().stream()
-                .filter(o -> !ctx.getOrderItemDao().findByOrderId(o.id()).isEmpty())
+                .filter(o -> o.status() == OrderStatus.SHIPPED)
                 .findFirst().orElseThrow();
         Customer cust = ctx.getCustomerDao().findById(order.customerId()).orElseThrow();
         Invoice orderInv = ctx.getInvoiceService().ensureInvoiceForOrder(order.id(), InvoiceService.DEFAULT_VAT_RATE, userId);

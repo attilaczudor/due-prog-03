@@ -9,6 +9,7 @@ import hu.due.rewear.model.CurrencyDef;
 import hu.due.rewear.model.Customer;
 import hu.due.rewear.model.InventoryPackage;
 import hu.due.rewear.model.Order;
+import hu.due.rewear.model.Invoice;
 import hu.due.rewear.model.OrderItem;
 import hu.due.rewear.model.OrderStatus;
 import hu.due.rewear.model.PackageFilter;
@@ -98,6 +99,7 @@ public final class OrdersView extends JPanel implements NavigableView {
     private final JButton customerArrivedBtn = new JButton();
     private final JButton handoverScanBtn = new JButton();
     private final JButton previewDocsBtn = new JButton();
+    private final JButton advanceBtn = new JButton();
 
     private List<Order> orders = List.of();
     private List<OrderItem> currentItems = List.of();
@@ -184,6 +186,7 @@ public final class OrdersView extends JPanel implements NavigableView {
         lifecycleBar.add(statusDropdown);
         lifecycleBar.add(applyStatusBtn);
         lifecycleBar.add(previewDocsBtn);
+        lifecycleBar.add(advanceBtn);
         rightPanel.add(lifecycleBar, BorderLayout.SOUTH);
 
         JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, new JScrollPane(ordersTable), rightPanel);
@@ -228,6 +231,7 @@ public final class OrdersView extends JPanel implements NavigableView {
         customerArrivedBtn.addActionListener(e -> handleCustomerArrived());
         handoverScanBtn.addActionListener(e -> handleCustomerHandover());
         previewDocsBtn.addActionListener(e -> handlePreviewDocuments());
+        advanceBtn.addActionListener(e -> handleAdvance());
         orderCurrencyCombo.addActionListener(e -> {
             if (!syncingCurrencyCombo) {
                 handleChangeOrderCurrency();
@@ -578,6 +582,18 @@ public final class OrdersView extends JPanel implements NavigableView {
         UiErrors.show(this, error, i18n);
     }
 
+    private void handleAdvance() {
+        Order order = getSelectedOrder();
+        if (order == null) {
+            return;
+        }
+        InvoiceFormDialogs.showAdvanceDialog(this, ctx, order).ifPresent(invoice -> {
+            JOptionPane.showMessageDialog(this,
+                    ctx.getI18n().t("orders.advance.saved", invoice.invoiceNumber()));
+            refreshDataSelecting(order.id());
+        });
+    }
+
     private void handlePreviewDocuments() {
         Order order = getSelectedOrder();
         I18nManager i18n = ctx.getI18n();
@@ -592,9 +608,19 @@ public final class OrdersView extends JPanel implements NavigableView {
 
             List<DocumentPageSource> documents = new ArrayList<>();
             documents.add(ctx.getDeliveryNotePdfExporter().createPageSource(order, customer, items));
-            ctx.getInvoiceDao().findActiveForOrder(order.id()).ifPresent(invoice ->
-                    documents.add(ctx.getInvoicePdfExporter().createPageSource(
-                            invoice, ctx.getInvoiceService().findItems(invoice.id()))));
+            Optional<Invoice> active = ctx.getInvoiceDao().findActiveForOrder(order.id());
+            for (Invoice advance : ctx.getInvoiceDao().findActiveAdvances(order.id())) {
+                documents.add(ctx.getInvoicePdfExporter().createPageSource(
+                        advance, ctx.getInvoiceService().findItems(advance.id())));
+            }
+            active.ifPresent(invoice -> documents.add(ctx.getInvoicePdfExporter().createPageSource(
+                    invoice, ctx.getInvoiceService().findItems(invoice.id()))));
+            // Until the order ships there is no invoice, only the request for payment.
+            if (active.isEmpty() && !items.isEmpty()
+                    && (order.status() == OrderStatus.DRAFT || order.status() == OrderStatus.PACKING)) {
+                var proForma = ctx.getInvoiceService().proForma(order.id());
+                documents.add(ctx.getInvoicePdfExporter().createProFormaSource(proForma.invoice(), proForma.items()));
+            }
 
             java.awt.Window owner = javax.swing.SwingUtilities.getWindowAncestor(this);
             DocumentPreviewDialog.showDocuments(
@@ -724,6 +750,10 @@ public final class OrdersView extends JPanel implements NavigableView {
         statusDropdown.setEnabled(hasOrder);
         applyStatusBtn.setEnabled(hasOrder);
         previewDocsBtn.setEnabled(hasOrder);
+        advanceBtn.setVisible(ctx.getSession().getCurrentUser()
+                .map(user -> ctx.getInvoiceService().mayManage(user.id())).orElse(false));
+        advanceBtn.setEnabled(order != null
+                && (order.status() == OrderStatus.DRAFT || order.status() == OrderStatus.PACKING));
     }
 
     private void refreshDataSelecting(long orderId) {
@@ -836,6 +866,7 @@ public final class OrdersView extends JPanel implements NavigableView {
         customerArrivedBtn.setText(i18n.t("orders.customer_arrived.btn").toUpperCase(Locale.ROOT));
         handoverScanBtn.setText(i18n.t("order.handover.btn").toUpperCase(Locale.ROOT));
         previewDocsBtn.setText(i18n.t("orders.documents.preview").toUpperCase());
+        advanceBtn.setText(i18n.t("orders.advance.btn").toUpperCase());
 
         ordersModel.setColumnIdentifiers(new Object[]{
                 i18n.t("orders.order_number").toUpperCase(),

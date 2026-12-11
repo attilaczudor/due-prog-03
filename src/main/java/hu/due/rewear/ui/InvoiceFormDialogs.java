@@ -274,6 +274,7 @@ final class InvoiceFormDialogs {
 
         private InvoiceService.ReviewedOrder reviewed;
         private Invoice existing;
+        private java.util.List<Invoice> advances = java.util.List.of();
         private Path receipt;
         private boolean updating;
         private int nextRow;
@@ -498,6 +499,8 @@ final class InvoiceFormDialogs {
                 existing = order == null ? null : ctx.getInvoiceDao().findActiveForOrder(order.id())
                         .filter(invoice -> invoice.status() != InvoiceStatus.DRAFT).orElse(null);
                 orderLines.model.setRowCount(0);
+                advances = reviewed == null || existing != null ? java.util.List.of()
+                        : ctx.getInvoiceDao().findActiveAdvances(order.id());
                 if (reviewed != null) {
                     Customer customer = reviewed.customer();
                     partnerLookup.select(customer);
@@ -511,6 +514,12 @@ final class InvoiceFormDialogs {
                     for (var item : reviewed.items()) {
                         orderLines.model.addRow(new Object[]{item.packageQrCode() + " (" + item.localizedSummary(i18n.getActiveLanguage())
                                 + ")", item.weightKg(), "kg", item.pricePerKg()});
+                    }
+                    for (Invoice advance : advances) {
+                        orderLines.model.addRow(new Object[]{
+                                i18n.t("invoice.advance.deducted", advance.invoiceNumber()), -1, "db", advance.netAmount()});
+                        ctx.getFinanceConfigDao().findTaxTypeByCode(advance.effectiveTaxTypeCode())
+                                .ifPresent(tax -> selectTaxInCombo(taxes, tax));
                     }
                 } else {
                     populatePartner(partnerLookup.selected());
@@ -571,8 +580,9 @@ final class InvoiceFormDialogs {
             int kept = CurrencyDef.invoicePlaces(places);
             java.util.List<BigDecimal> lines;
             if (orderMode()) {
-                lines = reviewed == null ? java.util.List.of() : reviewed.items().stream()
-                        .map(hu.due.rewear.model.OrderItem::lineTotal).toList();
+                lines = reviewed == null ? java.util.List.of() : java.util.stream.Stream.concat(
+                        reviewed.items().stream().map(hu.due.rewear.model.OrderItem::lineTotal),
+                        advances.stream().map(advance -> advance.netAmount().negate())).toList();
             } else if (totalOnly.isSelected()) {
                 try { lines = java.util.List.of(CurrencyCode.parseAmount(totalNet.getText())); }
                 catch (IllegalArgumentException ex) { lines = java.util.List.of(); }
@@ -670,6 +680,61 @@ final class InvoiceFormDialogs {
             return new InvoiceService.ManualPartner(partner == null ? null : partner.id(), partnerName.getText(), taxNumber.getText(),
                     address.getText(), email.getText(), country(), requiresBoth);
         }
+    }
+
+    /** Records money received for an order that has not shipped yet. */
+    static Optional<Invoice> showAdvanceDialog(Component parent, AppContext ctx, hu.due.rewear.model.Order order) {
+        I18nManager i18n = ctx.getI18n();
+        JTextField net = new JTextField(14);
+        JTextField receivedOn = new JTextField(hu.due.rewear.util.BusinessClock.today().toString(), 14);
+        JComboBox<TaxChoice> taxes = buildTaxTypeCombo(ctx, i18n.getActiveLanguage());
+        Customer customer = ctx.getInvoiceService().reviewOrder(order.id()).customer();
+        selectTaxInCombo(taxes, ctx.getInvoiceDao().findActiveAdvances(order.id()).stream().findFirst()
+                .flatMap(advance -> ctx.getFinanceConfigDao().findTaxTypeByCode(advance.effectiveTaxTypeCode()))
+                .orElseGet(() -> ctx.getInvoiceService().resolveDefaultTaxForCustomer(customer)));
+        JPanel panel = advancePanel(i18n, order, net, receivedOn, taxes);
+        String title = i18n.t("orders.advance.btn") + " — " + order.orderNumber();
+        while (JOptionPane.showConfirmDialog(parent, panel, title, JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
+            try {
+                BigDecimal amount = UiParse.decimal(net, i18n);
+                java.time.LocalDate date = UiParse.date(receivedOn, i18n);
+                TaxChoice tax = (TaxChoice) taxes.getSelectedItem();
+                long user = ctx.getSession().requireCurrentUser().id();
+                Optional<Invoice> saved = ExchangeRateChoice.save(parent, i18n,
+                        rate -> ctx.getInvoiceService().issueAdvanceInvoice(order.id(), amount,
+                                tax == null ? null : tax.tax(), date, user, rate));
+                if (saved.isPresent()) {
+                    return saved;
+                }
+            } catch (Exception ex) {
+                UiErrors.show(parent, ex, i18n);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static JPanel advancePanel(I18nManager i18n, hu.due.rewear.model.Order order, JTextField net,
+                                       JTextField receivedOn, JComboBox<TaxChoice> taxes) {
+        javax.swing.JTextArea hint = new javax.swing.JTextArea(i18n.t("orders.advance.hint"));
+        hint.setEditable(false);
+        hint.setFocusable(false);
+        hint.setOpaque(false);
+        hint.setLineWrap(true);
+        hint.setWrapStyleWord(true);
+        hint.setFont(javax.swing.UIManager.getFont("Label.font"));
+        hint.setSize(new java.awt.Dimension(460, Short.MAX_VALUE));
+        JPanel fields = new JPanel(new java.awt.GridLayout(0, 2, 8, 8));
+        fields.add(new javax.swing.JLabel(i18n.t("orders.advance.net", order.effectiveCurrencyCode())));
+        fields.add(net);
+        fields.add(new javax.swing.JLabel(i18n.t("orders.advance.received_on")));
+        fields.add(receivedOn);
+        fields.add(new javax.swing.JLabel(i18n.t("invoice.vat")));
+        fields.add(taxes);
+        JPanel panel = new JPanel(new java.awt.BorderLayout(0, 12));
+        panel.add(hint, java.awt.BorderLayout.NORTH);
+        panel.add(fields, java.awt.BorderLayout.CENTER);
+        return panel;
     }
 
     private static JComboBox<TaxChoice> buildTaxTypeCombo(AppContext ctx, String lang) {

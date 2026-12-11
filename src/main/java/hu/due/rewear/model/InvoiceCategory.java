@@ -5,6 +5,8 @@ package hu.due.rewear.model;
  */
 public enum InvoiceCategory {
     WHOLESALE_SALES(InvoiceDirection.OUTGOING),
+    /** Money received for an order that has not shipped yet; the final invoice takes it off again. */
+    ADVANCE_PAYMENT(InvoiceDirection.OUTGOING),
     OTHER_INCOME(InvoiceDirection.OUTGOING),
     RAW_STOCK_PURCHASE(InvoiceDirection.INCOMING),
     TRANSPORT_LOGISTICS(InvoiceDirection.INCOMING),

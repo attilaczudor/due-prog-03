@@ -39,6 +39,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import hu.due.rewear.model.InvoiceCategory;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.function.Function;
 import java.util.function.LongPredicate;
@@ -570,15 +573,21 @@ public final class NavReportingService implements InvoiceReportingHook {
                         invoices.findItemsByInvoiceId(conn, originalId).size());
                 supplied = original;
             }
+            Map<Long, Invoice> deducted = new HashMap<>();
+            for (var link : invoices.findAdvanceDeductions(conn, invoice.id()).entrySet()) {
+                deducted.put(link.getKey(), invoices.findById(conn, link.getValue()).orElseThrow());
+            }
             return build(invoice, items, company, navSettings, exemption, report.operation(), reference,
-                    invoices.supplyDate(conn, supplied));
+                    invoices.supplyDate(conn, supplied),
+                    supplied.category() == InvoiceCategory.ADVANCE_PAYMENT, deducted);
         });
     }
 
     private static ReportableInvoice build(Invoice invoice, List<InvoiceItem> items, CompanyProfile company,
                                            NavSettings navSettings, Exemption exemption,
                                            NavOperation operation, ReportableInvoice.Reference reference,
-                                           LocalDate supplyDate) {
+                                           LocalDate supplyDate, boolean prepayment,
+                                           Map<Long, Invoice> deducted) {
         BigDecimal rate = exchangeRate(invoice);
         // A cancellation takes back what the original stated, so it reports the same lines with their signs turned.
         BigDecimal sign = operation == NavOperation.STORNO ? BigDecimal.ONE.negate() : BigDecimal.ONE;
@@ -587,13 +596,25 @@ public final class NavReportingService implements InvoiceReportingHook {
         for (InvoiceItem item : items) {
             BigDecimal net = item.lineNet();
             BigDecimal vat = CurrencyDef.lineVat(net, invoice.vatRate());
+            // A deducted prepayment keeps the forint value it was billed at.
+            Invoice advance = deducted.get(item.id());
+            ReportableInvoice.Advance mark = advance != null
+                    ? new ReportableInvoice.Advance(advance.invoiceNumber(), advance.paidDate(), exchangeRate(advance))
+                    : prepayment ? new ReportableInvoice.Advance(null, null, null) : null;
             lines.add(new ReportableInvoice.Line(
                     number++, item.description(), item.quantity().multiply(sign), unitOfMeasure(item.unit()),
                     item.unitPrice(), invoice.vatRate(), exemption.code(), exemption.reason(),
-                    amounts(net.multiply(sign), vat.multiply(sign), rate)));
+                    amounts(net.multiply(sign), vat.multiply(sign),
+                            advance != null ? exchangeRate(advance) : rate), mark));
         }
         ReportableInvoice.Amounts summary =
                 amounts(invoice.netAmount().multiply(sign), invoice.vatAmount().multiply(sign), rate);
+        if (!deducted.isEmpty()) {
+            summary = new ReportableInvoice.Amounts(
+                    summary.net(), sum(lines, ReportableInvoice.Amounts::netHuf),
+                    summary.vat(), sum(lines, ReportableInvoice.Amounts::vatHuf),
+                    summary.gross(), sum(lines, ReportableInvoice.Amounts::grossHuf));
+        }
         return new ReportableInvoice(
                 operation,
                 invoice.invoiceNumber(),
@@ -609,6 +630,11 @@ public final class NavReportingService implements InvoiceReportingHook {
                 lines,
                 summary,
                 reference);
+    }
+
+    private static BigDecimal sum(List<ReportableInvoice.Line> lines,
+                                  Function<ReportableInvoice.Amounts, BigDecimal> part) {
+        return lines.stream().map(line -> part.apply(line.amounts())).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     private static ReportableInvoice.Amounts amounts(BigDecimal net, BigDecimal vat, BigDecimal rate) {
