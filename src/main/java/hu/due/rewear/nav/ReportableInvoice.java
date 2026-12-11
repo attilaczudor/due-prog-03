@@ -89,8 +89,9 @@ public record ReportableInvoice(
 
     /**
      * What an amending document points back at. {@code modificationIndex} counts upwards from one for each
-     * document that amends the same original, which is how NAV orders a chain of corrections.
+     * document that amends the same original, which is how NAV orders a chain of corrections. NAV numbers the
+     * lines of that chain on from the original's {@code originalLines}.
      */
-    public record Reference(String originalInvoiceNumber, int modificationIndex) {
+    public record Reference(String originalInvoiceNumber, int modificationIndex, int originalLines) {
     }
 }

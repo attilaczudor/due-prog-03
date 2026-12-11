@@ -466,7 +466,8 @@ public final class NavReportingService implements InvoiceReportingHook {
                             false);
                 }
                 reference = new ReportableInvoice.Reference(original.invoiceNumber(),
-                        reports.countAmendments(conn, originalId));
+                        reports.countAmendments(conn, originalId),
+                        invoices.findItemsByInvoiceId(conn, originalId).size());
             }
             return build(invoice, items, company, navSettings, exemption, report.operation(), reference);
         });
@@ -476,18 +477,20 @@ public final class NavReportingService implements InvoiceReportingHook {
                                            NavSettings navSettings, Exemption exemption,
                                            NavOperation operation, ReportableInvoice.Reference reference) {
         BigDecimal rate = exchangeRate(invoice);
+        // A cancellation takes back what the original stated, so it reports the same lines with their signs turned.
+        BigDecimal sign = operation == NavOperation.STORNO ? BigDecimal.ONE.negate() : BigDecimal.ONE;
         List<ReportableInvoice.Line> lines = new ArrayList<>();
         int number = 1;
         for (InvoiceItem item : items) {
             BigDecimal net = item.lineNet();
             BigDecimal vat = net.multiply(invoice.vatRate()).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
             lines.add(new ReportableInvoice.Line(
-                    number++, item.description(), item.quantity(), unitOfMeasure(item.unit()), item.unitPrice(),
-                    invoice.vatRate(), exemption.code(), exemption.reason(),
-                    amounts(net, vat, rate)));
+                    number++, item.description(), item.quantity().multiply(sign), unitOfMeasure(item.unit()),
+                    item.unitPrice(), invoice.vatRate(), exemption.code(), exemption.reason(),
+                    amounts(net.multiply(sign), vat.multiply(sign), rate)));
         }
         ReportableInvoice.Amounts summary =
-                amounts(invoice.netAmount(), invoice.vatAmount(), rate);
+                amounts(invoice.netAmount().multiply(sign), invoice.vatAmount().multiply(sign), rate);
         return new ReportableInvoice(
                 operation,
                 invoice.invoiceNumber(),
@@ -545,6 +548,7 @@ public final class NavReportingService implements InvoiceReportingHook {
     private static ReportableInvoice.Party customer(Invoice invoice) {
         String tax = invoice.partnerTaxNumber();
         ReportableInvoice.CustomerVatStatus status = vatStatus(invoice);
+        CompanyProfile.Address address = addressOf(invoice.partnerAddress());
         if (status == ReportableInvoice.CustomerVatStatus.DOMESTIC) {
             // A Hungarian tax number is eight digits, a VAT code and a county code.
             String core = tax.replaceAll("[^0-9]", "");
@@ -554,9 +558,9 @@ public final class NavReportingService implements InvoiceReportingHook {
                     core.length() >= 9 ? core.substring(8, 9) : null,
                     core.length() >= 11 ? core.substring(9, 11) : null,
                     "HU",
-                    "",
-                    invoice.partnerAddress(),
-                    invoice.partnerAddress());
+                    address.postalCode(),
+                    address.city(),
+                    address.street());
         }
         // A foreign number is reported whole, prefix included: ATU12345678 is an Austrian VAT number, and
         // its digits alone are nobody's. The country is the one the prefix names, never Hungary.
@@ -567,9 +571,26 @@ public final class NavReportingService implements InvoiceReportingHook {
                 null,
                 null,
                 countryOf(foreign),
-                "",
-                invoice.partnerAddress(),
-                invoice.partnerAddress());
+                address.postalCode(),
+                address.city(),
+                address.street());
+    }
+
+    /** Four to six digits, or the "811 06" form, then the town, then optionally the street. */
+    private static final java.util.regex.Pattern POSTAL_ADDRESS =
+            java.util.regex.Pattern.compile("^(\\d{3} ?\\d{2}|\\d{4,6})\\s+([^,]+?)\\s*(?:,\\s*(.*))?$");
+
+    /**
+     * Splits the one-line address an invoice keeps into the parts NAV asks for. An address that does not open
+     * with a postcode is sent whole, and the writer fills in the missing postcode.
+     */
+    static CompanyProfile.Address addressOf(String line) {
+        String text = line == null ? "" : line.strip();
+        var parts = POSTAL_ADDRESS.matcher(text);
+        if (parts.matches()) {
+            return new CompanyProfile.Address(parts.group(3), parts.group(2), parts.group(1));
+        }
+        return new CompanyProfile.Address(text, text, "");
     }
 
     /**
