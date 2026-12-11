@@ -72,6 +72,7 @@ public final class SchemaInitializer {
             // tax type rather than to the invoice, because it is the same for every invoice under that type.
             addColumnIfMissing(conn, "tax_types", "nav_vat_exemption_case", "TEXT");
             addColumnIfMissing(conn, "tax_types", "nav_vat_exemption_reason", "TEXT");
+            fillFixedNavVatCodes(conn);
             migrateNavDemoSettings(conn);
             // Provenance for material received before purchase lots existed cannot be invented, so the link
             // is nullable and those rows read as "not recorded" rather than being given a plausible-looking
@@ -125,6 +126,20 @@ public final class SchemaInitializer {
         LOG.info("SQLite schema initialized at {} (version {})",
                 dbManager.getDatabasePath(), SchemaVersion.CURRENT);
         return timestamps;
+    }
+
+    /** NAV's codes for these two tax types are not a matter of choice, so they arrive filled in. */
+    private static void fillFixedNavVatCodes(Connection conn) throws SQLException {
+        try (Statement stmt = conn.createStatement()) {
+            stmt.execute("""
+                    UPDATE tax_types SET nav_vat_exemption_case = 'AAM', nav_vat_exemption_reason = 'Alanyi adómentes'
+                    WHERE code = 'AAM-0' AND rate_percent = 0 AND nav_vat_exemption_case IS NULL
+                    """);
+            stmt.execute("""
+                    UPDATE tax_types SET nav_vat_exemption_case = 'SECOND_HAND'
+                    WHERE code = 'MARGIN-0' AND rate_percent = 0 AND nav_vat_exemption_case IS NULL
+                    """);
+        }
     }
 
     private static void installPackageQrGuards(Connection conn) throws SQLException {
@@ -298,6 +313,10 @@ public final class SchemaInitializer {
             stmt.execute("""
                     INSERT OR IGNORE INTO tax_types (code, name_en, name_hu, rate_percent, country_scope, active)
                     VALUES ('AAM-0', 'Tax Exempt — AAM (0%)', 'Alanyi adómentes — AAM (0%)', 0.0, 'ANY', 1)
+                    """);
+            stmt.execute("""
+                    INSERT OR IGNORE INTO tax_types (code, name_en, name_hu, rate_percent, country_scope, active)
+                    VALUES ('MARGIN-0', 'Margin scheme — second-hand goods', 'Különbözet szerinti adózás — használt cikk', 0.0, 'ANY', 1)
                     """);
         }
 

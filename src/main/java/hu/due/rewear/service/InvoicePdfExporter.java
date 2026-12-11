@@ -6,6 +6,7 @@ import com.lowagie.text.Image;
 import com.lowagie.text.PageSize;
 import com.lowagie.text.pdf.PdfWriter;
 import hu.due.rewear.i18n.I18nManager;
+import hu.due.rewear.model.VatTreatment;
 import hu.due.rewear.model.CompanyProfile;
 import hu.due.rewear.model.CurrencyDef;
 import hu.due.rewear.model.Invoice;
@@ -300,7 +301,9 @@ public final class InvoicePdfExporter {
                 i18n.t("invoice.item.qty").toUpperCase(Locale.ROOT),
                 i18n.t("invoice.item.unit").toUpperCase(Locale.ROOT),
                 i18n.t("invoice.item.unit_price").toUpperCase(Locale.ROOT),
-                i18n.t("invoice.item.line_net").toUpperCase(Locale.ROOT)
+                // "Net" would imply a VAT added on top, which the margin scheme does not have.
+                i18n.t(VatTreatment.ofTaxCode(inv.effectiveTaxTypeCode()) == VatTreatment.MARGIN_SCHEME
+                        ? "invoice.item.line_amount" : "invoice.item.line_net").toUpperCase(Locale.ROOT)
         };
 
         float rowH = 21f;
@@ -348,7 +351,10 @@ public final class InvoicePdfExporter {
             y += 16;
             float sumW = 260f;
             float sx = margin + contentW - sumW;
-            float sumH = 74f;
+            VatTreatment treatment = VatTreatment.ofTaxCode(inv.effectiveTaxTypeCode());
+            // Under the margin scheme the buyer is shown one price: no net, no VAT.
+            float rowsH = treatment == VatTreatment.MARGIN_SCHEME ? 0f : 46f;
+            float sumH = rowsH + 28f;
             g.setColor(Color.BLACK);
             g.setStroke(new BasicStroke(1.5f));
             g.drawRect(Math.round(sx), Math.round(y), Math.round(sumW), Math.round(sumH));
@@ -357,25 +363,31 @@ public final class InvoicePdfExporter {
             if (inv.vatRate() != null && inv.vatRate().compareTo(BigDecimal.ZERO) == 0) {
                 g.setColor(new Color(0x444444));
                 g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 8));
-                g.drawString("TAX CODE: " + inv.effectiveTaxTypeCode() + " (0% VAT)", margin, y + 18);
+                String[] note = zeroRateNote(treatment, inv.effectiveTaxTypeCode());
+                g.drawString(note[0], margin, y + 18);
                 g.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 8));
-                g.drawString("Reverse charge / VAT-exempt supply", margin, y + 32);
+                g.drawString(note[1], margin, y + 32);
                 g.setColor(Color.BLACK);
             }
 
             String signPrefix = isCreditNote ? "-" : "";
-            g.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 9));
-            drawSummaryRow(g, i18n.t("invoice.net_amount").toUpperCase(Locale.ROOT) + ":",
-                    signPrefix + CurrencyDef.formatAmount(inv.netAmount(), cur, decimals), sx + 10, sx + sumW - 10, y + 18);
-            drawSummaryRow(g, i18n.t("invoice.vat").toUpperCase(Locale.ROOT)
-                            + " (" + inv.effectiveTaxTypeCode() + " " + FormatUtil.stripZeros(inv.vatRate()) + "%):",
-                    signPrefix + CurrencyDef.formatAmount(inv.vatAmount(), cur, decimals), sx + 10, sx + sumW - 10, y + 36);
+            if (rowsH > 0) {
+                g.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 9));
+                drawSummaryRow(g, i18n.t("invoice.net_amount").toUpperCase(Locale.ROOT) + ":",
+                        signPrefix + CurrencyDef.formatAmount(inv.netAmount(), cur, decimals),
+                        sx + 10, sx + sumW - 10, y + 18);
+                drawSummaryRow(g, i18n.t("invoice.vat").toUpperCase(Locale.ROOT)
+                                + " (" + inv.effectiveTaxTypeCode() + " " + FormatUtil.stripZeros(inv.vatRate()) + "%):",
+                        signPrefix + CurrencyDef.formatAmount(inv.vatAmount(), cur, decimals),
+                        sx + 10, sx + sumW - 10, y + 36);
+            }
 
-            g.fillRect(Math.round(sx), Math.round(y + 46), Math.round(sumW), 28);
+            g.fillRect(Math.round(sx), Math.round(y + rowsH), Math.round(sumW), 28);
             g.setColor(Color.WHITE);
             g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 10));
             drawSummaryRow(g, i18n.t("invoice.gross_amount").toUpperCase(Locale.ROOT) + ":",
-                    signPrefix + CurrencyDef.formatAmount(inv.grossAmount(), cur, decimals), sx + 10, sx + sumW - 10, y + 64);
+                    signPrefix + CurrencyDef.formatAmount(inv.grossAmount(), cur, decimals),
+                    sx + 10, sx + sumW - 10, y + rowsH + 18);
 
             // Signature lines
             float sigY = Math.min(pageH - 70f, y + sumH + 54f);
@@ -480,6 +492,16 @@ public final class InvoicePdfExporter {
         g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 9));
         g.setColor(Color.BLACK);
         g.drawString(FormatUtil.truncate(value, 20), x, y + 15);
+    }
+
+    /** The two lines a zero-VAT invoice states under its items; the first is the wording the law asks for. */
+    static String[] zeroRateNote(VatTreatment treatment, String taxCode) {
+        return switch (treatment) {
+            case MARGIN_SCHEME -> new String[]{"Különbözet szerinti szabályozás – használt cikkek",
+                    "Margin scheme – second-hand goods"};
+            case SMALL_BUSINESS -> new String[]{"Alanyi adómentes", "VAT-exempt small business"};
+            case NORMAL -> new String[]{"TAX CODE: " + taxCode + " (0% VAT)", "Reverse charge / VAT-exempt supply"};
+        };
     }
 
     private static void drawSummaryRow(Graphics2D g, String label, String value, float leftX, float rightX, float y) {

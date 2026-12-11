@@ -5,6 +5,7 @@ import hu.due.rewear.i18n.LocalizedError;
 import hu.due.rewear.model.CountryDirectory;
 import hu.due.rewear.model.CurrencyDef;
 import hu.due.rewear.model.TaxType;
+import hu.due.rewear.model.VatTreatment;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -148,6 +149,29 @@ public final class FinanceConfigDao {
                 "HU".equals(scope) ? "Belföldi ÁFA (27%)" : "EU közösségen belüli adómentes (0%)",
                 "HU".equals(scope) ? new BigDecimal("27.00") : BigDecimal.ZERO, scope, true)
                 : active.get(0);
+    }
+
+    private static final String VAT_TREATMENT_KEY = "invoice_vat_treatment";
+
+    /** The company's VAT treatment; ordinary VAT until somebody chooses otherwise. */
+    public VatTreatment vatTreatment() {
+        return new SettingsDao(db).get(VAT_TREATMENT_KEY)
+                .flatMap(value -> java.util.Arrays.stream(VatTreatment.values())
+                        .filter(treatment -> treatment.name().equals(value)).findFirst())
+                .orElse(VatTreatment.NORMAL);
+    }
+
+    public void saveVatTreatment(VatTreatment treatment) {
+        new SettingsDao(db).set(VAT_TREATMENT_KEY, treatment.name());
+    }
+
+    /** The VAT type a sales invoice starts with: the company's treatment, otherwise the buyer's country. */
+    public TaxType resolveSalesTaxType(String countryCode) {
+        String code = vatTreatment().taxCode();
+        return java.util.Optional.ofNullable(code)
+                .flatMap(this::findTaxTypeByCode)
+                .filter(TaxType::active)
+                .orElseGet(() -> resolveDefaultTaxTypeForCountry(countryCode));
     }
 
     public long insertTaxType(String code, String nameEn, String nameHu, BigDecimal ratePercent, String countryScope) {

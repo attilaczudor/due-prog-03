@@ -172,9 +172,20 @@ public final class NavInvoiceXmlWriter {
         return out.append("</advanceData>").toString();
     }
 
+    /** NAV's margin scheme values, which a tax type carries where an exempt one carries its exemption case. */
+    private static final java.util.Set<String> MARGIN_SCHEMES =
+            java.util.Set.of("TRAVEL_AGENCY", "SECOND_HAND", "ARTWORK", "ANTIQUES");
+
+    private static boolean isMarginScheme(ReportableInvoice.Line line) {
+        return line.vatExemptionCase() != null && MARGIN_SCHEMES.contains(line.vatExemptionCase());
+    }
+
     private static String vatRate(ReportableInvoice.Line line) {
         if (!line.isExempt()) {
             return "<lineVatRate>" + el("vatPercentage", rate(line.vatPercentage())) + "</lineVatRate>";
+        }
+        if (isMarginScheme(line)) {
+            return "<lineVatRate>" + el("marginSchemeIndicator", line.vatExemptionCase()) + "</lineVatRate>";
         }
         if (line.vatExemptionCase() == null || line.vatExemptionCase().isBlank()) {
             throw new NavException("Line " + line.lineNumber() + " is at a zero rate but the tax type carries"
@@ -193,6 +204,8 @@ public final class NavInvoiceXmlWriter {
         StringBuilder out = new StringBuilder("<invoiceSummary><summaryNormal><summaryByVatRate>");
         if (first != null && !first.isExempt()) {
             out.append("<vatRate>").append(el("vatPercentage", rate(first.vatPercentage()))).append("</vatRate>");
+        } else if (first != null && isMarginScheme(first)) {
+            out.append("<vatRate>").append(el("marginSchemeIndicator", first.vatExemptionCase())).append("</vatRate>");
         } else if (first != null) {
             out.append("<vatRate><vatExemption>")
                .append(el("case", first.vatExemptionCase() == null ? "" : first.vatExemptionCase()))

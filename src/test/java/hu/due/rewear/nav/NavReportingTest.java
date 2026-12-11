@@ -542,6 +542,28 @@ class NavReportingTest {
         NavSchema.assertValid(nav.submittedInvoices.get(0));
     }
 
+    @Test
+    void marginSchemeAndSmallBusinessInvoicesAreReportedWithNavsOwnCodes() {
+        enableReporting(true);
+        for (String taxCode : List.of("MARGIN-0", "AAM-0")) {
+            ctx.getInvoiceService().createManualInvoice(
+                    InvoiceDirection.OUTGOING, InvoiceCategory.WHOLESALE_SALES, null, null,
+                    "Dunatex Kft.", "12345678-2-13", "2400 Dunaujvaros, Fo ut 1.", "buyer@test.hu",
+                    "Sorted clothing", new BigDecimal("10"), "kg", new BigDecimal("900"),
+                    BigDecimal.ZERO, taxCode, "HUF", BusinessClock.today(),
+                    BusinessClock.today().plusDays(14), InvoiceStatus.ISSUED, userId);
+        }
+
+        assertEquals(2, reporting.runQueue(userId).submitted());
+        String margin = nav.submittedInvoices.get(0);
+        assertTrue(margin.contains("<marginSchemeIndicator>SECOND_HAND</marginSchemeIndicator>"), margin);
+        assertFalse(margin.contains("<vatExemption>"), "A margin scheme sale is not an exempt one");
+        NavSchema.assertValid(margin);
+        String small = nav.submittedInvoices.get(1);
+        assertTrue(small.contains("<case>AAM</case>"), small);
+        NavSchema.assertValid(small);
+    }
+
     // ------------------------------------------------------------------ annulment and the state machine
 
     @Test
