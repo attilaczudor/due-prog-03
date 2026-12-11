@@ -132,6 +132,8 @@ class Wave2MultiLineCreditNoteAndBulkTest {
                 .limit(3)
                 .toList();
         assertTrue(inStock.size() >= 2);
+        // Moving by hand belongs to the warehouse roles, not to the administrator signed in above.
+        ctx.getSession().login(ctx.getUserDao().findByUsername("manager").orElseThrow());
 
         // Include a SHIPPED package -> entire transaction must roll back with IllegalStateException
         InventoryPackage shipped = ctx.getPackageDao().findByFilter(null).stream()

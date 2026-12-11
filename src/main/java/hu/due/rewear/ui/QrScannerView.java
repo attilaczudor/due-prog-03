@@ -460,7 +460,7 @@ public final class QrScannerView extends JPanel implements NavigableView {
         boolean canRelocate = found && (pkg.status() == PackageStatus.IN_STOCK || pkg.status() == PackageStatus.RESERVED);
         boolean canAddOrder = found && pkg.status() == PackageStatus.IN_STOCK && ctx.getSession().canManageOrders();
 
-        relocateBtn.setEnabled(canRelocate);
+        relocateBtn.setEnabled(canRelocate && ctx.getSession().canMoveStock());
         verifyBtn.setEnabled(found);
         reprintBtn.setEnabled(found);
         addToOrderBtn.setEnabled(canAddOrder);

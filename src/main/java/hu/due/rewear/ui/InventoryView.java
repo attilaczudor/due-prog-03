@@ -587,6 +587,7 @@ public final class InventoryView extends JPanel implements NavigableView {
         editBtn.setText(i18n.t("common.edit"));
         detailsBtn.setText(i18n.t("inventory.view_details"));
         relocateBtn.setText(i18n.t("scanner.action.relocate"));
+        relocateBtn.setEnabled(ctx.getSession().canMoveStock());
         printSingleBtn.setText(i18n.t("scanner.action.reprint"));
         batchPrintBtn.setText(i18n.t("inventory.batch_print"));
         discardBtn.setText(i18n.t("inventory.discard"));

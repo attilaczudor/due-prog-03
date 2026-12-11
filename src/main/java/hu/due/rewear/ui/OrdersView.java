@@ -745,9 +745,9 @@ public final class OrdersView extends JPanel implements NavigableView {
         scanQrField.setEnabled(editable);
         scanAddBtn.setEnabled(editable);
         pickStockBtn.setEnabled(editable);
-        editPriceBtn.setEnabled(editable);
+        editPriceBtn.setEnabled(editable && ctx.getSession().canManageOrders());
         removeItemBtn.setEnabled(editable);
-        orderCurrencyCombo.setEnabled(editable);
+        orderCurrencyCombo.setEnabled(editable && ctx.getSession().canManageOrders());
         assignForkliftBtn.setEnabled(editable && order != null && (order.deliveryDate() == null || order.status() == OrderStatus.DRAFT));
         customerArrivedBtn.setEnabled(editable);
         handoverScanBtn.setEnabled(editable && order != null && order.isCustomerArrived());

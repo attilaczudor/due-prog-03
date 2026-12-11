@@ -134,6 +134,7 @@ public final class EditPackageDialog extends JDialog {
         BrutalistStyle.addFormRow(form, gbc, r++, i18n.t("intake.quality_grade") + ":", qualityCombo);
         BrutalistStyle.addFormRow(form, gbc, r++, i18n.t("intake.package_type") + ":", packageTypeCombo);
         BrutalistStyle.addFormRow(form, gbc, r++, i18n.t("intake.weight_kg") + ":", weightField);
+        locationCombo.setEnabled(ctx.getSession().canMoveStock());
         BrutalistStyle.addFormRow(form, gbc, r++, i18n.t("intake.location") + ":", locationCombo);
         BrutalistStyle.addFormRow(form, gbc, r++, i18n.t("common.status") + ":", statusLabel);
 

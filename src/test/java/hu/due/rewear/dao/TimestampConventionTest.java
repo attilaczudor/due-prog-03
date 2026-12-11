@@ -490,7 +490,9 @@ class TimestampConventionTest {
                 .filter(loc -> loc.id() != inStock.locationId())
                 .findFirst()
                 .orElse(ctx.getLocationDao().findAll(true).get(0));
+        ctx.getSession().login(ctx.getUserDao().findByUsername("manager").orElseThrow());
         ctx.getInventoryService().relocatePackage(inStock.id(), relocTarget.id(), "timestamp sync check", superAdmin.id());
+        ctx.getSession().login(superAdmin);
         ctx.getSyncService().classify(peerId, List.of(new SyncService.IncomingChange(
                 "inventory_packages", inStock.id(), ChangeLogDao.Operation.UPDATE,
                 1L, "HANDHELD-01", "Peer Operator")));
