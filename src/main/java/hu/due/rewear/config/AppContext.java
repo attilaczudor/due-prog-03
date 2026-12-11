@@ -33,6 +33,7 @@ import hu.due.rewear.dao.ChangeLogDao;
 import hu.due.rewear.dao.SyncConflictDao;
 import hu.due.rewear.dao.WorkListDao;
 import hu.due.rewear.dao.UserDao;
+import hu.due.rewear.dao.VatCheckDao;
 import hu.due.rewear.dao.WarehouseLocationDao;
 import hu.due.rewear.i18n.I18nManager;
 import hu.due.rewear.model.AppModule;
@@ -49,7 +50,10 @@ import hu.due.rewear.service.FinancialReportPdfExporter;
 import hu.due.rewear.service.InventoryService;
 import hu.due.rewear.service.InvoicePdfExporter;
 import hu.due.rewear.service.InvoiceArchiveService;
+import hu.due.rewear.service.A60Service;
 import hu.due.rewear.service.ExchangeRates;
+import hu.due.rewear.service.VatCheckService;
+import hu.due.rewear.service.ViesRegistry;
 import hu.due.rewear.service.InvoiceService;
 import hu.due.rewear.service.LabelPdfExporter;
 import hu.due.rewear.service.NotificationService;
@@ -116,6 +120,8 @@ public final class AppContext {
     private final ShiftHandoverService handoverService;
     private final PurchaseLotService purchaseLotService;
     private final NavReportingService navReportingService;
+    private final VatCheckService vatCheckService;
+    private final A60Service a60Service;
     private final NavCredentialStore navCredentialStore;
     private final StockMovementDao movementDao;
     private final CustomerDao customerDao;
@@ -309,6 +315,10 @@ public final class AppContext {
         // database never carries the keys that can file tax returns for the company.
         this.navCredentialStore = new NavCredentialStore(dataDir.resolve("nav-credentials.properties"));
         this.navReportDao = new NavReportDao(databaseManager);
+        VatCheckDao vatCheckDao = new VatCheckDao(databaseManager);
+        this.vatCheckService = new VatCheckService(vatCheckDao, customerDao, settingsDao, session,
+                new ViesRegistry());
+        this.a60Service = new A60Service(databaseManager, invoiceDao, vatCheckDao);
         this.navReportingService = new NavReportingService(databaseManager, navReportDao, invoiceDao,
                 settingsDao, navCredentialStore, notificationService, session,
                 userId -> userDao.findById(userId)
@@ -443,6 +453,14 @@ public final class AppContext {
 
     public NavReportDao getNavReportDao() {
         return navReportDao;
+    }
+
+    public VatCheckService getVatCheckService() {
+        return vatCheckService;
+    }
+
+    public A60Service getA60Service() {
+        return a60Service;
     }
 
     public NavReportingService getNavReportingService() {

@@ -124,6 +124,7 @@ public final class InvoicesView extends JPanel implements NavigableView {
     private final javax.swing.JPopupMenu exportMenu = new javax.swing.JPopupMenu();
     private final javax.swing.JMenuItem pnlReportItem = new javax.swing.JMenuItem();
     private final javax.swing.JMenuItem exportCsvItem = new javax.swing.JMenuItem();
+    private final javax.swing.JMenuItem a60Item = new javax.swing.JMenuItem();
     private final JPanel headerActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 5, 0));
 
     private final DefaultTableModel tableModel = BrutalistStyle.nonEditableTableModel();
@@ -241,6 +242,7 @@ public final class InvoicesView extends JPanel implements NavigableView {
         headerActions.add(toggleFilters);
         exportMenu.add(pnlReportItem);
         exportMenu.add(exportCsvItem);
+        exportMenu.add(a60Item);
 
         wireEvents();
         applyTranslations();
@@ -352,6 +354,7 @@ public final class InvoicesView extends JPanel implements NavigableView {
                 }));
         pnlReportItem.addActionListener(e -> handlePreviewPnlReport());
         exportCsvItem.addActionListener(e -> handleExportCsv());
+        a60Item.addActionListener(e -> A60Dialog.open(SwingUtilities.getWindowAncestor(this), ctx));
 
         table.addMouseListener(new MouseAdapter() {
             @Override public void mouseClicked(MouseEvent event) {
@@ -1016,6 +1019,7 @@ public final class InvoicesView extends JPanel implements NavigableView {
         WorkspaceFolderRail.labelIconButton(moreActions, i18n.t("invoice.export_menu"));
         pnlReportItem.setText(i18n.t("invoice.report.btn"));
         exportCsvItem.setText(i18n.t("common.export.csv"));
+        a60Item.setText(i18n.t("a60.menu"));
 
         statusFilter.rebuild(List.of(InvoiceStatus.values()), status -> i18n.t("status.invoice." + status.name()));
         directionFilter.rebuild(List.of(InvoiceDirection.values()), direction -> i18n.t("invoice.direction." + direction.name()));
@@ -1054,7 +1058,7 @@ public final class InvoicesView extends JPanel implements NavigableView {
         WorkspaceFolderRail.styleIconButton(moreActions);
         exportMenu.setBorder(BrutalistStyle.boxBorder(4, 4));
         exportMenu.setBackground(ThemeManager.bg());
-        for (var item : List.of(pnlReportItem, exportCsvItem)) {
+        for (var item : List.of(pnlReportItem, exportCsvItem, a60Item)) {
             item.setBorder(BorderFactory.createEmptyBorder(9, 14, 9, 16));
         }
         BrutalistStyle.styleTable(table);

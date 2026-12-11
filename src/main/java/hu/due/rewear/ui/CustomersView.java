@@ -11,7 +11,9 @@ import hu.due.rewear.model.Invoice;
 import hu.due.rewear.model.Order;
 import hu.due.rewear.model.PartnerAgingStatement;
 import hu.due.rewear.model.PartnerType;
+import hu.due.rewear.model.VatCheck;
 import hu.due.rewear.service.DocumentPageSource;
+import hu.due.rewear.service.VatCheckService;
 import hu.due.rewear.util.BusinessClock;
 import hu.due.rewear.util.FormatUtil;
 
@@ -57,6 +59,7 @@ public final class CustomersView extends JPanel implements NavigableView {
     private final JButton addBtn = new JButton();
     private final JButton editBtn = new JButton();
     private final JButton statementBtn = new JButton();
+    private final JButton checkVatBtn = new JButton();
 
     private final JButton filterAllBtn = new JButton();
     private final JButton filterBuyersBtn = new JButton();
@@ -96,6 +99,7 @@ public final class CustomersView extends JPanel implements NavigableView {
         toolbar.add(addBtn);
         toolbar.add(editBtn);
         toolbar.add(statementBtn);
+        toolbar.add(checkVatBtn);
         toolbar.add(new JLabel("   |   "));
         toolbar.add(filterAllBtn);
         toolbar.add(filterBuyersBtn);
@@ -125,6 +129,7 @@ public final class CustomersView extends JPanel implements NavigableView {
             if (c != null) openCustomerDialog(c);
         });
         statementBtn.addActionListener(e -> handlePreviewPartnerStatement());
+        checkVatBtn.addActionListener(e -> handleCheckVatNumber());
 
         filterAllBtn.addActionListener(e -> { filterMode = FilterMode.ALL; styleFilterButtons(); refreshData(); });
         filterBuyersBtn.addActionListener(e -> { filterMode = FilterMode.BUYERS; styleFilterButtons(); refreshData(); });
@@ -133,8 +138,50 @@ public final class CustomersView extends JPanel implements NavigableView {
         customerTable.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
                 loadHistoryForSelectedPartner();
+                updateVatButton();
             }
         });
+    }
+
+    private void updateVatButton() {
+        Customer partner = getSelectedCustomer();
+        checkVatBtn.setEnabled(partner != null && VatCheckService.numberOf(partner).isPresent());
+    }
+
+    /** The register can take many seconds, so the question is asked away from the event thread. */
+    private void handleCheckVatNumber() {
+        Customer partner = getSelectedCustomer();
+        if (partner == null) {
+            return;
+        }
+        I18nManager i18n = ctx.getI18n();
+        checkVatBtn.setEnabled(false);
+        AsyncUiRunner.run(this,
+                () -> ctx.getVatCheckService().check(partner.id()),
+                check -> {
+                    refreshData();
+                    updateVatButton();
+                    showVatAnswer(check);
+                },
+                ex -> {
+                    updateVatButton();
+                    UiErrors.show(this, ex, i18n);
+                });
+    }
+
+    private void showVatAnswer(VatCheck check) {
+        I18nManager i18n = ctx.getI18n();
+        String none = "—";
+        String message = i18n.t(check.valid() ? "vat.check.result_valid" : "vat.check.result_invalid",
+                check.vatNumber()) + "\n\n"
+                + i18n.t("vat.check.name") + ": "
+                + (check.registeredName() == null ? none : check.registeredName()) + "\n"
+                + i18n.t("vat.check.address") + ": "
+                + (check.registeredAddress() == null ? none : check.registeredAddress().replace('\n', ' ')) + "\n"
+                + i18n.t("vat.check.consultation") + ": "
+                + (check.consultationNumber() == null ? none : check.consultationNumber());
+        JOptionPane.showMessageDialog(this, message, i18n.t("vat.check.title"),
+                check.valid() ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.WARNING_MESSAGE);
     }
 
     private Customer getSelectedCustomer() {
@@ -302,7 +349,7 @@ public final class CustomersView extends JPanel implements NavigableView {
 
     public void applyBrutalistTheme() {
         BrutalistStyle.stylePrimaryButton(addBtn);
-        BrutalistStyle.styleSecondaryButtons(editBtn, statementBtn);
+        BrutalistStyle.styleSecondaryButtons(editBtn, statementBtn, checkVatBtn);
         styleFilterButtons();
         BrutalistStyle.styleTable(customerTable);
         BrutalistStyle.styleTable(historyTable);
@@ -333,6 +380,7 @@ public final class CustomersView extends JPanel implements NavigableView {
             case SUPPLIERS -> ctx.getCustomerDao().findSuppliers(false);
         };
         customerModel.setRowCount(0);
+        Map<String, VatCheck> checks = ctx.getVatCheckService().latestByNumber();
         for (Customer c : customers) {
             customerModel.addRow(new Object[]{
                     c.name(),
@@ -342,6 +390,9 @@ public final class CustomersView extends JPanel implements NavigableView {
                     FormatUtil.safe(c.contactName()),
                     FormatUtil.safe(c.email()),
                     FormatUtil.safe(c.taxNumber()),
+                    VatCheckService.numberOf(c)
+                            .map(number -> ctx.getCsvExportService().describe(checks.get(number.full())))
+                            .orElse(""),
                     c.active() ? i18n.t("common.yes").toUpperCase(Locale.ROOT) : i18n.t("common.no").toUpperCase(Locale.ROOT)
             });
         }
@@ -349,6 +400,7 @@ public final class CustomersView extends JPanel implements NavigableView {
             customerTable.setRowSelectionInterval(0, 0);
         }
         loadHistoryForSelectedPartner();
+        updateVatButton();
     }
 
     @Override
@@ -357,6 +409,8 @@ public final class CustomersView extends JPanel implements NavigableView {
         addBtn.setText("+ " + i18n.t("common.add").toUpperCase(Locale.ROOT));
         editBtn.setText(i18n.t("common.edit").toUpperCase(Locale.ROOT));
         statementBtn.setText(i18n.t("partners.statement.btn").toUpperCase(Locale.ROOT));
+        checkVatBtn.setText(i18n.t("vat.check.btn").toUpperCase(Locale.ROOT));
+        checkVatBtn.setToolTipText(i18n.t("vat.check.tooltip"));
         filterAllBtn.setText(i18n.t("partners.filter.all").toUpperCase(Locale.ROOT));
         filterBuyersBtn.setText(i18n.t("partners.filter.buyers").toUpperCase(Locale.ROOT));
         filterSuppliersBtn.setText(i18n.t("partners.filter.suppliers").toUpperCase(Locale.ROOT));
@@ -370,8 +424,11 @@ public final class CustomersView extends JPanel implements NavigableView {
                 i18n.t("customers.contact").toUpperCase(Locale.ROOT),
                 i18n.t("customers.email").toUpperCase(Locale.ROOT),
                 i18n.t("customers.tax_number").toUpperCase(Locale.ROOT),
+                i18n.t("vat.check.column").toUpperCase(Locale.ROOT),
                 i18n.t("common.status").toUpperCase(Locale.ROOT)
         });
+        // The register's answer carries a date, which the default width would cut off.
+        customerTable.getColumnModel().getColumn(7).setPreferredWidth(190);
         historyModel.setColumnIdentifiers(new Object[]{
                 i18n.t("invoice.direction").toUpperCase(Locale.ROOT),
                 i18n.t("orders.order_number").toUpperCase(Locale.ROOT) + " / " + i18n.t("invoice.number").toUpperCase(Locale.ROOT),

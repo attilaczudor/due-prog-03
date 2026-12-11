@@ -5,14 +5,17 @@ import hu.due.rewear.i18n.I18nManager;
 import hu.due.rewear.model.InventoryPackage;
 import hu.due.rewear.model.Invoice;
 import hu.due.rewear.model.StockMovement;
+import hu.due.rewear.model.VatCheck;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * Exports inventory tables and stock movement audit logs to Excel-friendly UTF-8 CSV (with BOM).
@@ -123,6 +126,39 @@ public final class CsvExportService {
                 ));
             }
         }
+    }
+
+    /** The A60 data, one line per invoice or credit note so it can be traced back to the documents. */
+    public void exportA60(A60Service.Report report, Path target) throws IOException {
+        if (target.getParent() != null) {
+            Files.createDirectories(target.getParent());
+        }
+        try (BufferedWriter w = Files.newBufferedWriter(target, StandardCharsets.UTF_8)) {
+            w.write('\uFEFF');
+            writeRow(w, Stream.of("a60.month", "a60.vat_number", "a60.partner", "a60.invoice", "a60.issue_date",
+                            "a60.tax_date", "currency.label", "a60.amount", "a60.rate", "a60.forints",
+                            "a60.reverses", "a60.check")
+                    .map(i18n::t).toList());
+            for (A60Service.Entry entry : report.entries()) {
+                writeRow(w, List.of(report.month().toString(), entry.vatNumber(), entry.partnerName(),
+                        entry.invoiceNumber(), entry.issueDate().toString(), entry.taxDate().toString(),
+                        entry.currency(), plain(entry.amount()), plain(entry.rate()), plain(entry.forints()),
+                        entry.reverses(), describe(entry.check())));
+            }
+        }
+    }
+
+    private static String plain(BigDecimal value) {
+        return value.stripTrailingZeros().toPlainString();
+    }
+
+    /** What the register last said about a number, in the user's language. */
+    public String describe(VatCheck check) {
+        if (check == null) {
+            return i18n.t("vat.check.never");
+        }
+        return i18n.t(check.valid() ? "vat.check.valid" : "vat.check.invalid",
+                check.checkedAt().toLocalDate().toString());
     }
 
     /**
