@@ -63,6 +63,7 @@ public final class InvoiceService {
      * its own, and the application context replaces it with the NAV integration once that is built.
      */
     private InvoiceReportingHook reportingHook = InvoiceReportingHook.NONE;
+    private final ExchangeRates exchangeRates;
 
     /** Immutable line item input for multi-line manual invoice creation. */
     public record InvoiceLineInput(String description, BigDecimal quantity, String unit, BigDecimal unitPrice) {
@@ -147,7 +148,8 @@ public final class InvoiceService {
                           FinanceConfigDao financeConfigDao,
                           InvoiceArchiveService archive,
                           SessionContext session,
-                          Access access) {
+                          Access access,
+                          ExchangeRates exchangeRates) {
         this.db = db;
         this.invoiceDao = invoiceDao;
         this.orderDao = orderDao;
@@ -157,6 +159,7 @@ public final class InvoiceService {
         this.archive = archive;
         this.session = java.util.Objects.requireNonNull(session, "session");
         this.access = java.util.Objects.requireNonNull(access, "access");
+        this.exchangeRates = java.util.Objects.requireNonNull(exchangeRates, "exchangeRates");
     }
 
     /** Whether this user may change invoice statuses and issue credit notes. */
@@ -188,7 +191,7 @@ public final class InvoiceService {
             return ensureInvoiceForOrder(orderId, (TaxType) null, userId);
         }
         long actor = requireAccess(userId);
-        return saveOrderInvoice(reviewOrder(orderId), configuredTaxForRate(normalizeVatRate(vatRate)), actor);
+        return saveOrderInvoice(reviewOrder(orderId), configuredTaxForRate(normalizeVatRate(vatRate)), actor, null);
     }
 
     /**
@@ -197,7 +200,7 @@ public final class InvoiceService {
      */
     public Invoice ensureInvoiceForOrder(long orderId, TaxType chosenTax, long userId) {
         long actor = requireAccess(userId);
-        return saveOrderInvoice(reviewOrder(orderId), chosenTax, actor);
+        return saveOrderInvoice(reviewOrder(orderId), chosenTax, actor, null);
     }
 
     public ReviewedOrder reviewOrder(long orderId) {
@@ -213,10 +216,15 @@ public final class InvoiceService {
     }
 
     public Invoice saveReviewedOrder(ReviewedOrder reviewed, TaxType chosenTax, long userId) {
-        return saveOrderInvoice(reviewed, chosenTax, requireAccess(userId));
+        return saveReviewedOrder(reviewed, chosenTax, userId, null);
     }
 
-    private Invoice saveOrderInvoice(ReviewedOrder reviewed, TaxType chosenTax, long actor) {
+    /** @param rate the exchange rate chosen after {@link ExchangeRates.Unavailable}, otherwise {@code null} */
+    public Invoice saveReviewedOrder(ReviewedOrder reviewed, TaxType chosenTax, long userId, BigDecimal rate) {
+        return saveOrderInvoice(reviewed, chosenTax, requireAccess(userId), rate);
+    }
+
+    private Invoice saveOrderInvoice(ReviewedOrder reviewed, TaxType chosenTax, long actor, BigDecimal chosenRate) {
         Order order = reviewed.order();
         Customer customer = reviewed.customer();
         List<OrderItem> orderItems = reviewed.items();
@@ -240,6 +248,11 @@ public final class InvoiceService {
         LocalDate today = BusinessClock.today();
         LocalDate dueDate = today.plusDays(14);
         LocalDateTime now = BusinessClock.now();
+        // Asked before the transaction, so a slow answer holds no database lock. An invoice that is already
+        // issued is returned as it is and needs no rate.
+        BigDecimal exchangeRate = prior != null && prior.status() != InvoiceStatus.DRAFT
+                ? prior.exchangeRate()
+                : exchangeRates.forInvoice(cur, today, chosenRate);
 
         return saveWithDocuments(conn -> {
             Invoice existing = invoiceDao.findActiveForOrder(conn, order.id()).orElse(null);
@@ -258,7 +271,7 @@ public final class InvoiceService {
                 invoiceDao.deleteItemsByInvoiceId(conn, existing.id());
                 insertOrderLines(conn, existing.id(), orderItems, decimals);
                 invoiceDao.updateAmounts(conn, existing.id(), netTotal, vatRate, taxCode, vatAmount, grossAmount,
-                        cur, CurrencyCode.DEFAULT_EUR_HUF_RATE);
+                        cur, exchangeRate);
                 return existing.id();
             }
             String invNo = invoiceDao.generateNextInvoiceNumber(conn, InvoiceDirection.OUTGOING);
@@ -266,7 +279,7 @@ public final class InvoiceService {
                     order.id(), customer.id(), customer.name(), customer.taxNumber(), customer.address(),
                     customer.email(), InvoiceStatus.ISSUED, today, dueDate, null,
                     netTotal, vatRate, taxCode, vatAmount, grossAmount, cur,
-                    CurrencyCode.DEFAULT_EUR_HUF_RATE, actor, now);
+                    exchangeRate, actor, now);
             insertOrderLines(conn, id, orderItems, decimals);
             reportingHook.onInvoiceIssued(conn, id, actor);
             return id;
@@ -401,10 +414,16 @@ public final class InvoiceService {
         long actor = requireAccess(userId);
         return saveManualInvoice(direction, category, optionalInvoiceNumber,
                 new ManualPartner(partnerId, partnerName, partnerTaxNumber, partnerAddress, partnerEmail, null, false),
-                lines, vatRate, taxTypeCode, currencyCode, issueDate, dueDate, status, actor, false, null, null);
+                lines, vatRate, taxTypeCode, currencyCode, issueDate, dueDate, status, actor, false, null, null, null);
     }
 
     public Invoice saveManualEntry(ManualEntry entry, ReceiptVaultService receipts) throws IOException {
+        return saveManualEntry(entry, receipts, null);
+    }
+
+    /** @param rate the exchange rate chosen after {@link ExchangeRates.Unavailable}, otherwise {@code null} */
+    public Invoice saveManualEntry(ManualEntry entry, ReceiptVaultService receipts, BigDecimal rate)
+            throws IOException {
         long actor = requireAccess(entry.userId());
         if (entry.tax() == null || entry.tax().ratePercent() == null) {
             throw new InvalidVatException("error.invoice.vat_configured_required",
@@ -421,7 +440,7 @@ public final class InvoiceService {
         try {
             return saveManualInvoice(entry.direction(), entry.category(), entry.invoiceNumber(), entry.partner(), lines,
                     entry.tax().ratePercent(), entry.tax().code(), entry.currency(), entry.issueDate(), entry.dueDate(),
-                    entry.status(), actor, true, receipts, entry.attachment());
+                    entry.status(), actor, true, receipts, entry.attachment(), rate);
         } catch (DocumentWriteException ex) {
             throw (IOException) ex.getCause();
         }
@@ -431,7 +450,7 @@ public final class InvoiceService {
                                    ManualPartner partner, List<InvoiceLineInput> lines, BigDecimal vatRate,
                                    String taxTypeCode, String currencyCode, LocalDate issueDate, LocalDate dueDate,
                                    InvoiceStatus status, long userId, boolean savePartner,
-                                   ReceiptVaultService receipts, Path attachment) {
+                                   ReceiptVaultService receipts, Path attachment, BigDecimal chosenRate) {
         String partnerName = partner.name();
         if (partnerName == null || partnerName.isBlank()) {
             throw UserFacingException.invalidInput("error.invoice.partner_required", "Partner name is required.");
@@ -483,6 +502,7 @@ public final class InvoiceService {
         }
 
         final BigDecimal finalNet = net;
+        BigDecimal exchangeRate = exchangeRates.forInvoice(cur, effIssue, chosenRate);
         return saveWithDocuments(conn -> {
             validateConfiguredVatPair(conn, effectiveTaxCode, effectiveVat);
             Long partnerId = partner.id();
@@ -491,7 +511,7 @@ public final class InvoiceService {
             long id = invoiceDao.insert(conn, invNo, direction, category, null, partnerId,
                     partnerName.trim(), partner.taxNumber(), partner.address(), partner.email(),
                     effStatus, effIssue, effDue, paidDate, finalNet, effectiveVat, effectiveTaxCode, vat, gross,
-                    cur, CurrencyCode.DEFAULT_EUR_HUF_RATE, userId, BusinessClock.now());
+                    cur, exchangeRate, userId, BusinessClock.now());
             for (ComputedLine cl : computed) {
                 invoiceDao.insertItem(conn, id, cl.desc(), cl.qty(), cl.unit(), cl.unitPrice(), cl.lineNet());
             }
