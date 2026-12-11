@@ -51,7 +51,7 @@ class RoleHierarchyTest {
             }
         }
         i18n.setLanguage("en");
-        assertEquals(11, RoleCode.values().length);
+        assertEquals(12, RoleCode.values().length);
     }
 
     @Test

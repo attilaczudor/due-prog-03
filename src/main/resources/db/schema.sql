@@ -182,6 +182,31 @@ CREATE TABLE IF NOT EXISTS vat_checks (
     checked_by INTEGER REFERENCES users(id) ON DELETE SET NULL
 );
 
+-- Collection: the vans, and the street containers with the driver who looks after each.
+CREATE TABLE IF NOT EXISTS collection_vans (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    plate TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    name TEXT NOT NULL,
+    payload_kg TEXT NOT NULL
+        CHECK (CAST(payload_kg AS TEXT) GLOB '[0-9]*' AND CAST(payload_kg AS TEXT) NOT GLOB '*[^0-9]*' AND CAST(payload_kg AS INTEGER) > 0),
+    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS collection_containers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    code TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    address TEXT NOT NULL,
+    latitude TEXT,
+    longitude TEXT,
+    driver_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    note TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    CHECK ((latitude IS NULL) = (longitude IS NULL))
+);
+
 -- 10. Customer Orders
 CREATE TABLE IF NOT EXISTS orders (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -474,6 +499,7 @@ CREATE INDEX IF NOT EXISTS idx_movements_package ON stock_movements(package_id);
 CREATE INDEX IF NOT EXISTS idx_invoices_direction ON invoices(direction);
 CREATE INDEX IF NOT EXISTS idx_invoices_status ON invoices(status);
 CREATE INDEX IF NOT EXISTS idx_invoices_order ON invoices(order_id);
+CREATE INDEX IF NOT EXISTS idx_collection_containers_driver ON collection_containers(driver_id);
 CREATE INDEX IF NOT EXISTS idx_vat_checks_number ON vat_checks(vat_number, checked_at);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_invoices_single_credit_note ON invoices(credit_for_invoice_id)
     WHERE category = 'CREDIT_NOTE' AND credit_for_invoice_id IS NOT NULL;

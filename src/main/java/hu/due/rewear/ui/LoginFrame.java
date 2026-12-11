@@ -59,6 +59,7 @@ public final class LoginFrame extends JFrame implements LanguageChangeListener, 
     private final JButton productionLeadBtn = new JButton();
     private final JButton shiftLeadBtn = new JButton();
     private final JButton payrollBtn = new JButton();
+    private final JButton collectorBtn = new JButton();
     private final JButton forkliftBtn = new JButton();
 
     private final JComboBox<String> langCombo = new JComboBox<>();
@@ -183,6 +184,7 @@ public final class LoginFrame extends JFrame implements LanguageChangeListener, 
         productionLeadBtn.addActionListener(e -> fill.accept(new String[]{"prodlead", "prodlead123"}));
         shiftLeadBtn.addActionListener(e -> fill.accept(new String[]{"shiftlead", "shiftlead123"}));
         payrollBtn.addActionListener(e -> fill.accept(new String[]{"payroll", "payroll123"}));
+        collectorBtn.addActionListener(e -> fill.accept(new String[]{"collector01", "collector123"}));
 
         quickFillPanel.add(superAdminBtn);
         quickFillPanel.add(adminBtn);
@@ -195,9 +197,10 @@ public final class LoginFrame extends JFrame implements LanguageChangeListener, 
         quickFillPanel.add(productionLeadBtn);
         quickFillPanel.add(shiftLeadBtn);
         quickFillPanel.add(payrollBtn);
+        quickFillPanel.add(collectorBtn);
         for (var entry : java.util.Map.of(sorterBtn, "sorter01", helperBtn, "helper01",
                 fulfilmentDriverBtn, "forklift2", productionLeadBtn, "prodlead",
-                shiftLeadBtn, "shiftlead", payrollBtn, "payroll").entrySet()) {
+                shiftLeadBtn, "shiftlead", payrollBtn, "payroll", collectorBtn, "collector01").entrySet()) {
             entry.getKey().setEnabled(ctx.getUserDao().findByUsername(entry.getValue()).isPresent());
         }
         footer.add(quickFillPanel);
@@ -222,7 +225,7 @@ public final class LoginFrame extends JFrame implements LanguageChangeListener, 
         BrutalistStyle.stylePrimaryButton(loginButton);
         BrutalistStyle.styleSecondaryButtons(superAdminBtn, adminBtn, managerBtn, operatorBtn, sorterBtn,
                 helperBtn, forkliftBtn, fulfilmentDriverBtn, productionLeadBtn, shiftLeadBtn,
-                payrollBtn);
+                payrollBtn, collectorBtn);
         BrutalistStyle.matchButtonSizes(superAdminBtn, adminBtn, managerBtn, operatorBtn, sorterBtn, helperBtn, forkliftBtn, fulfilmentDriverBtn);
         loginAsLabel.setForeground(ThemeManager.muted());
     }
@@ -275,6 +278,7 @@ public final class LoginFrame extends JFrame implements LanguageChangeListener, 
         productionLeadBtn.setText(i18n.t("role.PRODUCTION_LEAD"));
         shiftLeadBtn.setText(i18n.t("role.SHIFT_LEAD"));
         payrollBtn.setText(i18n.t("role.HR_PAYROLL"));
+        collectorBtn.setText(i18n.t("role.COLLECTION_DRIVER"));
         forkliftBtn.setText(i18n.t("login.supply_driver"));
         fulfilmentDriverBtn.setText(i18n.t("login.fulfilment_driver"));
         BrutalistStyle.matchButtonSizes(superAdminBtn, adminBtn, managerBtn, operatorBtn, sorterBtn, helperBtn, forkliftBtn, fulfilmentDriverBtn);

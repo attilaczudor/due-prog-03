@@ -34,6 +34,7 @@ import hu.due.rewear.dao.SyncConflictDao;
 import hu.due.rewear.dao.WorkListDao;
 import hu.due.rewear.dao.UserDao;
 import hu.due.rewear.dao.VatCheckDao;
+import hu.due.rewear.dao.CollectionDao;
 import hu.due.rewear.dao.WarehouseLocationDao;
 import hu.due.rewear.i18n.I18nManager;
 import hu.due.rewear.model.AppModule;
@@ -51,6 +52,7 @@ import hu.due.rewear.service.InventoryService;
 import hu.due.rewear.service.InvoicePdfExporter;
 import hu.due.rewear.service.InvoiceArchiveService;
 import hu.due.rewear.service.A60Service;
+import hu.due.rewear.service.CollectionService;
 import hu.due.rewear.service.ExchangeRates;
 import hu.due.rewear.service.VatCheckService;
 import hu.due.rewear.service.ViesRegistry;
@@ -122,6 +124,7 @@ public final class AppContext {
     private final NavReportingService navReportingService;
     private final VatCheckService vatCheckService;
     private final A60Service a60Service;
+    private final CollectionService collectionService;
     private final NavCredentialStore navCredentialStore;
     private final StockMovementDao movementDao;
     private final CustomerDao customerDao;
@@ -319,6 +322,7 @@ public final class AppContext {
         this.vatCheckService = new VatCheckService(vatCheckDao, customerDao, settingsDao, session,
                 new ViesRegistry());
         this.a60Service = new A60Service(databaseManager, invoiceDao, vatCheckDao);
+        this.collectionService = new CollectionService(databaseManager, new CollectionDao(), userDao, session);
         this.navReportingService = new NavReportingService(databaseManager, navReportDao, invoiceDao,
                 settingsDao, navCredentialStore, notificationService, session,
                 userId -> userDao.findById(userId)
@@ -457,6 +461,10 @@ public final class AppContext {
 
     public VatCheckService getVatCheckService() {
         return vatCheckService;
+    }
+
+    public CollectionService getCollectionService() {
+        return collectionService;
     }
 
     public A60Service getA60Service() {

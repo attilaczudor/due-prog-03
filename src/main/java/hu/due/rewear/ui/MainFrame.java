@@ -65,6 +65,7 @@ public final class MainFrame extends JFrame implements LanguageChangeListener, T
     public static final String VIEW_INTAKE = "intake";
     public static final String VIEW_PUTAWAY = "putaway";
     public static final String VIEW_STAGING = "staging";
+    public static final String VIEW_COLLECTION = "collection";
     public static final String VIEW_TRANSPORT = "transport";
     public static final String VIEW_SCANNER = "scanner";
     public static final String VIEW_INVENTORY = "inventory";
@@ -304,7 +305,7 @@ public final class MainFrame extends JFrame implements LanguageChangeListener, T
         addModuleGroup(session, false,
                 AppModule.DASHBOARD, AppModule.TODO,
                 AppModule.SORTING, AppModule.INTAKE, AppModule.PUTAWAY, AppModule.STAGING,
-                AppModule.SCANNER, AppModule.INVENTORY, AppModule.STOCKTAKE, AppModule.HANDOVER);
+                AppModule.COLLECTION, AppModule.SCANNER, AppModule.INVENTORY, AppModule.STOCKTAKE, AppModule.HANDOVER);
 
         // Management modules (Locations, Dictionaries, Customers, Orders, Invoices)
         addModuleGroup(session, true,
@@ -528,6 +529,7 @@ public final class MainFrame extends JFrame implements LanguageChangeListener, T
         registerViewFactory(VIEW_PUTAWAY, () -> new TransportView(ctx, TransportView.Mode.PUTAWAY));
         registerViewFactory(VIEW_STAGING, () -> new TransportView(ctx, TransportView.Mode.STAGING));
         registerViewFactory(VIEW_LOCATIONS, () -> new LocationsView(ctx));
+        registerViewFactory(VIEW_COLLECTION, () -> new CollectionView(ctx));
         registerViewFactory(VIEW_DICTIONARIES, () -> new DictionariesView(ctx));
         registerViewFactory(VIEW_CUSTOMERS, () -> new CustomersView(ctx));
         registerViewFactory(VIEW_ORDERS, () -> new OrdersView(ctx));

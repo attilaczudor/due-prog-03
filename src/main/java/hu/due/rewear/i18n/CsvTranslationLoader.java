@@ -125,6 +125,11 @@ public final class CsvTranslationLoader {
      * and doubled double-quotes ({@code ""}).
      */
     static List<List<String>> parseCsvRows(Reader reader) throws IOException {
+        return parseCsvRows(reader, ',');
+    }
+
+    /** The same rules with another separator; the reader must support {@code mark}. */
+    public static List<List<String>> parseCsvRows(Reader reader, char separator) throws IOException {
         List<List<String>> rows = new ArrayList<>();
         List<String> currentRow = new ArrayList<>();
         StringBuilder field = new StringBuilder();
@@ -153,7 +158,7 @@ public final class CsvTranslationLoader {
                 if (c == '"' && !fieldStarted) {
                     inQuotes = true;
                     fieldStarted = true;
-                } else if (c == ',') {
+                } else if (c == separator) {
                     currentRow.add(field.toString());
                     field.setLength(0);
                     fieldStarted = false;

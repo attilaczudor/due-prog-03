@@ -31,6 +31,8 @@ public enum RoleCode {
     OPERATOR,
     SUPPLY_DRIVER,
     DELIVERY_DRIVER,
+    /** Drives a van and empties the street containers. */
+    COLLECTION_DRIVER,
     SORTER,
     SORTING_HELPER;
 
@@ -46,7 +48,7 @@ public enum RoleCode {
 
     /** Roles that work on the warehouse floor rather than in the office. */
     public static final Set<RoleCode> FLOOR =
-            EnumSet.of(OPERATOR, SUPPLY_DRIVER, DELIVERY_DRIVER, SORTER, SORTING_HELPER);
+            EnumSet.of(OPERATOR, SUPPLY_DRIVER, DELIVERY_DRIVER, COLLECTION_DRIVER, SORTER, SORTING_HELPER);
 
     public boolean isManagement() {
         return MANAGEMENT.contains(this);

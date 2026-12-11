@@ -36,6 +36,7 @@ public final class SidebarIcons {
             case MainFrame.VIEW_INTAKE -> makeIcon(size, SidebarIcons::paintIntake);
             case MainFrame.VIEW_PUTAWAY -> makeIcon(size, SidebarIcons::paintPutaway);
             case MainFrame.VIEW_STAGING, MainFrame.VIEW_TRANSPORT -> makeIcon(size, SidebarIcons::paintTransport);
+            case MainFrame.VIEW_COLLECTION -> makeIcon(size, SidebarIcons::paintVan);
             case MainFrame.VIEW_SCANNER -> makeIcon(size, SidebarIcons::paintScanner);
             case MainFrame.VIEW_INVENTORY -> makeIcon(size, SidebarIcons::paintInventory);
             case MainFrame.VIEW_LOCATIONS -> makeIcon(size, SidebarIcons::paintLocations);
@@ -49,6 +50,23 @@ public final class SidebarIcons {
             case MainFrame.VIEW_ADMIN -> makeIcon(size, SidebarIcons::paintAdmin);
             default -> makeIcon(size, SidebarIcons::paintDashboard);
         };
+    }
+
+    private static void paintVan(Graphics2D g) {
+        Path2D body = new Path2D.Double();
+        body.moveTo(4, 16);
+        body.lineTo(2.5, 16);
+        body.lineTo(2.5, 6);
+        body.lineTo(15, 6);
+        body.lineTo(21.5, 12);
+        body.lineTo(21.5, 16);
+        body.lineTo(20, 16);
+        g.draw(body);
+        g.draw(new Line2D.Double(9, 16, 15, 16));
+        g.draw(new Line2D.Double(15, 6, 15, 12));
+        g.draw(new Line2D.Double(15, 12, 21.5, 12));
+        g.draw(new java.awt.geom.Ellipse2D.Double(4, 13.5, 5, 5));
+        g.draw(new java.awt.geom.Ellipse2D.Double(15, 13.5, 5, 5));
     }
 
     public static Icon arrowLeft(int size) {
