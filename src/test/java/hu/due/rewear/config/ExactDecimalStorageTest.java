@@ -60,7 +60,7 @@ class ExactDecimalStorageTest {
                     boolean isMoneyOrMass = column.endsWith("_kg") || column.endsWith("_amount")
                             || column.endsWith("_price") || column.endsWith("_total")
                             || column.endsWith("_net") || column.endsWith("_balance")
-                            || column.equals("price_per_kg") || column.equals("unit_price")
+                            || column.equals("price_per_kg") || column.equals("unit_price") || column.equals("exchange_rate")
                             || column.equals("quantity") && table.equals("invoice_items")
                             || column.equals("amount") && table.equals("bank_transactions");
                     boolean isGramsOrMinutes = column.endsWith("_grams") || column.endsWith("_minutes")
@@ -238,6 +238,42 @@ class ExactDecimalStorageTest {
     }
 
 
+    @Test
+    void anExchangeRateKeepsItsDigitsWhenAnOlderDatabaseIsUpgraded() throws SQLException {
+        AppContext ctx = openApp("legacy-rate.db");
+        var db = ctx.getDatabaseManager();
+        long first;
+        long last;
+        try (Connection conn = db.getConnection()) {
+            putColumnBackToReal(conn, "invoices", "exchange_rate");
+            try (Statement st = conn.createStatement()) {
+                try (ResultSet rs = st.executeQuery("SELECT MIN(id), MAX(id) FROM invoices")) {
+                    rs.next();
+                    first = rs.getLong(1);
+                    last = rs.getLong(2);
+                }
+                st.execute("UPDATE invoices SET exchange_rate = 352.82 WHERE id = " + first);
+                // A currency quoted per hundred units: 190.3712 forints for a hundred yen.
+                st.execute("UPDATE invoices SET exchange_rate = 1.903712 WHERE id = " + last);
+            }
+        }
+
+        new SchemaInitializer(db).initialize();
+
+        try (Connection conn = db.getConnection(); Statement st = conn.createStatement()) {
+            assertEquals(List.of(), notStoredAsText(conn), "Everything should be text after the upgrade");
+            try (ResultSet rs = st.executeQuery("SELECT exchange_rate FROM invoices WHERE id IN (" + first + ", "
+                    + last + ") ORDER BY id")) {
+                rs.next();
+                assertEquals("352.82", rs.getString(1));
+                rs.next();
+                assertEquals("1.903712", rs.getString(1));
+            }
+        }
+        assertEquals(new BigDecimal("352.82"), ctx.getInvoiceDao().findById(first).orElseThrow().exchangeRate());
+        assertEquals(new BigDecimal("1.903712"), ctx.getInvoiceDao().findById(last).orElseThrow().exchangeRate());
+    }
+
     /**
      * Rebuilds a table with one column's declared type changed, keeping its rows, the way an older database
      * held them. The definition is taken from the database itself so the test does not repeat the schema.
@@ -346,10 +382,9 @@ class ExactDecimalStorageTest {
     void daoLayerDoesNotUseFloatingPointForMoneyOrMassColumns() throws Exception {
         // Explicit allow-list: REAL-declared rate columns and SQLite display-only aggregate footers.
         List<String> allowedMarkers = List.of(
-                "vat_rate", "exchange_rate", "rate_percent", "ratePercent",
+                "vat_rate", "rate_percent", "ratePercent",
                 "total_kg", "total_eur", "total_huf", "total_weight", "used_weight_kg",
-                "vatRate.doubleValue()", "ps.setDouble(20, rate)",
-                "ps.setDouble(7, (exchangeRate");
+                "vatRate.doubleValue()");
         List<String> offenders = new ArrayList<>();
         try (var walk = java.nio.file.Files.walk(Path.of("src/main/java/hu/due/rewear/dao"))) {
             for (Path file : walk.filter(p -> p.toString().endsWith(".java")).sorted().toList()) {
