@@ -216,13 +216,13 @@ class LocalPutawayExchangeTest {
     void reviewRejectsStaleStockAndProtectsPackagesThatAreNoLongerInStock() {
         var preview = holdCompetingPutaway();
         var exchange = right.getLocalPutawayExchange();
-        long actor = right.getSession().requireCurrentUser().id();
-        right.getInventoryService().relocatePackage(item.id(), item.locationId(), "Returned for inspection", actor);
-        right.getInventoryService().relocatePackage(item.id(), shelves.get(1).id(), "Returned to shelf", actor);
+        moveByHand(item.locationId(), "Returned for inspection");
+        moveByHand(shelves.get(1).id(), "Returned to shelf");
         assertThrows(ReviewChangedException.class, () -> exchange.resolve(preview, Decision.USE_INCOMING, "Stale review"));
         assertEquals(1, exchange.heldForReview().size());
 
-        right.getInventoryService().discardPackage(item.id(), "Package failed inspection", actor);
+        right.getInventoryService().discardPackage(item.id(), "Package failed inspection",
+                right.getSession().requireCurrentUser().id());
         var updated = exchange.previewReview(preview.review().id());
         assertEquals(PackageStatus.DISCARDED, updated.current().status());
         assertFalse(updated.canUseIncoming());
@@ -324,8 +324,7 @@ class LocalPutawayExchangeTest {
         Move moved = left.getLocalPutawayExchange().putaway(item.qrCode(), to.code());
         var other = right.getLocalPutawayExchange();
         other.putaway(item.qrCode(), shelves.get(1).code());
-        right.getInventoryService().relocatePackage(item.id(), item.locationId(), "Returned to station",
-                right.getSession().requireCurrentUser().id());
+        moveByHand(item.locationId(), "Returned to station");
         assertEquals(item.locationCode(), current(right).locationCode());
 
         assertEquals(Outcome.HELD, other.receive(sender.stationId(), moved).outcome());
@@ -615,6 +614,15 @@ class LocalPutawayExchangeTest {
     private static Move withDetails(Move source, Station station, String destination) {
         return new Move(station, source.operationId(), source.packageQr(), source.fromLocation(), destination,
                 source.actorUsername(), source.priorMovements(), source.occurredAt());
+    }
+
+    /** A move made by the warehouse manager, after which the signed-in reviewer is back. */
+    private void moveByHand(long locationId, String note) {
+        var reviewer = right.getSession().requireCurrentUser();
+        var manager = right.getUserDao().findByUsername("manager").orElseThrow();
+        right.getSession().login(manager);
+        right.getInventoryService().relocatePackage(item.id(), locationId, note, manager.id());
+        right.getSession().login(reviewer);
     }
 
     private AppContext open(String folder, String username) {

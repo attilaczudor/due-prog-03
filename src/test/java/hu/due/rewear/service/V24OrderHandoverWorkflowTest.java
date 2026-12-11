@@ -47,6 +47,7 @@ class V24OrderHandoverWorkflowTest {
         AppContext ctx = new AppContext(db, prefs, i18n);
 
         User manager = ctx.getUserDao().findByUsername("manager").orElseThrow();
+        ctx.getSession().login(manager);
         User forklift = ctx.getUserDao().findByUsername("forklift2").orElseThrow();
         WarehouseLocation dock = ctx.getLocationDao().findByType(LocationType.DISPATCH_ZONE, true).get(0);
 

@@ -145,6 +145,11 @@ public final class SessionContext {
         return isManagerOrAdmin();
     }
 
+    /** Who may move a package by hand: Warehouse Manager, Station Manager and Supply Driver. */
+    public synchronized boolean canMoveStock() {
+        return hasRole(RoleCode.MANAGER) || isStationManager() || isSupplyDriver();
+    }
+
     public boolean canManageLocationsAndDictionaries() {
         return isManagerOrAdmin();
     }

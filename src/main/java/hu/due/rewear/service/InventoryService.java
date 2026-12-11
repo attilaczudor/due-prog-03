@@ -68,6 +68,21 @@ public final class InventoryService {
         this.codeService = codeService;
     }
 
+    private SessionContext session;
+
+    /** Wired by the application; without it (direct construction) no signed-in user is checked. */
+    public void setSession(SessionContext session) {
+        this.session = session;
+    }
+
+    /** Moving by hand only: putaway and order staging keep their own driver rules. */
+    private void requireStockMover() {
+        if (session != null && !session.canMoveStock()) {
+            throw UserFacingException.invalidState("error.permission.stock_move",
+                    "Only a Warehouse Manager, Station Manager or Supply Driver may move packages.");
+        }
+    }
+
     public void setNotificationService(NotificationService notificationService) {
         this.notificationService = notificationService;
     }
@@ -346,6 +361,7 @@ public final class InventoryService {
     }
 
     public InventoryPackage relocatePackage(long packageId, long newLocationId, String note, long userId) {
+        requireStockMover();
         LocalDateTime now = BusinessClock.now();
         return db.executeInImmediateTransaction(conn -> {
             InventoryPackage pkg = packageDao.findById(conn, packageId)
@@ -375,6 +391,7 @@ public final class InventoryService {
      * SQLite transaction, rejecting the batch if any package is already {@code SHIPPED} or {@code DISCARDED}.
      */
     public int relocatePackages(List<Long> packageIds, long newLocationId, String note, long userId) {
+        requireStockMover();
         return db.executeInImmediateTransaction(conn -> relocatePackages(conn, packageIds, newLocationId, note, userId));
     }
 
@@ -495,6 +512,10 @@ public final class InventoryService {
                     || qualityGrade.id() != existing.qualityGradeId() || packageType.id() != existing.packageTypeId())) {
                 throw UserFacingException.invalidState("error.inventory.release_order_before_edit",
                         "Release the package from its order before changing its label or weight.");
+            }
+
+            if (location.id() != existing.locationId()) {
+                requireStockMover();
             }
 
             LocalDateTime entryTime = existing.createdAt() != null ? existing.createdAt() : now;

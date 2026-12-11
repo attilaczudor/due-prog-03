@@ -144,6 +144,21 @@ public final class OrderService {
         this.invoiceDao = invoiceDao;
     }
 
+    private SessionContext session;
+
+    /** Wired by the application; without it (direct construction) no signed-in user is checked. */
+    public void setSession(SessionContext session) {
+        this.session = session;
+    }
+
+    /** Price, currency, cancelling and reopening belong to management. */
+    private void requireOrderManager() {
+        if (session != null && !session.canManageOrders()) {
+            throw UserFacingException.invalidState("error.permission.order_terms",
+                    "Only management may change prices or currency, or cancel or reopen an order.");
+        }
+    }
+
     private NotificationService notificationService;
 
     public void setNotificationService(NotificationService notificationService) {
@@ -637,6 +652,7 @@ public final class OrderService {
      */
     public Order changeOrderCurrency(long orderId, String targetCurrencyCode,
                                      Map<Long, BigDecimal> agreedInNewCurrency) {
+        requireOrderManager();
         String cur = (targetCurrencyCode != null && !targetCurrencyCode.isBlank())
                 ? targetCurrencyCode.trim().toUpperCase(Locale.ROOT) : "EUR";
         int decimals = CurrencyDef.defaultDecimalsFor(cur);
@@ -687,6 +703,7 @@ public final class OrderService {
      * ({@code DRAFT} / {@code PACKING}) order and atomically recalculates the line &amp; order totals.
      */
     public Order updateOrderItemPrice(long orderId, long orderItemId, BigDecimal newPricePerKg) {
+        requireOrderManager();
         if (newPricePerKg == null || newPricePerKg.compareTo(BigDecimal.ZERO) < 0) {
             throw UserFacingException.invalidInput("error.order.price_non_negative", "Price per kg must be >= 0");
         }
@@ -773,6 +790,11 @@ public final class OrderService {
             OrderStatus current = order.status();
             if (current == targetStatus) {
                 return order;
+            }
+            // Cancelling, and bringing back an order that was shipped or cancelled.
+            if (targetStatus == OrderStatus.CANCELLED || current == OrderStatus.CANCELLED
+                    || current == OrderStatus.SHIPPED) {
+                requireOrderManager();
             }
             if (current == OrderStatus.SHIPPED || targetStatus == OrderStatus.CANCELLED) {
                 requireNoActiveInvoice(conn, orderId);

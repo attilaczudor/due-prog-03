@@ -72,10 +72,13 @@ class PickListServiceTest {
                 .filter(p -> storageIds.contains(p.locationId()))
                 .toList();
         List<InventoryPackage> placed = new ArrayList<>();
+        var signedIn = ctx.getSession().getCurrentUser();
+        ctx.getSession().login(ctx.getUserDao().findByUsername("manager").orElseThrow());
         for (int i = 0; i < shelves.length; i++) {
             ctx.getInventoryService().relocatePackage(free.get(i).id(), shelves[i].id(), "test layout", manager.id());
             placed.add(ctx.getPackageDao().findById(free.get(i).id()).orElseThrow());
         }
+        signedIn.ifPresentOrElse(ctx.getSession()::login, ctx.getSession()::logout);
         return placed;
     }
 
