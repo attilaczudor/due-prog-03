@@ -45,7 +45,7 @@ public final class AdminModulesPanel extends JPanel {
     private static final int ROLE_COLUMN_WIDTH = 38;
 
     private final AppContext ctx;
-    private final JLabel infoLabel = new JLabel();
+    private final javax.swing.JTextArea infoLabel = new javax.swing.JTextArea();
     private final JButton resetDefaultsBtn = new JButton();
     private final ModuleMatrixModel matrixModel = new ModuleMatrixModel();
     private final JTable matrixTable;
@@ -75,6 +75,13 @@ public final class AdminModulesPanel extends JPanel {
         JPanel topBar = new JPanel(new BorderLayout(12, 0));
         topBar.setOpaque(false);
         infoLabel.setFont(ThemeManager.monoFont(Font.PLAIN, 12f));
+        // Wraps instead of ending in an ellipsis when the window or the translation leaves it too little room.
+        infoLabel.setLineWrap(true);
+        infoLabel.setWrapStyleWord(true);
+        infoLabel.setEditable(false);
+        infoLabel.setFocusable(false);
+        infoLabel.setOpaque(false);
+        infoLabel.setBorder(null);
         topBar.add(infoLabel, BorderLayout.CENTER);
         JPanel rightBtns = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
         rightBtns.setOpaque(false);
