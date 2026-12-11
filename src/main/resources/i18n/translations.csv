@@ -551,6 +551,7 @@ todo.notif.mark_all,Mark All Read,Összes olvasott
 todo.col.priority,Priority,Prioritás
 todo.col.task,Task,Feladat
 todo.col.details,Details,Részletek
+todo.col.due,Due Date,Határidő
 todo.cat.order_staging,Order Staging,Rendelés összekészítés
 todo.cat.putaway,Putaway,Betárolás
 todo.cat.station,My Station,Saját állomás

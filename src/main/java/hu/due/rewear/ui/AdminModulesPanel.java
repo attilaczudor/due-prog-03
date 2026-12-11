@@ -7,6 +7,7 @@ import hu.due.rewear.model.AppModule;
 import hu.due.rewear.model.RoleCode;
 
 import javax.swing.BorderFactory;
+import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -14,12 +15,18 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
+import javax.swing.SwingConstants;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.DefaultTableCellRenderer;
+import javax.swing.table.TableCellRenderer;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.Locale;
@@ -35,18 +42,27 @@ import java.util.Set;
 public final class AdminModulesPanel extends JPanel {
 
     private static final RoleCode[] ROLE_COLUMNS = RoleCode.values();
+    private static final int ROLE_COLUMN_WIDTH = 38;
 
     private final AppContext ctx;
     private final JLabel infoLabel = new JLabel();
     private final JButton resetDefaultsBtn = new JButton();
     private final ModuleMatrixModel matrixModel = new ModuleMatrixModel();
     private final JTable matrixTable;
+    private final JLabel uprightLabel = new JLabel();
+    private final TableCellRenderer uprightHeader = this::renderUprightHeader;
 
     private Map<RoleCode, Set<AppModule>> matrix = new EnumMap<>(RoleCode.class);
 
     public AdminModulesPanel(AppContext ctx) {
         this.ctx = ctx;
-        this.matrixTable = new JTable(matrixModel);
+        this.matrixTable = new JTable(matrixModel) {
+            @Override
+            public boolean getScrollableTracksViewportWidth() {
+                // Below the columns' minimum widths the table scrolls sideways instead of cutting names off.
+                return getParent() != null && getParent().getWidth() >= getMinimumSize().width;
+            }
+        };
         setLayout(new BorderLayout(0, 10));
         setBorder(BorderFactory.createEmptyBorder(10, 4, 4, 4));
         buildUi();
@@ -113,11 +129,20 @@ public final class AdminModulesPanel extends JPanel {
     }
 
     private void configureColumnWidths() {
-        if (matrixTable.getColumnCount() < 7) {
+        if (matrixTable.getColumnCount() < 2 + ROLE_COLUMNS.length) {
             return;
         }
         var cm = matrixTable.getColumnModel();
-        cm.getColumn(0).setPreferredWidth(210);
+        FontMetrics bold = matrixTable.getFontMetrics(ThemeManager.monoFont(Font.BOLD, 12f));
+        int moduleWidth = 0;
+        for (int row = 0; row < matrixModel.getRowCount(); row++) {
+            moduleWidth = Math.max(moduleWidth, bold.stringWidth(matrixModel.getValueAt(row, 0).toString()));
+        }
+        moduleWidth += 24;
+        cm.getColumn(0).setMinWidth(moduleWidth);
+        cm.getColumn(0).setPreferredWidth(moduleWidth);
+        // The category is the one column that gives way when the window is narrow.
+        cm.getColumn(1).setMinWidth(60);
         cm.getColumn(1).setPreferredWidth(150);
         DefaultTableCellRenderer boldMod = new DefaultTableCellRenderer() {
             @Override
@@ -134,9 +159,63 @@ public final class AdminModulesPanel extends JPanel {
         };
         cm.getColumn(0).setCellRenderer(boldMod);
         cm.getColumn(1).setCellRenderer(boldMod);
-        for (int c = 2; c < 7; c++) {
-            cm.getColumn(c).setPreferredWidth(115);
-            cm.getColumn(c).setMinWidth(95);
+        for (int c = 2; c < cm.getColumnCount(); c++) {
+            cm.getColumn(c).setHeaderRenderer(uprightHeader);
+            cm.getColumn(c).setMinWidth(ROLE_COLUMN_WIDTH);
+            cm.getColumn(c).setPreferredWidth(ROLE_COLUMN_WIDTH);
+        }
+    }
+
+    /** Draws a role's header with its name reading upwards, keeping the table's usual sort arrows. */
+    private Component renderUprightHeader(JTable table, Object value, boolean selected, boolean focused,
+                                          int row, int column) {
+        Component base = table.getTableHeader().getDefaultRenderer()
+                .getTableCellRendererComponent(table, value, selected, focused, row, column);
+        if (!(base instanceof JLabel source)) {
+            return base;
+        }
+        uprightLabel.setOpaque(source.isOpaque());
+        uprightLabel.setBackground(source.getBackground());
+        uprightLabel.setForeground(source.getForeground());
+        uprightLabel.setBorder(BorderFactory.createEmptyBorder(6, 2, 6, 2));
+        uprightLabel.setToolTipText(source.getToolTipText());
+        uprightLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        uprightLabel.setVerticalAlignment(SwingConstants.BOTTOM);
+        uprightLabel.setIcon(new UprightText(source.getText(), source.getFont(),
+                uprightLabel.getFontMetrics(source.getFont()), source.getIcon()));
+        return uprightLabel;
+    }
+
+    private record UprightText(String text, Font font, FontMetrics metrics, Icon arrows) implements Icon {
+        private static final int GAP = 6;
+
+        @Override
+        public int getIconWidth() {
+            return Math.max(metrics.getHeight(), arrows == null ? 0 : arrows.getIconWidth());
+        }
+
+        @Override
+        public int getIconHeight() {
+            return metrics.stringWidth(text) + (arrows == null ? 0 : arrows.getIconHeight() + GAP);
+        }
+
+        @Override
+        public void paintIcon(Component component, Graphics graphics, int x, int y) {
+            if (arrows != null) {
+                arrows.paintIcon(component, graphics, x + (getIconWidth() - arrows.getIconWidth()) / 2, y);
+            }
+            Graphics2D g = (Graphics2D) graphics.create();
+            try {
+                g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                g.setFont(font);
+                g.setColor(component.getForeground());
+                g.translate(x + (getIconWidth() - metrics.getHeight()) / 2 + metrics.getAscent(),
+                        y + getIconHeight());
+                g.rotate(-Math.PI / 2);
+                g.drawString(text, 0, 0);
+            } finally {
+                g.dispose();
+            }
         }
     }
 

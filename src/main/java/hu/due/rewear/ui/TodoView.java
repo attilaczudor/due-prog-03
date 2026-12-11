@@ -189,7 +189,7 @@ public final class TodoView extends JPanel implements NavigableView {
         int r = 0;
         BrutalistStyle.addFormRow(form, gbc, r++, i18n.t("todo.col.task") + " *", titleField);
         BrutalistStyle.addFormRow(form, gbc, r++, i18n.t("todo.col.priority"), prioCombo);
-        BrutalistStyle.addFormRow(form, gbc, r, i18n.t("invoice.due_date") + " (yyyy-MM-dd)", dueField);
+        BrutalistStyle.addFormRow(form, gbc, r, i18n.t("todo.col.due") + " (yyyy-MM-dd)", dueField);
 
         if (UiFormDialog.run(this, form, i18n.t("todo.personal.add"), i18n, () -> {
             LocalDate due = UiParse.optionalDate(dueField, i18n);
@@ -345,7 +345,7 @@ public final class TodoView extends JPanel implements NavigableView {
                 "✓",
                 i18n.t("todo.col.priority").toUpperCase(Locale.ROOT),
                 i18n.t("todo.col.task").toUpperCase(Locale.ROOT),
-                i18n.t("invoice.due_date").toUpperCase(Locale.ROOT)
+                i18n.t("todo.col.due").toUpperCase(Locale.ROOT)
         });
         configureColumns();
         applyTheme();
