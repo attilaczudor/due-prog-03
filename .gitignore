@@ -75,7 +75,8 @@ Desktop.ini
 research_notes/
 /reports/
 
-# Local tool pointer file
+# Local tool instruction files
+/AGENTS.md
 /CLAUDE.md
 
 # Documentation, reports, diagrams and handovers: maintainer's local workspace, not tracked

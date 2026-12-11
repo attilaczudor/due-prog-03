@@ -53,9 +53,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <pre>- Brought the reports up to date (42 tables, 131 tests). &lt;!-- figures:historical --&gt;</pre>
  *
- * <p>{@code docs/} is the maintainer's local workspace and is not tracked, so a fresh checkout has only the
- * README and AGENTS.md. Everything that reads {@code docs/} runs when that folder is present and is skipped,
- * saying why, when it is not. Inside a present {@code docs/} folder a missing document still fails.
+ * <p>{@code docs/} and the tool instruction files are the maintainer's local workspace and are not tracked, so
+ * a fresh checkout has only the README. Everything that reads {@code docs/} runs when that folder is present and
+ * is skipped, saying why, when it is not. Inside a present {@code docs/} folder a missing document still fails.
  */
 class DocumentationFiguresTest {
 
@@ -66,9 +66,10 @@ class DocumentationFiguresTest {
             "docs/ is local workspace and is not in this checkout; only the tracked documents are checked";
 
     /** Tracked documents that describe the application as it is now. */
-    private static final List<String> TRACKED_DOCUMENTS = List.of(
-            "README.md",
-            "AGENTS.md");
+    private static final List<String> TRACKED_DOCUMENTS = List.of("README.md");
+
+    /** Local files that tools read first. Not tracked, so each is checked only when present. */
+    private static final List<String> TOOL_FILES = List.of("AGENTS.md", "CLAUDE.md");
 
     /** Local documents that describe the application as it is now. The pass history is not one of them. */
     private static final List<String> LOCAL_DOCUMENTS = List.of(
@@ -81,9 +82,10 @@ class DocumentationFiguresTest {
         return Files.isDirectory(LOCAL_DOCS);
     }
 
-    /** The documents to read: the tracked ones always, the local ones when {@code docs/} is here. */
+    /** The documents to read: the tracked ones always, the local ones when they are here. */
     private static List<String> currentDocuments() {
         List<String> documents = new ArrayList<>(TRACKED_DOCUMENTS);
+        TOOL_FILES.stream().filter(name -> Files.isRegularFile(Path.of(name))).forEach(documents::add);
         if (localDocsPresent()) {
             documents.addAll(LOCAL_DOCUMENTS);
         }
@@ -446,12 +448,8 @@ class DocumentationFiguresTest {
     void everyLinkBetweenDocumentsLeadsSomewhere() throws IOException {
         Pattern link = Pattern.compile("\\[[^\\]]+\\]\\(([^)\\s]+)\\)");
         List<String> broken = new ArrayList<>();
-        List<Path> documents = new ArrayList<>(List.of(Path.of("README.md"), Path.of("AGENTS.md")));
-        // A local pointer file that a tool reads first; it is not tracked, so it is checked only when present.
-        Path pointer = Path.of("CLAUDE.md");
-        if (Files.isRegularFile(pointer)) {
-            documents.add(pointer);
-        }
+        List<Path> documents = new ArrayList<>(List.of(Path.of("README.md")));
+        TOOL_FILES.stream().map(Path::of).filter(Files::isRegularFile).forEach(documents::add);
         if (localDocsPresent()) {
             try (Stream<Path> files = Files.walk(LOCAL_DOCS)) {
                 documents.addAll(files.filter(Files::isRegularFile)
@@ -512,15 +510,13 @@ class DocumentationFiguresTest {
      */
     @Test
     void theDocumentsANewSessionStartsFromAreThere() throws IOException {
-        for (String name : List.of("README.md", "AGENTS.md")) {
-            assertSubstantial(Path.of(name));
-        }
+        assertSubstantial(Path.of("README.md"));
         assertTrue(Files.readString(Path.of("README.md"), StandardCharsets.UTF_8)
                         .contains("docs/HANDOVER.md"),
                 "The README points a newcomer at the handover");
 
         Assumptions.assumeTrue(localDocsPresent(), NO_LOCAL_DOCS);
-        for (String name : List.of("docs/HANDOVER.md", "docs/Optimization-Plan.md")) {
+        for (String name : List.of("AGENTS.md", "docs/HANDOVER.md", "docs/Optimization-Plan.md")) {
             assertSubstantial(Path.of(name));
         }
         Path handoversDir = Path.of("docs/handovers");
