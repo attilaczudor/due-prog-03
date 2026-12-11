@@ -13,7 +13,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
@@ -72,26 +71,20 @@ final class AgreedPriceDialog {
                                                List<AgreedPrice> lines) {
         JTable table = new JTable();
         JPanel panel = panel(i18n, order, target, lines, table);
-        while (JOptionPane.showConfirmDialog(parent, panel, i18n.t("common.confirm"),
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
+        Map<Long, BigDecimal> prices = new LinkedHashMap<>();
+        boolean confirmed = UiFormDialog.run(parent, panel, i18n.t("common.confirm"), i18n, () -> {
             if (table.isEditing()) {
                 table.getCellEditor().stopCellEditing();
             }
-            try {
-                Map<Long, BigDecimal> prices = new LinkedHashMap<>();
-                for (int row = 0; row < lines.size(); row++) {
-                    // By model position: the table can be sorted, and a price must stay with its package.
-                    BigDecimal price = UiParse.decimal(String.valueOf(table.getModel().getValueAt(row, 2)), i18n);
-                    if (price.signum() < 0) {
-                        throw UserFacingException.of("validation.prices_non_negative");
-                    }
-                    prices.put(lines.get(row).orderItemId(), price);
+            for (int row = 0; row < lines.size(); row++) {
+                // By model position: the table can be sorted, and a price must stay with its package.
+                BigDecimal price = UiParse.decimal(String.valueOf(table.getModel().getValueAt(row, 2)), i18n);
+                if (price.signum() < 0) {
+                    throw UserFacingException.of("validation.prices_non_negative");
                 }
-                return Optional.of(prices);
-            } catch (RuntimeException ex) {
-                UiErrors.show(parent, ex, i18n);
+                prices.put(lines.get(row).orderItemId(), price);
             }
-        }
-        return Optional.empty();
+        });
+        return confirmed ? Optional.of(prices) : Optional.empty();
     }
 }

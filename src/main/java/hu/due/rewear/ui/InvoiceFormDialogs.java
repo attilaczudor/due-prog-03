@@ -694,24 +694,16 @@ final class InvoiceFormDialogs {
                 .orElseGet(() -> ctx.getInvoiceService().resolveDefaultTaxForCustomer(customer)));
         JPanel panel = advancePanel(i18n, order, net, receivedOn, taxes);
         String title = i18n.t("orders.advance.btn") + " — " + order.orderNumber();
-        while (JOptionPane.showConfirmDialog(parent, panel, title, JOptionPane.OK_CANCEL_OPTION,
-                JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
-            try {
-                BigDecimal amount = UiParse.decimal(net, i18n);
-                java.time.LocalDate date = UiParse.date(receivedOn, i18n);
-                TaxChoice tax = (TaxChoice) taxes.getSelectedItem();
-                long user = ctx.getSession().requireCurrentUser().id();
-                Optional<Invoice> saved = ExchangeRateChoice.save(parent, i18n,
-                        rate -> ctx.getInvoiceService().issueAdvanceInvoice(order.id(), amount,
-                                tax == null ? null : tax.tax(), date, user, rate));
-                if (saved.isPresent()) {
-                    return saved;
-                }
-            } catch (Exception ex) {
-                UiErrors.show(parent, ex, i18n);
-            }
-        }
-        return Optional.empty();
+        java.util.concurrent.atomic.AtomicReference<Invoice> saved = new java.util.concurrent.atomic.AtomicReference<>();
+        UiFormDialog.run(parent, panel, title, i18n, () -> {
+            BigDecimal amount = UiParse.decimal(net, i18n);
+            java.time.LocalDate date = UiParse.date(receivedOn, i18n);
+            TaxChoice tax = (TaxChoice) taxes.getSelectedItem();
+            long user = ctx.getSession().requireCurrentUser().id();
+            ExchangeRateChoice.save(parent, i18n, rate -> ctx.getInvoiceService().issueAdvanceInvoice(order.id(),
+                    amount, tax == null ? null : tax.tax(), date, user, rate)).ifPresent(saved::set);
+        });
+        return Optional.ofNullable(saved.get());
     }
 
     private static JPanel advancePanel(I18nManager i18n, hu.due.rewear.model.Order order, JTextField net,
