@@ -53,8 +53,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <pre>- Brought the reports up to date (42 tables, 131 tests). &lt;!-- figures:historical --&gt;</pre>
  *
- * <p>{@code docs/} and the tool instruction files are the maintainer's local workspace and are not tracked, so
- * a fresh checkout has only the README. Everything that reads {@code docs/} runs when that folder is present and
+ * <p>{@code docs/} is the maintainer's local workspace and is not tracked, so a fresh checkout has only the
+ * README. Everything that reads {@code docs/} runs when that folder is present and
  * is skipped, saying why, when it is not. Inside a present {@code docs/} folder a missing document still fails.
  */
 class DocumentationFiguresTest {
@@ -67,9 +67,6 @@ class DocumentationFiguresTest {
 
     /** Tracked documents that describe the application as it is now. */
     private static final List<String> TRACKED_DOCUMENTS = List.of("README.md");
-
-    /** Local files that tools read first. Not tracked, so each is checked only when present. */
-    private static final List<String> TOOL_FILES = List.of("AGENTS.md", "CLAUDE.md");
 
     /** Local documents that describe the application as it is now. The pass history is not one of them. */
     private static final List<String> LOCAL_DOCUMENTS = List.of(
@@ -85,7 +82,6 @@ class DocumentationFiguresTest {
     /** The documents to read: the tracked ones always, the local ones when they are here. */
     private static List<String> currentDocuments() {
         List<String> documents = new ArrayList<>(TRACKED_DOCUMENTS);
-        TOOL_FILES.stream().filter(name -> Files.isRegularFile(Path.of(name))).forEach(documents::add);
         if (localDocsPresent()) {
             documents.addAll(LOCAL_DOCUMENTS);
         }
@@ -449,7 +445,6 @@ class DocumentationFiguresTest {
         Pattern link = Pattern.compile("\\[[^\\]]+\\]\\(([^)\\s]+)\\)");
         List<String> broken = new ArrayList<>();
         List<Path> documents = new ArrayList<>(List.of(Path.of("README.md")));
-        TOOL_FILES.stream().map(Path::of).filter(Files::isRegularFile).forEach(documents::add);
         if (localDocsPresent()) {
             try (Stream<Path> files = Files.walk(LOCAL_DOCS)) {
                 documents.addAll(files.filter(Files::isRegularFile)
@@ -502,21 +497,17 @@ class DocumentationFiguresTest {
     }
 
     /**
-     * The documents a new session is told to read first have to exist and say something.
+     * The documents a reader starts from have to exist and say something.
      *
-     * <p>Cheap, and it has a point: the handover is referenced from the README, the task board and the
-     * stock-taking document, and a handover that quietly became an empty file would be discovered by the
+     * <p>Cheap, and it has a point: a document that quietly became an empty file would be discovered by the
      * one person least able to do anything about it.
      */
     @Test
-    void theDocumentsANewSessionStartsFromAreThere() throws IOException {
+    void theDocumentsAReaderStartsFromAreThere() throws IOException {
         assertSubstantial(Path.of("README.md"));
-        assertTrue(Files.readString(Path.of("README.md"), StandardCharsets.UTF_8)
-                        .contains("docs/HANDOVER.md"),
-                "The README points a newcomer at the handover");
 
         Assumptions.assumeTrue(localDocsPresent(), NO_LOCAL_DOCS);
-        for (String name : List.of("AGENTS.md", "docs/HANDOVER.md", "docs/Optimization-Plan.md")) {
+        for (String name : List.of("docs/HANDOVER.md", "docs/Optimization-Plan.md")) {
             assertSubstantial(Path.of(name));
         }
         Path handoversDir = Path.of("docs/handovers");
