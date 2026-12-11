@@ -275,9 +275,11 @@ public final class AppContext {
                 .filter(User::active)
                 .map(user -> roleModuleService.isModuleEnabled(user.roleCode(), AppModule.INVOICES))
                 .orElse(false);
+        ExchangeRates exchangeRates = new ExchangeRates(ExchangeRates.Source.configured(), settingsDao);
         this.invoiceService = new InvoiceService(databaseManager, invoiceDao, orderDao, orderItemDao,
                 customerDao, financeConfigDao, invoiceArchiveService, session, invoiceAccess,
-                new ExchangeRates(ExchangeRates.Source.configured(), settingsDao));
+                exchangeRates);
+        this.orderService.setExchangeRates(exchangeRates);
         this.financialReportPdfExporter = new FinancialReportPdfExporter(i18n, settingsDao::getCompanyProfile);
         this.partnerStatementService = new PartnerStatementService(i18n, settingsDao::getCompanyProfile);
         this.receiptVaultService = new ReceiptVaultService(receiptsDir, invoiceDao, session, invoiceAccess);
