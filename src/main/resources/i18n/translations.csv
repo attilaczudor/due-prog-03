@@ -1526,3 +1526,41 @@ a60.total,Total: {0} HUF,Összesen: {0} Ft
 a60.empty,No tax-free EU sales in this month.,Ebben a hónapban nincs adómentes közösségi értékesítés.
 a60.no_number,MISSING,HIÁNYZIK
 a60.note,Tax-free goods sales (EU-0) in forints; the A60 form asks for thousands. A credit note counts in the month it was issued. Prepayments are not listed. The app does not file the statement.,Adómentes termékértékesítés (EU-0) forintban; az A60 nyomtatvány ezer forintot kér. A sztornó a kiállítás hónapjában számít. Az előlegek nem szerepelnek. A program nem küldi be a nyilatkozatot.
+role.COLLECTION_DRIVER,Collection Driver,Begyűjtő sofőr
+nav.collection,Collection,Begyűjtés
+collection.containers,Containers,Konténerek
+collection.vans,Vans,Furgonok
+collection.import,Import address list…,Címlista importálása…
+collection.import_done,Containers added: {0}. Updated: {1}.,Új konténer: {0}. Frissítve: {1}.
+collection.import_hint,"CSV columns: code, address, latitude, longitude, driver (username), note","CSV oszlopok: code, address, latitude, longitude, driver (felhasználónév), note"
+collection.mine,The containers you look after.,Az Önhöz tartozó konténerek.
+collection.code,Number,Azonosító
+collection.address,Address,Cím
+collection.latitude,Latitude,Szélesség
+collection.longitude,Longitude,Hosszúság
+collection.position,Map position,Térképi pozíció
+collection.driver,Driver,Sofőr
+collection.no_driver,not assigned,nincs kiosztva
+collection.note,Note,Megjegyzés
+collection.plate,Registration plate,Rendszám
+collection.van_name,Van,Jármű
+collection.payload,Payload (kg),Teherbírás (kg)
+collection.add_container,New container,Új konténer
+collection.edit_container,Edit container,Konténer szerkesztése
+collection.add_van,New van,Új furgon
+collection.edit_van,Edit van,Furgon szerkesztése
+error.collection.denied,Only management keeps the vans and containers.,A furgonokat és konténereket csak a vezetőség kezelheti.
+error.collection.required,Fill in every required field.,Töltsön ki minden kötelező mezőt.
+error.collection.payload,The payload must be above zero.,A teherbírásnak nullánál nagyobbnak kell lennie.
+error.collection.position,"Give both latitude (-90 to 90) and longitude (-180 to 180), or neither.","Adja meg a szélességet (-90 – 90) és a hosszúságot (-180 – 180) is, vagy egyiket se."
+error.collection.not_a_driver,Only an active collection driver can look after a container.,Konténert csak aktív begyűjtő sofőr kaphat.
+error.collection.duplicate_plate,Another van already has the plate {0}.,Már van {0} rendszámú furgon.
+error.collection.duplicate_code,Another container already has the number {0}.,Már van {0} azonosítójú konténer.
+error.collection.gone,That entry no longer exists.,Ez a bejegyzés már nem létezik.
+error.collection.import_columns,The first line must name the columns code and address (latitude and longitude go together).,Az első sor nevezze meg a code és address oszlopot (a latitude és longitude együtt szerepelhet).
+error.collection.import_encoding,Save the file as UTF-8 and try again.,"Mentse a fájlt UTF-8 kódolással, és próbálja újra."
+error.collection.import_missing_value,Line {0}: the number or the address is empty. Nothing was imported.,{0}. sor: üres az azonosító vagy a cím. Semmi nem került be.
+error.collection.import_duplicate,Line {0}: this number appears twice. Nothing was imported.,{0}. sor: ez az azonosító kétszer szerepel. Semmi nem került be.
+error.collection.import_position,Line {0}: the map position is not valid. Nothing was imported.,{0}. sor: a térképi pozíció hibás. Semmi nem került be.
+error.collection.import_driver,Line {0}: there is no active collection driver with that username. Nothing was imported.,{0}. sor: nincs ilyen felhasználónevű aktív begyűjtő sofőr. Semmi nem került be.
+collection.in_use,In use,Használatban

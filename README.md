@@ -54,7 +54,7 @@ Desktop Java 17 GUI warehouse, QR labeling, scanning, forklift logistics, intern
   - The menu list scrolls when the window is short. The avatar and sidebar controls stay pinned below it in both sidebar modes.
 - **Brutalist Monochrome Light & Dark Theme & Zero-Refresh Ergonomics:** FlatLaf uses square corners, hairline borders, vector icons, and monospace typography. Admin & Maintenance, Code Dictionaries, and Payments use collapsible secondary menus styled like the Email folder rail. Table header arrows sort columns in either direction. Views load on demand and refresh automatically, with heavy work off the Swing event thread. Global shortcuts include `Cmd/Ctrl+1..9/0`, `F5`/`Cmd/Ctrl+R`, and `Esc`.
 - **CSV-Driven Bilingual UI (`EN` / `HU` + Extensible):** All **811** UI keys live in `src/main/resources/i18n/translations.csv`. Add any new language column (`de`, `sk`, etc.) and reload live from **Admin → Translations** without recompiling.
-- **Zero-Config 3NF Embedded Database & Diagnostics:** The SQLite schema declares **64 tables** and **48 indexes** (an upgrade step adds one more: 49 indexes in a running database), records its own version and every change made to the floor's data, with foreign keys enabled. The app shows startup progress, prepares storage, runs migrations, asks on first launch whether to start your own company or the demo workspace, and provides BCrypt authentication, audit CSV export, a guarded invoice lifecycle with an audit trail, full backup and restore (database plus invoice, receipt and mail files, checksum-verified with rollback), and live diagnostics.
+- **Zero-Config 3NF Embedded Database & Diagnostics:** The SQLite schema declares **66 tables** and **49 indexes** (an upgrade step adds one more: 50 indexes in a running database), records its own version and every change made to the floor's data, with foreign keys enabled. The app shows startup progress, prepares storage, runs migrations, asks on first launch whether to start your own company or the demo workspace, and provides BCrypt authentication, audit CSV export, a guarded invoice lifecycle with an audit trail, full backup and restore (database plus invoice, receipt and mail files, checksum-verified with rollback), and live diagnostics.
 
 ---
 
@@ -78,6 +78,7 @@ The accounts below exist only in a demo workspace, and the login screen offers t
 | **Sorting Helper** | `helper01`–`helper05` | `helper123` | Pack graded bags, send them to the station, view team progress |
 | **Supply Driver** | `forklift` | `forklift123` | Confirm assigned raw deliveries and put away labelled stock |
 | **Fulfilment Driver** | `forklift2` | `forklift2123` | Collect assigned orders and verify vehicle loading |
+| **Collection Driver** | `collector01` … `collector05` | `collector123` | See the street containers assigned to them |
 
 ---
 

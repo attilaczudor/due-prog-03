@@ -98,6 +98,7 @@ public final class DemoDataSeeder {
                 LOG.debug("Database already populated; skipping core demo data seed.");
             }
             new SortingDemoSeeder(db).seedForDemoWorkspace();
+            new CollectionDemoSeeder(db).seedForDemoWorkspace();
             seedStarterInvoicesIfEmpty();
             seedStarterEmailsAndChatsIfEmpty();
         });
@@ -109,7 +110,10 @@ public final class DemoDataSeeder {
      * operator account still has its published password, so a real company is never touched.
      */
     public void upgradeDemoWorkspace() {
-        ChangeLog.withoutLogging(db, () -> new SortingDemoSeeder(db).seedForDemoWorkspace());
+        ChangeLog.withoutLogging(db, () -> {
+            new SortingDemoSeeder(db).seedForDemoWorkspace();
+            new CollectionDemoSeeder(db).seedForDemoWorkspace();
+        });
     }
 
     private void seedStarterEmailsAndChatsIfEmpty() {

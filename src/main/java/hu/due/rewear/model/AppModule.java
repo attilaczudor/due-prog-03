@@ -16,6 +16,7 @@ public enum AppModule {
     INTAKE("intake", "nav.intake", Category.OPERATIONS, false),
     PUTAWAY("putaway", "nav.putaway", Category.OPERATIONS, false),
     STAGING("staging", "nav.staging", Category.OPERATIONS, false),
+    COLLECTION("collection", "nav.collection", Category.OPERATIONS, false),
     SCANNER("scanner", "nav.scanner", Category.OPERATIONS, false),
     INVENTORY("inventory", "nav.inventory", Category.OPERATIONS, false),
     LOCATIONS("locations", "nav.locations", Category.MANAGEMENT, false),
@@ -79,10 +80,15 @@ public enum AppModule {
         return alwaysEnabled;
     }
 
-    /** Payroll figures stay with the office roles that are responsible for them. */
+    /** Payroll stays with the office roles responsible for it; collection with management and its drivers. */
     public boolean allowsRole(RoleCode role) {
-        return this != PAYROLL || role == RoleCode.ADMIN || role == RoleCode.SUPER_ADMIN
-                || role == RoleCode.HR_PAYROLL;
+        if (this == PAYROLL) {
+            return role == RoleCode.ADMIN || role == RoleCode.SUPER_ADMIN || role == RoleCode.HR_PAYROLL;
+        }
+        if (this == COLLECTION) {
+            return role == RoleCode.COLLECTION_DRIVER || (role != null && role.isManagement());
+        }
+        return true;
     }
 
     public boolean defaultEnabledFor(RoleCode role) {
@@ -116,6 +122,9 @@ public enum AppModule {
                     || this == ROTA || this == NOTIFICATIONS || this == MESSAGES || this == EMAIL;
             // Serves customer orders: collecting to the dock and loading the vehicle.
             case DELIVERY_DRIVER -> this == TODO || this == STAGING || this == INVENTORY
+                    || this == ROTA || this == NOTIFICATIONS || this == MESSAGES || this == EMAIL;
+            // Their own containers, their rota and the company's messages; nothing of the warehouse.
+            case COLLECTION_DRIVER -> this == TODO || this == COLLECTION
                     || this == ROTA || this == NOTIFICATIONS || this == MESSAGES || this == EMAIL;
             case SUPER_ADMIN -> true;
         };
