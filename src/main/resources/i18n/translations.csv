@@ -1494,3 +1494,35 @@ invoice.fx.enter,Type a rate,Árfolyam beírása
 invoice.fx.use_last,Use last rate,Utolsó árfolyam
 invoice.fx.last,"Last rate from MNB: {0} HUF, published for {1}.","Utolsó MNB-árfolyam: {0} HUF, dátuma: {1}."
 invoice.fx.prompt,Forints for 1 {0}:,Hány forint 1 {0}?
+vat.check.btn,Check EU VAT number,EU adószám ellenőrzése
+vat.check.tooltip,Asks the European Commission’s VIES register. Your company’s tax number and the partner’s are sent to it.,Az Európai Bizottság VIES nyilvántartását kérdezi le. A cég és a partner adószáma elküldésre kerül.
+vat.check.column,VIES,VIES
+vat.check.title,EU VAT number check,EU adószám ellenőrzése
+vat.check.never,not checked,nem ellenőrzött
+vat.check.valid,valid on {0},érvényes ({0})
+vat.check.invalid,INVALID on {0},ÉRVÉNYTELEN ({0})
+vat.check.result_valid,The register lists {0} as valid.,A nyilvántartás szerint a(z) {0} érvényes.
+vat.check.result_invalid,The register does not list {0} as valid.,A nyilvántartás szerint a(z) {0} nem érvényes.
+vat.check.name,Registered name,Bejegyzett név
+vat.check.address,Registered address,Bejegyzett cím
+vat.check.consultation,Consultation number,Lekérdezési azonosító
+error.vat.no_number,This partner has no EU VAT number to check.,Ennek a partnernek nincs ellenőrizhető EU adószáma.
+error.vat.unavailable,The EU VAT register did not answer. Nothing was recorded; try again later.,Az EU adószám-nyilvántartás nem válaszolt. Semmi nem lett rögzítve; próbálja újra később.
+a60.menu,EU sales summary (A60)…,Közösségi összesítő (A60)…
+a60.title,EU sales summary (A60),Közösségi összesítő (A60)
+a60.month,Month,Hónap
+a60.vat_number,Buyer VAT number,Vevő közösségi adószáma
+a60.partner,Partner,Partner
+a60.documents,Documents,Bizonylatok
+a60.invoice,Invoice,Számla
+a60.issue_date,Issued,Kiállítva
+a60.tax_date,Tax point,Teljesítés (adókötelezettség)
+a60.amount,Amount,Összeg
+a60.rate,HUF rate,Forint árfolyam
+a60.forints,Forints,Forint
+a60.reverses,Reverses,Sztornózott számla
+a60.check,VIES,VIES
+a60.total,Total: {0} HUF,Összesen: {0} Ft
+a60.empty,No tax-free EU sales in this month.,Ebben a hónapban nincs adómentes közösségi értékesítés.
+a60.no_number,MISSING,HIÁNYZIK
+a60.note,Tax-free goods sales (EU-0) in forints; the A60 form asks for thousands. A credit note counts in the month it was issued. Prepayments are not listed. The app does not file the statement.,Adómentes termékértékesítés (EU-0) forintban; az A60 nyomtatvány ezer forintot kér. A sztornó a kiállítás hónapjában számít. Az előlegek nem szerepelnek. A program nem küldi be a nyilatkozatot.

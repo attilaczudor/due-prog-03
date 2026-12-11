@@ -169,6 +169,19 @@ CREATE TABLE IF NOT EXISTS customers (
     created_at TEXT NOT NULL
 );
 
+-- Answers of the EU VAT number register, kept as evidence. Rows are only added.
+CREATE TABLE IF NOT EXISTS vat_checks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    customer_id INTEGER REFERENCES customers(id) ON DELETE SET NULL,
+    vat_number TEXT NOT NULL,
+    valid INTEGER NOT NULL CHECK (valid IN (0, 1)),
+    consultation_number TEXT,
+    registered_name TEXT,
+    registered_address TEXT,
+    checked_at TEXT NOT NULL,
+    checked_by INTEGER REFERENCES users(id) ON DELETE SET NULL
+);
+
 -- 10. Customer Orders
 CREATE TABLE IF NOT EXISTS orders (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -461,6 +474,7 @@ CREATE INDEX IF NOT EXISTS idx_movements_package ON stock_movements(package_id);
 CREATE INDEX IF NOT EXISTS idx_invoices_direction ON invoices(direction);
 CREATE INDEX IF NOT EXISTS idx_invoices_status ON invoices(status);
 CREATE INDEX IF NOT EXISTS idx_invoices_order ON invoices(order_id);
+CREATE INDEX IF NOT EXISTS idx_vat_checks_number ON vat_checks(vat_number, checked_at);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_invoices_single_credit_note ON invoices(credit_for_invoice_id)
     WHERE category = 'CREDIT_NOTE' AND credit_for_invoice_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_invoices_single_open_order ON invoices(order_id)
