@@ -133,7 +133,7 @@ public final class NavReportDao {
     public boolean recordOutgoingRequest(Connection conn, long reportId, String requestId,
                                          LocalDateTime leaseUntil, LocalDateTime now) throws SQLException {
         String sql = """
-                UPDATE nav_invoice_reports SET request_id = ?, next_attempt_at = NULL, updated_at = ?
+                UPDATE nav_invoice_reports SET request_id = ?, next_attempt_at = NULL, updated_at = ?, message = NULL
                 WHERE id = ? AND state = 'PENDING' AND request_id IS NULL AND next_attempt_at = ?
                 """;
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -141,6 +141,66 @@ public final class NavReportDao {
             ps.setString(2, DaoDateUtil.format(now));
             ps.setLong(3, reportId);
             ps.setString(4, DaoDateUtil.format(leaseUntil));
+            return ps.executeUpdate() == 1;
+        }
+    }
+
+    /** Reports whose request may have reached NAV and was never acknowledged. */
+    public List<NavReport> findUnacknowledged() {
+        return query(SELECT + " WHERE r.state = 'PENDING' AND r.request_id IS NOT NULL AND r.submitted_at IS NULL"
+                + " ORDER BY r.id", ps -> { });
+    }
+
+    /** Records that NAV turned out to hold an unacknowledged report's invoice. */
+    public boolean confirmHeld(Connection conn, long reportId, String requestId, String message,
+                               LocalDateTime now) throws SQLException {
+        String sql = """
+                UPDATE nav_invoice_reports
+                SET state = 'DONE', message = ?, submitted_at = ?, completed_at = ?, updated_at = ?
+                WHERE id = ? AND state = 'PENDING' AND request_id = ?
+                """;
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, message);
+            ps.setString(2, DaoDateUtil.format(now));
+            ps.setString(3, DaoDateUtil.format(now));
+            ps.setString(4, DaoDateUtil.format(now));
+            ps.setLong(5, reportId);
+            ps.setString(6, requestId);
+            return ps.executeUpdate() == 1;
+        }
+    }
+
+    /**
+     * Notes why an unacknowledged report is waiting for a person.
+     *
+     * @return true the first time, so that people are told once
+     */
+    public boolean flagUnsettled(Connection conn, long reportId, String requestId, String message)
+            throws SQLException {
+        // updated_at stays the moment the request went out.
+        String sql = "UPDATE nav_invoice_reports SET message = ? WHERE id = ? AND state = 'PENDING'"
+                + " AND request_id = ? AND message IS NULL";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, message);
+            ps.setLong(2, reportId);
+            ps.setString(3, requestId);
+            return ps.executeUpdate() == 1;
+        }
+    }
+
+    /** Puts an unacknowledged report back in the queue; only after a person has decided it should be. */
+    public boolean releaseUnacknowledged(Connection conn, long reportId, String requestId, LocalDateTime now)
+            throws SQLException {
+        String sql = """
+                UPDATE nav_invoice_reports
+                SET request_id = NULL, message = NULL, attempt_count = 0, next_attempt_at = ?, updated_at = ?
+                WHERE id = ? AND state = 'PENDING' AND request_id = ? AND submitted_at IS NULL
+                """;
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, DaoDateUtil.format(now));
+            ps.setString(2, DaoDateUtil.format(now));
+            ps.setLong(3, reportId);
+            ps.setString(4, requestId);
             return ps.executeUpdate() == 1;
         }
     }

@@ -1001,7 +1001,13 @@ nav.state.live,Reporting to the live NAV service.,Adatszolgáltatás az éles NA
 nav.state.unprotected,the credentials file is not restricted to this account,a hitelesítő fájl nincs csak ehhez a fiókhoz korlátozva
 nav.state.pending,Queued,Sorban
 nav.state.verify_submission,Verify with NAV,NAV-ellenőrzés
-nav.verify_message,Check request {0} in NAV before resending.,Újraküldés előtt ellenőrizze a(z) {0} kérést a NAV felületén.
+nav.verify_message,NAV has not confirmed request {0}. Queue Again asks NAV first.,A NAV nem igazolta vissza a(z) {0} kérést. Az Újra sorba előbb megkérdezi a NAV-ot.
+nav.resend_confirm,"NAV is asked first whether it already has {0}. If it does not, the invoice is queued to be sent again. Continue?","Előbb megkérdezzük a NAV-ot, hogy megvan-e már a(z) {0}. Ha nincs, a számla újraküldésre kerül sorba. Folytatja?"
+nav.resend_queued,{0} is queued to be sent again.,A(z) {0} újraküldésre várakozik.
+nav.resend_held,"NAV already has {0}, so it is marked as reported.","A NAV-nál már megvan a(z) {0}, ezért beküldöttnek jelöltük."
+error.nav.not_ready,Switch NAV reporting on and enter the technical user first.,Előbb kapcsolja be a NAV-adatszolgáltatást és adja meg a technikai felhasználót.
+error.nav.send_in_progress,This request may still be answered. Try again in a few minutes.,Erre a kérésre még jöhet válasz. Próbálja újra néhány perc múlva.
+error.nav.check_failed,"NAV could not be asked about this invoice, so nothing was changed.","A NAV-ot nem sikerült megkérdezni a számláról, ezért semmi nem változott."
 nav.state.submitted,Sent — awaiting NAV,Elküldve — NAV válaszára vár
 nav.state.done,Reported,Bejelentve
 nav.state.warn,Reported with warnings,Bejelentve figyelmeztetéssel

@@ -351,8 +351,7 @@ final class NavIntegrationPanel extends JPanel {
             return;
         }
         if (selected.needsSubmissionReview()) {
-            JOptionPane.showMessageDialog(this, t("nav.verify_message", selected.requestId()),
-                    t("common.warning"), JOptionPane.WARNING_MESSAGE);
+            resend(selected);
             return;
         }
         try {
@@ -361,6 +360,32 @@ final class NavIntegrationPanel extends JPanel {
         } catch (RuntimeException ex) {
             showActionError(ex);
         }
+    }
+
+    private void resend(NavReport selected) {
+        var question = new JTextArea(t("nav.resend_confirm", selected.invoiceNumber()), 0, 40);
+        question.setLineWrap(true);
+        question.setWrapStyleWord(true);
+        question.setEditable(false);
+        question.setFocusable(false);
+        question.setOpaque(false);
+        if (JOptionPane.showConfirmDialog(this, question, t("nav.retry"),
+                JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {
+            return;
+        }
+        long userId = ctx.getSession().requireCurrentUser().id();
+        retry.setEnabled(false);
+        AsyncUiRunner.run(this,
+                () -> ctx.getNavReportingService().resendUnacknowledged(selected.id(), userId),
+                queued -> {
+                    retry.setEnabled(true);
+                    status.setText(t(queued ? "nav.resend_queued" : "nav.resend_held", selected.invoiceNumber()));
+                    renderQueue();
+                },
+                error -> {
+                    retry.setEnabled(true);
+                    showActionError(error);
+                });
     }
 
     private void annulSelected() {

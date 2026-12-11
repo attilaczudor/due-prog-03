@@ -53,6 +53,13 @@ final class NavEnvelope {
         return request("QueryTransactionStatusRequest", settings, credentials, requestId, at, List.of(), body);
     }
 
+    static String queryInvoiceCheck(NavSettings settings, NavCredentials credentials, String requestId,
+                                    Instant at, String invoiceNumber) {
+        String body = "<invoiceNumberQuery>" + tag("invoiceNumber", invoiceNumber)
+                + tag("invoiceDirection", "OUTBOUND") + "</invoiceNumberQuery>";
+        return request("QueryInvoiceCheckRequest", settings, credentials, requestId, at, List.of(), body);
+    }
+
     private static String request(String root, NavSettings settings, NavCredentials credentials,
                                   String requestId, Instant at, List<String> digestInputs, String body) {
         String signature = NavRequestSigner.requestSignature(

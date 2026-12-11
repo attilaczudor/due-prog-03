@@ -3,7 +3,7 @@ package hu.due.rewear.nav;
 import java.util.List;
 
 /**
- * The three operations this application needs from the Online Számla interface.
+ * The four operations this application needs from the Online Számla interface.
  *
  * <p>It is an interface so that the reporting service can be exercised end to end without the live service:
  * the tests run a real HTTP server on the machine and a real client against it, which checks the request
@@ -22,6 +22,12 @@ public interface NavClient {
 
     /** Asks what became of a transaction. */
     List<NavResponses.ProcessingResult> queryTransactionStatus(String transactionId);
+
+    /**
+     * Asks whether NAV holds an outgoing invoice of this number. It is how a submission that was never
+     * acknowledged is settled without sending it again.
+     */
+    boolean queryInvoiceCheck(String invoiceNumber);
 
     /** One invoice going out: what is being done to it, and the document itself. */
     record Submission(hu.due.rewear.model.NavOperation operation, String invoiceXml) { }

@@ -48,7 +48,8 @@ import java.util.function.LongPredicate;
  * report, so an accepted submission is a promise and not yet compliance — which is why a report moves to
  * {@code SUBMITTED} and stays there until a status query says what became of it. And a report that fails on
  * its content will fail again identically. A failure before transmission can be retried. After transmission
- * begins, the saved request reference prevents another submission until the outcome has been verified.
+ * begins, the saved request reference prevents another submission: the queue asks NAV whether it holds the
+ * invoice, and where NAV does not show it, a person decides whether to send it again.
  *
  * <p>Nothing leaves this machine unless an administrator has entered a technical user and switched reporting
  * on. Until then the queue still fills, so that when it is switched on the backlog is visible rather than
@@ -63,6 +64,8 @@ public final class NavReportingService implements InvoiceReportingHook {
      * How long the queue owns an unsent report while it prepares the invoice and obtains an exchange token.
      */
     static final int CLAIM_MINUTES = 10;
+    /** A request this recent may still be on its way: longer than the connect and request timeouts together. */
+    private static final int ANSWER_MINUTES = 2;
 
     /** One run of the queue at a time in this process: a second click finds the first one still running. */
     private final java.util.concurrent.atomic.AtomicBoolean running =
@@ -196,6 +199,25 @@ public final class NavReportingService implements InvoiceReportingHook {
         // them, so the answer would be "still working" and the round trip would be spent for nothing.
         java.util.Set<Long> sentJustNow = new java.util.HashSet<>();
 
+        for (NavReport report : reports.findUnacknowledged()) {
+            if (mayStillBeAnswered(report)) {
+                continue;
+            }
+            try {
+                if (client.queryInvoiceCheck(report.invoiceNumber())) {
+                    if (confirmHeld(report, null)) {
+                        confirmed++;
+                    }
+                } else {
+                    flagUnsettled(report);
+                    needsReview++;
+                }
+            } catch (NavException ex) {
+                LOG.info("NAV could not be asked about invoice {}: {}", report.invoiceNumber(), ex.getMessage());
+                needsReview++;
+            }
+        }
+
         for (NavReport report : reports.findDue(BusinessClock.now())) {
             LocalDateTime claimedAt = BusinessClock.now();
             LocalDateTime leaseUntil = claimedAt.plusMinutes(CLAIM_MINUTES);
@@ -252,6 +274,80 @@ public final class NavReportingService implements InvoiceReportingHook {
             }
         }
         return new QueueRun(submitted, confirmed, failed, deferred, needsReview);
+    }
+
+    private static boolean mayStillBeAnswered(NavReport report) {
+        return report.updatedAt().isAfter(BusinessClock.now().minusMinutes(ANSWER_MINUTES));
+    }
+
+    private boolean confirmHeld(NavReport report, Long actor) {
+        String detail = "NAV holds the invoice; request " + report.requestId() + " was never acknowledged";
+        LocalDateTime now = BusinessClock.now();
+        return db.executeInImmediateTransaction(conn -> {
+            NavReportLifecycle.require(NavReportState.PENDING, NavReportState.SUBMITTED);
+            NavReportLifecycle.require(NavReportState.SUBMITTED, NavReportState.DONE);
+            if (!reports.confirmHeld(conn, report.id(), report.requestId(), detail, now)) {
+                return false;
+            }
+            reports.addEvent(conn, report.id(), NavReportState.PENDING, NavReportState.DONE, detail, actor, now);
+            return true;
+        });
+    }
+
+    private void flagUnsettled(NavReport report) {
+        String detail = "NAV does not show this invoice and request " + report.requestId()
+                + " was never acknowledged. A person has to decide whether to send it again.";
+        LocalDateTime now = BusinessClock.now();
+        boolean first = db.executeInTransaction(conn -> {
+            if (!reports.flagUnsettled(conn, report.id(), report.requestId(), detail)) {
+                return false;
+            }
+            reports.addEvent(conn, report.id(), report.state(), report.state(), detail, null, now);
+            return true;
+        });
+        if (first) {
+            alert(report, detail);
+        }
+    }
+
+    /**
+     * A person's decision to send an unacknowledged report again. NAV is asked once more first.
+     *
+     * @return true when the report is queued again; false when NAV turned out to hold the invoice
+     */
+    public boolean resendUnacknowledged(long reportId, long userId) {
+        long actor = requireOperator(userId);
+        if (!isReady()) {
+            throw UserFacingException.invalidState("error.nav.not_ready",
+                    "Switch NAV reporting on and enter the technical user first.");
+        }
+        NavReport report = reports.findById(reportId)
+                .orElseThrow(() -> new IllegalArgumentException("No such report: " + reportId));
+        if (!report.needsSubmissionReview() || mayStillBeAnswered(report)) {
+            throw UserFacingException.invalidState("error.nav.send_in_progress",
+                    "This request may still be answered. Try again in a few minutes.");
+        }
+        boolean held;
+        try {
+            held = clientFactory.apply(settings.getNavSettings()).queryInvoiceCheck(report.invoiceNumber());
+        } catch (NavException ex) {
+            LOG.info("NAV could not be asked about invoice {}: {}", report.invoiceNumber(), ex.getMessage());
+            throw UserFacingException.invalidState("error.nav.check_failed",
+                    "NAV could not be asked about this invoice, so nothing was changed.");
+        }
+        if (held) {
+            confirmHeld(report, actor);
+            return false;
+        }
+        LocalDateTime now = BusinessClock.now();
+        db.executeInImmediateTransaction(conn -> {
+            if (reports.releaseUnacknowledged(conn, reportId, report.requestId(), now)) {
+                reports.addEvent(conn, reportId, report.state(), NavReportState.PENDING,
+                        "Queued again by hand after NAV did not show the invoice", actor, now);
+            }
+            return null;
+        });
+        return true;
     }
 
     private boolean recordOutgoingRequest(NavReport report, String requestId, LocalDateTime leaseUntil) {
