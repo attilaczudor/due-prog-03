@@ -1,0 +1,19 @@
+# Line endings: stored as LF; each platform's scripts check out in the form that platform needs.
+* text=auto
+
+*.java text eol=lf
+*.sh text eol=lf
+*.command text eol=lf
+mvnw text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Never diffed or converted.
+*.db binary
+*.sqlite binary
+*.jar binary
+*.png binary
+*.jpg binary
+*.ico binary
+*.pdf binary
+*.zip binary
