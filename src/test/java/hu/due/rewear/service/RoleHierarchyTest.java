@@ -51,7 +51,7 @@ class RoleHierarchyTest {
             }
         }
         i18n.setLanguage("en");
-        assertEquals(12, RoleCode.values().length);
+        assertEquals(13, RoleCode.values().length);
     }
 
     @Test
@@ -83,7 +83,8 @@ class RoleHierarchyTest {
 
         // Everyone who works a shift can look at the rota.
         for (RoleCode role : RoleCode.values()) {
-            assertTrue(modules.isModuleEnabled(role, AppModule.ROTA), role + " should see the rota");
+            assertEquals(role.isEmployee(), modules.isModuleEnabled(role, AppModule.ROTA),
+                    role + (role.isEmployee() ? " should see the rota" : " is not on the rota"));
         }
         assertEquals(Set.of(RoleCode.SUPER_ADMIN, RoleCode.ADMIN, RoleCode.MANAGER, RoleCode.PRODUCTION_LEAD,
                 RoleCode.SHIFT_LEAD, RoleCode.HR_PAYROLL),

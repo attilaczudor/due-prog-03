@@ -76,6 +76,11 @@ final class WorkspaceFolderRail extends JPanel {
         render();
     }
 
+    /** For someone who may read the list but not add to it. */
+    void hideCreate() {
+        create.setVisible(false);
+    }
+
     void addUtility(JButton button) {
         button.setAlignmentX(LEFT_ALIGNMENT);
         button.setMaximumSize(new Dimension(Integer.MAX_VALUE, 32));

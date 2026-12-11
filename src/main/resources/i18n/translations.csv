@@ -1564,3 +1564,5 @@ error.collection.import_duplicate,Line {0}: this number appears twice. Nothing w
 error.collection.import_position,Line {0}: the map position is not valid. Nothing was imported.,{0}. sor: a térképi pozíció hibás. Semmi nem került be.
 error.collection.import_driver,Line {0}: there is no active collection driver with that username. Nothing was imported.,{0}. sor: nincs ilyen felhasználónevű aktív begyűjtő sofőr. Semmi nem került be.
 collection.in_use,In use,Használatban
+role.ACCOUNTANT,Accountant,Könyvelő
+error.read_only,This user type can look but not change.,"Ez a felhasználótípus megnézhet, de nem módosíthat."

@@ -284,6 +284,7 @@ public final class AppContext {
         this.invoiceArchiveService = new InvoiceArchiveService(invoicesDir, invoicePdfExporter);
         InvoiceService.Access invoiceAccess = userId -> userDao.findById(userId)
                 .filter(User::active)
+                .filter(user -> !user.roleCode().isReadOnly())
                 .map(user -> roleModuleService.isModuleEnabled(user.roleCode(), AppModule.INVOICES))
                 .orElse(false);
         ExchangeRates exchangeRates = new ExchangeRates(ExchangeRates.Source.configured(), settingsDao);

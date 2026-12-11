@@ -80,13 +80,22 @@ public enum AppModule {
         return alwaysEnabled;
     }
 
+    /** What an accountant can be given: the books, the partners, payroll preparation and the company's messages. */
+    public static final java.util.Set<AppModule> ACCOUNTANT_SCREENS =
+            java.util.EnumSet.of(DASHBOARD, CUSTOMERS, INVOICES, PAYROLL, NOTIFICATIONS, MESSAGES);
+
     /** Payroll stays with the office roles responsible for it; collection with management and its drivers. */
     public boolean allowsRole(RoleCode role) {
         if (this == PAYROLL) {
-            return role == RoleCode.ADMIN || role == RoleCode.SUPER_ADMIN || role == RoleCode.HR_PAYROLL;
+            return role == RoleCode.ADMIN || role == RoleCode.SUPER_ADMIN || role == RoleCode.HR_PAYROLL
+                    || role == RoleCode.ACCOUNTANT;
         }
         if (this == COLLECTION) {
             return role == RoleCode.COLLECTION_DRIVER || (role != null && role.isManagement());
+        }
+        // Every screen an accountant may open is one that can be made read-only; the warehouse screens are not.
+        if (role == RoleCode.ACCOUNTANT) {
+            return ACCOUNTANT_SCREENS.contains(this);
         }
         return true;
     }
@@ -124,6 +133,7 @@ public enum AppModule {
             case DELIVERY_DRIVER -> this == TODO || this == STAGING || this == INVENTORY
                     || this == ROTA || this == NOTIFICATIONS || this == MESSAGES || this == EMAIL;
             // Their own containers, their rota and the company's messages; nothing of the warehouse.
+            case ACCOUNTANT -> ACCOUNTANT_SCREENS.contains(this);
             case COLLECTION_DRIVER -> this == TODO || this == COLLECTION
                     || this == ROTA || this == NOTIFICATIONS || this == MESSAGES || this == EMAIL;
             case SUPER_ADMIN -> true;

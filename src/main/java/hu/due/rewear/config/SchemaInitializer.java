@@ -607,6 +607,7 @@ public final class SchemaInitializer {
                     ('SUPPLY_DRIVER', 'Supply Forklift Driver'),
                     ('DELIVERY_DRIVER', 'Delivery Forklift Driver'),
                     ('COLLECTION_DRIVER', 'Collection Driver'),
+                    ('ACCOUNTANT', 'Accountant'),
                     ('SORTER', 'Sorting Operator'),
                     ('SORTING_HELPER', 'Sorting Helper')
                     """);

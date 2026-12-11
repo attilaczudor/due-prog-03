@@ -99,6 +99,7 @@ public final class DemoDataSeeder {
             }
             new SortingDemoSeeder(db).seedForDemoWorkspace();
             new CollectionDemoSeeder(db).seedForDemoWorkspace();
+            new AccountantDemoSeeder(db).seedForDemoWorkspace();
             seedStarterInvoicesIfEmpty();
             seedStarterEmailsAndChatsIfEmpty();
         });
@@ -113,6 +114,7 @@ public final class DemoDataSeeder {
         ChangeLog.withoutLogging(db, () -> {
             new SortingDemoSeeder(db).seedForDemoWorkspace();
             new CollectionDemoSeeder(db).seedForDemoWorkspace();
+            new AccountantDemoSeeder(db).seedForDemoWorkspace();
         });
     }
 
