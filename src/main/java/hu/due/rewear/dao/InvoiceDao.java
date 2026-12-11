@@ -464,6 +464,33 @@ public final class InvoiceDao {
         }
     }
 
+    /**
+     * The day the goods went: the day the invoice's order shipped, when that was no later than the invoice;
+     * otherwise the invoice's own date.
+     */
+    public LocalDate supplyDate(Invoice invoice) {
+        try (Connection conn = db.getConnection()) {
+            return supplyDate(conn, invoice);
+        } catch (SQLException e) {
+            throw new DaoException("Failed to read the supply date of " + invoice.invoiceNumber(), e);
+        }
+    }
+
+    public LocalDate supplyDate(Connection conn, Invoice invoice) throws SQLException {
+        if (invoice.orderId() != null) {
+            try (PreparedStatement ps = conn.prepareStatement("SELECT shipped_at FROM orders WHERE id = ?")) {
+                ps.setLong(1, invoice.orderId());
+                try (ResultSet rs = ps.executeQuery()) {
+                    LocalDateTime shipped = rs.next() ? DaoDateUtil.parse(rs.getString(1)) : null;
+                    if (shipped != null && !shipped.toLocalDate().isAfter(invoice.issueDate())) {
+                        return shipped.toLocalDate();
+                    }
+                }
+            }
+        }
+        return invoice.issueDate();
+    }
+
     public void insertItem(Connection conn, long invoiceId, String description,
                            BigDecimal quantity, String unit, BigDecimal unitPrice, BigDecimal lineNet) throws SQLException {
         String sql = """

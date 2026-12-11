@@ -178,20 +178,20 @@ final class InvoiceFormDialogs {
             }
         }
 
-        BigDecimal previewNet(int decimals) {
-            BigDecimal net = BigDecimal.ZERO;
+        List<BigDecimal> previewLines(int decimals) {
+            List<BigDecimal> lines = new ArrayList<>();
             for (int i = 0; i < model.getRowCount(); i++) {
                 try {
                     BigDecimal qty = CurrencyCode.parseAmount(strAt(i, 1));
                     BigDecimal price = CurrencyDef.roundForScale(CurrencyCode.parseAmount(strAt(i, 3)), decimals);
                     if (qty.signum() > 0 && price.signum() >= 0) {
-                        net = net.add(CurrencyDef.roundForScale(qty.multiply(price), decimals));
+                        lines.add(CurrencyDef.roundForScale(qty.multiply(price), decimals));
                     }
                 } catch (IllegalArgumentException ignored) {
                     // Incomplete cell values do not contribute to the preview.
                 }
             }
-            return net;
+            return lines;
         }
 
         List<InvoiceService.InvoiceLineInput> parseLines(I18nManager i18n) {
@@ -568,21 +568,26 @@ final class InvoiceFormDialogs {
             if (updating || manualLines == null || orderLines == null) return;
             String currency = java.util.Objects.toString(currencies.getSelectedItem(), "EUR");
             int places = decimals.getOrDefault(currency, CurrencyDef.defaultDecimalsFor(currency));
-            BigDecimal net;
+            int kept = CurrencyDef.invoicePlaces(places);
+            java.util.List<BigDecimal> lines;
             if (orderMode()) {
-                net = reviewed == null ? BigDecimal.ZERO : reviewed.items().stream()
-                        .map(hu.due.rewear.model.OrderItem::lineTotal).reduce(BigDecimal.ZERO, BigDecimal::add);
+                lines = reviewed == null ? java.util.List.of() : reviewed.items().stream()
+                        .map(hu.due.rewear.model.OrderItem::lineTotal).toList();
             } else if (totalOnly.isSelected()) {
-                try { net = CurrencyCode.parseAmount(totalNet.getText()); }
-                catch (IllegalArgumentException ex) { net = BigDecimal.ZERO; }
+                try { lines = java.util.List.of(CurrencyCode.parseAmount(totalNet.getText())); }
+                catch (IllegalArgumentException ex) { lines = java.util.List.of(); }
             } else {
-                net = manualLines.previewNet(places);
+                lines = manualLines.previewLines(kept);
             }
-            net = CurrencyDef.roundForScale(net, places);
             TaxType tax = selectedTax();
             BigDecimal rate = tax == null ? BigDecimal.ZERO : tax.ratePercent();
-            BigDecimal vat = CurrencyDef.roundForScale(net.multiply(rate)
-                    .divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP), places);
+            BigDecimal net = BigDecimal.ZERO;
+            BigDecimal vat = BigDecimal.ZERO;
+            for (BigDecimal line : lines) {
+                BigDecimal lineNet = CurrencyDef.roundForScale(line, kept);
+                net = net.add(lineNet);
+                vat = vat.add(CurrencyDef.lineVat(lineNet, rate));
+            }
             totals.setText(i18n.t("invoice.net_amount") + "  " + CurrencyDef.formatAmount(net, currency, places)
                     + "  |  " + i18n.t("invoice.vat") + " (" + FormatUtil.stripZeros(rate) + "%)  "
                     + CurrencyDef.formatAmount(vat, currency, places) + "  |  "

@@ -54,7 +54,27 @@ public record CurrencyDef(
         return safe.setScale(Math.max(0, decimals), RoundingMode.HALF_UP);
     }
 
-    public static String formatNumeric(BigDecimal amount, int decimals) {
+    /**
+     * The places an invoice amount is kept to: at least two, also in a currency that is usually written
+     * without them, because rounding each line to whole units changes the VAT.
+     */
+    public static int invoicePlaces(int decimals) {
+        return Math.max(2, decimals);
+    }
+
+    /** The VAT of one invoice line. An invoice's VAT is the sum of these. */
+    public static BigDecimal lineVat(BigDecimal net, BigDecimal ratePercent) {
+        return net.multiply(ratePercent).movePointLeft(2).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /** A currency written without decimals still shows them when leaving them out would change the amount. */
+    public static int shownPlaces(BigDecimal amount, int decimals) {
+        boolean fraction = amount != null && amount.setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().scale() > 0;
+        return decimals <= 0 && fraction ? 2 : decimals;
+    }
+
+    public static String formatNumeric(BigDecimal amount, int currencyDecimals) {
+        int decimals = shownPlaces(amount, currencyDecimals);
         BigDecimal rounded = roundForScale(amount, decimals);
         DecimalFormatSymbols sym = new DecimalFormatSymbols(Locale.US);
         sym.setGroupingSeparator(' ');
@@ -73,7 +93,7 @@ public record CurrencyDef(
     }
 
     public static String formatSignedAmount(BigDecimal amount, String currencyCode, int decimals) {
-        BigDecimal rounded = roundForScale(amount, decimals);
+        BigDecimal rounded = roundForScale(amount, shownPlaces(amount, decimals));
         String prefix = rounded.signum() > 0 ? "+" : "";
         String code = (currencyCode == null || currencyCode.isBlank()) ? "EUR" : currencyCode.trim().toUpperCase(Locale.ROOT);
         return prefix + formatNumeric(rounded, decimals) + " " + code;

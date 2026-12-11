@@ -67,8 +67,7 @@ public final class PartnerStatementService {
                         ? decByCur.getOrDefault(cur, CurrencyDef.defaultDecimalsFor(cur))
                         : CurrencyDef.defaultDecimalsFor(cur);
                 MutableAging m = acc.computeIfAbsent(cur, k -> new MutableAging(k, dec));
-                BigDecimal amt = CurrencyDef.roundForScale(
-                        inv.grossAmount() != null ? inv.grossAmount() : BigDecimal.ZERO, dec);
+                BigDecimal amt = inv.grossAmount() != null ? inv.grossAmount() : BigDecimal.ZERO;
                 m.totalBilled = m.totalBilled.add(amt);
 
                 if (inv.status() == InvoiceStatus.PAID) {
@@ -94,13 +93,13 @@ public final class PartnerStatementService {
         for (MutableAging m : acc.values()) {
             result.put(m.currency, new PartnerAgingStatement.CurrencyAging(
                     m.currency, m.decimals,
-                    CurrencyDef.roundForScale(m.totalBilled, m.decimals),
-                    CurrencyDef.roundForScale(m.totalPaid, m.decimals),
-                    CurrencyDef.roundForScale(m.currentNotDue, m.decimals),
-                    CurrencyDef.roundForScale(m.overdue1to30, m.decimals),
-                    CurrencyDef.roundForScale(m.overdue31to60, m.decimals),
-                    CurrencyDef.roundForScale(m.overdue60Plus, m.decimals),
-                    CurrencyDef.roundForScale(m.totalOpen, m.decimals),
+                    CurrencyDef.roundForScale(m.totalBilled, CurrencyDef.shownPlaces(m.totalBilled, m.decimals)),
+                    CurrencyDef.roundForScale(m.totalPaid, CurrencyDef.shownPlaces(m.totalPaid, m.decimals)),
+                    CurrencyDef.roundForScale(m.currentNotDue, CurrencyDef.shownPlaces(m.currentNotDue, m.decimals)),
+                    CurrencyDef.roundForScale(m.overdue1to30, CurrencyDef.shownPlaces(m.overdue1to30, m.decimals)),
+                    CurrencyDef.roundForScale(m.overdue31to60, CurrencyDef.shownPlaces(m.overdue31to60, m.decimals)),
+                    CurrencyDef.roundForScale(m.overdue60Plus, CurrencyDef.shownPlaces(m.overdue60Plus, m.decimals)),
+                    CurrencyDef.roundForScale(m.totalOpen, CurrencyDef.shownPlaces(m.totalOpen, m.decimals)),
                     m.openCount
             ));
         }

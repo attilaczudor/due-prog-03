@@ -6,6 +6,7 @@ import hu.due.rewear.dao.NavReportDao;
 import hu.due.rewear.dao.SettingsDao;
 import hu.due.rewear.i18n.UserFacingException;
 import hu.due.rewear.model.CompanyProfile;
+import hu.due.rewear.model.CurrencyDef;
 import hu.due.rewear.model.Invoice;
 import hu.due.rewear.model.InvoiceDirection;
 import hu.due.rewear.model.InvoiceItem;
@@ -34,6 +35,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -553,6 +555,8 @@ public final class NavReportingService implements InvoiceReportingHook {
             NavSettings navSettings = settings.getNavSettings();
             Exemption exemption = exemptionFor(conn, invoice.effectiveTaxTypeCode());
             ReportableInvoice.Reference reference = null;
+            // A cancellation concerns the supply the original invoice was for.
+            Invoice supplied = invoice;
             if (report.operation() == NavOperation.STORNO || report.operation() == NavOperation.MODIFY) {
                 Long originalId = invoices.findCreditForInvoiceId(conn, invoice.id());
                 Invoice original = originalId == null ? null : invoices.findById(conn, originalId).orElse(null);
@@ -564,14 +568,17 @@ public final class NavReportingService implements InvoiceReportingHook {
                 reference = new ReportableInvoice.Reference(original.invoiceNumber(),
                         reports.countAmendments(conn, originalId),
                         invoices.findItemsByInvoiceId(conn, originalId).size());
+                supplied = original;
             }
-            return build(invoice, items, company, navSettings, exemption, report.operation(), reference);
+            return build(invoice, items, company, navSettings, exemption, report.operation(), reference,
+                    invoices.supplyDate(conn, supplied));
         });
     }
 
     private static ReportableInvoice build(Invoice invoice, List<InvoiceItem> items, CompanyProfile company,
                                            NavSettings navSettings, Exemption exemption,
-                                           NavOperation operation, ReportableInvoice.Reference reference) {
+                                           NavOperation operation, ReportableInvoice.Reference reference,
+                                           LocalDate supplyDate) {
         BigDecimal rate = exchangeRate(invoice);
         // A cancellation takes back what the original stated, so it reports the same lines with their signs turned.
         BigDecimal sign = operation == NavOperation.STORNO ? BigDecimal.ONE.negate() : BigDecimal.ONE;
@@ -579,7 +586,7 @@ public final class NavReportingService implements InvoiceReportingHook {
         int number = 1;
         for (InvoiceItem item : items) {
             BigDecimal net = item.lineNet();
-            BigDecimal vat = net.multiply(invoice.vatRate()).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
+            BigDecimal vat = CurrencyDef.lineVat(net, invoice.vatRate());
             lines.add(new ReportableInvoice.Line(
                     number++, item.description(), item.quantity().multiply(sign), unitOfMeasure(item.unit()),
                     item.unitPrice(), invoice.vatRate(), exemption.code(), exemption.reason(),
@@ -591,8 +598,9 @@ public final class NavReportingService implements InvoiceReportingHook {
                 operation,
                 invoice.invoiceNumber(),
                 invoice.issueDate(),
-                invoice.issueDate(),
-                invoice.paidDate(),
+                supplyDate,
+                // NAV's paymentDate is the deadline for payment, not the day it was paid.
+                invoice.dueDate(),
                 supplier(company, navSettings),
                 customer(invoice),
                 vatStatus(invoice),

@@ -113,10 +113,13 @@ public final class CsvExportService {
                         inv.paidDate() != null ? inv.paidDate().toString() : "",
                         cur,
                         inv.effectiveTaxTypeCode(),
-                        hu.due.rewear.model.CurrencyDef.roundForScale(inv.netAmount(), dec).toPlainString(),
+                        hu.due.rewear.model.CurrencyDef.roundForScale(inv.netAmount(),
+                                hu.due.rewear.model.CurrencyDef.shownPlaces(inv.netAmount(), dec)).toPlainString(),
                         inv.vatRate().toPlainString(),
-                        hu.due.rewear.model.CurrencyDef.roundForScale(inv.vatAmount(), dec).toPlainString(),
-                        hu.due.rewear.model.CurrencyDef.roundForScale(inv.grossAmount(), dec).toPlainString()
+                        hu.due.rewear.model.CurrencyDef.roundForScale(inv.vatAmount(),
+                                hu.due.rewear.model.CurrencyDef.shownPlaces(inv.vatAmount(), dec)).toPlainString(),
+                        hu.due.rewear.model.CurrencyDef.roundForScale(inv.grossAmount(),
+                                hu.due.rewear.model.CurrencyDef.shownPlaces(inv.grossAmount(), dec)).toPlainString()
                 ));
             }
         }
