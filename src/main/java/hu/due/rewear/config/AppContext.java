@@ -61,6 +61,7 @@ import hu.due.rewear.service.LabelPdfExporter;
 import hu.due.rewear.service.NotificationService;
 import hu.due.rewear.service.OnboardingService;
 import hu.due.rewear.service.PickListPdfExporter;
+import hu.due.rewear.service.RunSheetPdfExporter;
 import hu.due.rewear.service.PickListService;
 import hu.due.rewear.service.RotaService;
 import hu.due.rewear.service.StocktakeService;
@@ -177,6 +178,7 @@ public final class AppContext {
     private final RotaService rotaService;
     private final StocktakeService stocktakeService;
     private final PickListPdfExporter pickListPdfExporter;
+    private final RunSheetPdfExporter runSheetPdfExporter;
 
     public AppContext() {
         this(new DatabaseManager(), new AppPreferences(), I18nManager.getInstance());
@@ -311,6 +313,7 @@ public final class AppContext {
         this.rotaService = new RotaService(databaseManager, session, userDao);
         this.stocktakeService = new StocktakeService(databaseManager, session, packageDao, movementDao);
         this.pickListPdfExporter = new PickListPdfExporter(i18n);
+        this.runSheetPdfExporter = new RunSheetPdfExporter(i18n);
         this.inventoryService.setNotificationService(notificationService);
         this.orderService.setNotificationService(notificationService);
         this.transportService.setNotificationService(notificationService);
@@ -353,7 +356,7 @@ public final class AppContext {
         // The work list is built last because it reads from most of the floor: the stoppage log, the
         // handover record and the yield baseline all have to exist before a role can be told about them.
         this.todoService = new TodoService(session, todoDao, transportService, packageDao, locationDao, orderDao,
-                invoiceDao, workListDao, downtimeDao, handoverDao, gradeYieldDao);
+                invoiceDao, workListDao, downtimeDao, handoverDao, gradeYieldDao, databaseManager, new CollectionDao());
 
         runDateSensitiveStartupStep(invoiceService::syncOverdueStatuses);
         // An issue left open for two days goes up a tier on its own, so that the person who raised it does
@@ -650,6 +653,10 @@ public final class AppContext {
 
     public PickListPdfExporter getPickListPdfExporter() {
         return pickListPdfExporter;
+    }
+
+    public RunSheetPdfExporter getRunSheetPdfExporter() {
+        return runSheetPdfExporter;
     }
 
     public StocktakeService getStocktakeService() {

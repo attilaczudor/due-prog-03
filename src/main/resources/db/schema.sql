@@ -207,6 +207,45 @@ CREATE TABLE IF NOT EXISTS collection_containers (
     CHECK ((latitude IS NULL) = (longitude IS NULL))
 );
 
+-- A collection run: one van's round on one day, its stops, and any cash paid for material on the way.
+CREATE TABLE IF NOT EXISTS collection_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_day TEXT NOT NULL,
+    driver_id INTEGER NOT NULL REFERENCES users(id),
+    van_id INTEGER NOT NULL REFERENCES collection_vans(id),
+    state TEXT NOT NULL DEFAULT 'PLANNED'
+        CHECK (state IN ('PLANNED', 'OUT', 'RETURNED', 'RECEIVED', 'CANCELLED')),
+    departed_at TEXT,
+    returned_at TEXT,
+    distance_km TEXT CHECK (distance_km IS NULL OR (distance_km NOT GLOB '*[^0-9.]*' AND distance_km NOT GLOB '*.*.*')),
+    note TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS collection_stops (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id INTEGER NOT NULL REFERENCES collection_runs(id) ON DELETE CASCADE,
+    container_id INTEGER NOT NULL REFERENCES collection_containers(id),
+    stop_order INTEGER NOT NULL,
+    outcome TEXT CHECK (outcome IS NULL OR outcome IN ('EMPTIED', 'EMPTY', 'OVERFLOWING', 'DAMAGED', 'NO_ACCESS')),
+    bags INTEGER CHECK (bags IS NULL OR bags >= 0),
+    marked_at TEXT,
+    note TEXT,
+    UNIQUE (run_id, container_id)
+);
+
+CREATE TABLE IF NOT EXISTS collection_run_payments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    stop_id INTEGER NOT NULL REFERENCES collection_stops(id) ON DELETE CASCADE,
+    paid_amount TEXT NOT NULL
+        CHECK (paid_amount <> '' AND paid_amount NOT GLOB '*[^0-9.-]*' AND paid_amount NOT GLOB '*.*.*'),
+    currency TEXT NOT NULL,
+    paid_to TEXT NOT NULL,
+    receipt_number TEXT,
+    created_at TEXT NOT NULL
+);
+
 -- 10. Customer Orders
 CREATE TABLE IF NOT EXISTS orders (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -500,6 +539,9 @@ CREATE INDEX IF NOT EXISTS idx_invoices_direction ON invoices(direction);
 CREATE INDEX IF NOT EXISTS idx_invoices_status ON invoices(status);
 CREATE INDEX IF NOT EXISTS idx_invoices_order ON invoices(order_id);
 CREATE INDEX IF NOT EXISTS idx_collection_containers_driver ON collection_containers(driver_id);
+CREATE INDEX IF NOT EXISTS idx_collection_runs_driver ON collection_runs(driver_id, run_day);
+CREATE INDEX IF NOT EXISTS idx_collection_stops_run ON collection_stops(run_id, stop_order);
+CREATE INDEX IF NOT EXISTS idx_collection_run_payments_stop ON collection_run_payments(stop_id);
 CREATE INDEX IF NOT EXISTS idx_vat_checks_number ON vat_checks(vat_number, checked_at);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_invoices_single_credit_note ON invoices(credit_for_invoice_id)
     WHERE category = 'CREDIT_NOTE' AND credit_for_invoice_id IS NOT NULL;
