@@ -3,9 +3,11 @@ package hu.due.rewear.ui;
 import hu.due.rewear.config.AppContext;
 import hu.due.rewear.i18n.I18nManager;
 import hu.due.rewear.model.CollectionContainer;
+import hu.due.rewear.model.CollectionRun;
 import hu.due.rewear.model.User;
 import hu.due.rewear.model.Van;
 import hu.due.rewear.service.CollectionService;
+import hu.due.rewear.util.BusinessClock;
 import hu.due.rewear.util.FormatUtil;
 
 import javax.swing.BorderFactory;
@@ -21,6 +23,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
+import javax.swing.SwingUtilities;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.DefaultTableModel;
 import java.awt.BorderLayout;
@@ -34,10 +37,16 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
-/** Street containers and vans. A collection driver sees only the containers that are theirs. */
+/** Street containers, vans and daily collection runs. A collection driver sees only what is theirs. */
 public final class CollectionView extends JPanel implements NavigableView {
 
+    private enum Tab { CONTAINERS, VANS, RUNS }
+
     private record DriverOption(Long id, String label) {
+        @Override public String toString() { return label; }
+    }
+
+    private record VanOption(long id, String label) {
         @Override public String toString() { return label; }
     }
 
@@ -46,16 +55,20 @@ public final class CollectionView extends JPanel implements NavigableView {
 
     private final JButton containersTab = new JButton();
     private final JButton vansTab = new JButton();
+    private final JButton runsTab = new JButton();
     private final JButton addBtn = new JButton();
     private final JButton editBtn = new JButton();
     private final JButton importBtn = new JButton();
+    private final JButton planBtn = new JButton();
+    private final JButton openBtn = new JButton();
     private final JLabel hint = new JLabel();
     private final DefaultTableModel model = BrutalistStyle.nonEditableTableModel();
     private final JTable table = new JTable(model);
 
-    private boolean showingVans;
+    private Tab tab = Tab.CONTAINERS;
     private List<CollectionContainer> containers = List.of();
     private List<Van> vans = List.of();
+    private List<CollectionRun> runs = List.of();
 
     public CollectionView(AppContext ctx) {
         this.ctx = ctx;
@@ -64,22 +77,28 @@ public final class CollectionView extends JPanel implements NavigableView {
         setLayout(new BorderLayout(0, 10));
         setBorder(BorderFactory.createEmptyBorder(16, 20, 16, 20));
 
+        JPanel toolbar = new JPanel(new WrapLayout(FlowLayout.LEFT, 8, 4));
         if (manages) {
-            JPanel toolbar = new JPanel(new WrapLayout(FlowLayout.LEFT, 8, 4));
             toolbar.add(addBtn);
             toolbar.add(editBtn);
             toolbar.add(importBtn);
-            toolbar.add(new JLabel("   |   "));
-            toolbar.add(containersTab);
-            toolbar.add(vansTab);
-            add(toolbar, BorderLayout.NORTH);
+            toolbar.add(planBtn);
         }
+        toolbar.add(openBtn);
+        toolbar.add(new JLabel("   |   "));
+        toolbar.add(containersTab);
+        if (manages) {
+            toolbar.add(vansTab);
+        }
+        toolbar.add(runsTab);
+        add(toolbar, BorderLayout.NORTH);
+
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         add(new JScrollPane(table), BorderLayout.CENTER);
         add(hint, BorderLayout.SOUTH);
 
         addBtn.addActionListener(e -> {
-            if (showingVans) {
+            if (tab == Tab.VANS) {
                 openVanDialog(null);
             } else {
                 openContainerDialog(null);
@@ -87,13 +106,23 @@ public final class CollectionView extends JPanel implements NavigableView {
         });
         editBtn.addActionListener(e -> editSelected());
         importBtn.addActionListener(e -> importAddressList());
-        containersTab.addActionListener(e -> showList(false));
-        vansTab.addActionListener(e -> showList(true));
+        planBtn.addActionListener(e -> planRun());
+        openBtn.addActionListener(e -> openSelectedRun());
+        containersTab.addActionListener(e -> showTab(Tab.CONTAINERS));
+        vansTab.addActionListener(e -> showTab(Tab.VANS));
+        runsTab.addActionListener(e -> showTab(Tab.RUNS));
+        table.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override public void mouseClicked(java.awt.event.MouseEvent e) {
+                if (e.getClickCount() == 2 && tab == Tab.RUNS) {
+                    openSelectedRun();
+                }
+            }
+        });
         applyTranslations();
     }
 
-    private void showList(boolean vanList) {
-        showingVans = vanList;
+    private void showTab(Tab which) {
+        tab = which;
         applyTranslations();
     }
 
@@ -102,10 +131,56 @@ public final class CollectionView extends JPanel implements NavigableView {
         if (row < 0) {
             return;
         }
-        if (showingVans) {
+        if (tab == Tab.VANS) {
             openVanDialog(vans.get(row));
-        } else {
+        } else if (tab == Tab.CONTAINERS) {
             openContainerDialog(containers.get(row));
+        }
+    }
+
+    private void openSelectedRun() {
+        if (tab != Tab.RUNS) {
+            return;
+        }
+        int row = TableSorting.selectedModelRow(table);
+        if (row < 0 || row >= runs.size()) {
+            return;
+        }
+        RunDetailDialog.showDialog(SwingUtilities.getWindowAncestor(this), ctx, runs.get(row).id());
+        refreshData();
+    }
+
+    private void planRun() {
+        I18nManager i18n = ctx.getI18n();
+        CollectionService service = ctx.getCollectionService();
+        List<User> drivers = service.drivers();
+        List<Van> activeVans = service.activeVans();
+        if (drivers.isEmpty() || activeVans.isEmpty()) {
+            JOptionPane.showMessageDialog(this, i18n.t("run.need_driver_and_van"),
+                    i18n.t("common.warning"), JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        JComboBox<DriverOption> driver = new JComboBox<>();
+        for (User user : drivers) {
+            driver.addItem(new DriverOption(user.id(), user.fullName() + " (" + user.username() + ")"));
+        }
+        JComboBox<VanOption> van = new JComboBox<>();
+        for (Van v : activeVans) {
+            van.addItem(new VanOption(v.id(), v.plate() + " — " + v.name()));
+        }
+        JTextField day = new JTextField(BusinessClock.today().toString(), 12);
+
+        JPanel form = new JPanel(new GridBagLayout());
+        GridBagConstraints gbc = formConstraints();
+        int r = 0;
+        BrutalistStyle.addFormRow(form, gbc, r++, i18n.t("collection.driver") + " *", driver);
+        BrutalistStyle.addFormRow(form, gbc, r++, i18n.t("collection.van_name") + " *", van);
+        BrutalistStyle.addFormRow(form, gbc, r++, i18n.t("collection.day") + " *", day);
+
+        if (UiFormDialog.run(this, form, i18n.t("run.plan_title"), i18n, () -> service.planRun(
+                ((DriverOption) driver.getSelectedItem()).id(),
+                ((VanOption) van.getSelectedItem()).id(), UiParse.date(day, i18n)))) {
+            refreshData();
         }
     }
 
@@ -235,25 +310,37 @@ public final class CollectionView extends JPanel implements NavigableView {
     public void refreshData() {
         I18nManager i18n = ctx.getI18n();
         model.setRowCount(0);
-        if (showingVans) {
-            vans = ctx.getCollectionService().vans();
-            for (Van van : vans) {
-                model.addRow(new Object[]{van.plate(), van.name(), van.payloadKg(), yesNo(van.active())});
+        switch (tab) {
+            case VANS -> {
+                vans = ctx.getCollectionService().vans();
+                for (Van van : vans) {
+                    model.addRow(new Object[]{van.plate(), van.name(), van.payloadKg(), yesNo(van.active())});
+                }
             }
-            return;
-        }
-        containers = ctx.getCollectionService().containers();
-        for (CollectionContainer container : containers) {
-            String position = container.latitude() == null ? ""
-                    : container.latitude().toPlainString() + ", " + container.longitude().toPlainString();
-            model.addRow(new Object[]{
-                    container.code(),
-                    container.address(),
-                    container.driverName() == null ? i18n.t("collection.no_driver") : container.driverName(),
-                    position,
-                    FormatUtil.safe(container.note()),
-                    yesNo(container.active())
-            });
+            case RUNS -> {
+                runs = ctx.getCollectionService().runs();
+                for (CollectionRun run : runs) {
+                    model.addRow(new Object[]{
+                            run.day(), run.driverName(), run.vanPlate(),
+                            i18n.t("run.state." + run.state().name()),
+                            run.marked() + " / " + run.stops()});
+                }
+            }
+            case CONTAINERS -> {
+                containers = ctx.getCollectionService().containers();
+                for (CollectionContainer container : containers) {
+                    String position = container.latitude() == null ? ""
+                            : container.latitude().toPlainString() + ", " + container.longitude().toPlainString();
+                    model.addRow(new Object[]{
+                            container.code(),
+                            container.address(),
+                            container.driverName() == null ? i18n.t("collection.no_driver") : container.driverName(),
+                            position,
+                            FormatUtil.safe(container.note()),
+                            yesNo(container.active())
+                    });
+                }
+            }
         }
     }
 
@@ -268,16 +355,28 @@ public final class CollectionView extends JPanel implements NavigableView {
         editBtn.setText(i18n.t("common.edit").toUpperCase(Locale.ROOT));
         importBtn.setText(i18n.t("collection.import").toUpperCase(Locale.ROOT));
         importBtn.setToolTipText(i18n.t("collection.import_hint"));
-        importBtn.setVisible(!showingVans);
+        planBtn.setText(i18n.t("run.plan").toUpperCase(Locale.ROOT));
+        openBtn.setText(i18n.t("run.open").toUpperCase(Locale.ROOT));
         containersTab.setText(i18n.t("collection.containers").toUpperCase(Locale.ROOT));
         vansTab.setText(i18n.t("collection.vans").toUpperCase(Locale.ROOT));
-        hint.setText(i18n.t(manages ? "collection.import_hint" : "collection.mine"));
-        hint.setVisible(!showingVans);
+        runsTab.setText(i18n.t("collection.runs").toUpperCase(Locale.ROOT));
 
-        String[] columns = showingVans
-                ? new String[]{"collection.plate", "collection.van_name", "collection.payload", "collection.in_use"}
-                : new String[]{"collection.code", "collection.address", "collection.driver", "collection.position",
-                        "collection.note", "collection.in_use"};
+        addBtn.setVisible(manages && tab != Tab.RUNS);
+        editBtn.setVisible(manages && tab != Tab.RUNS);
+        importBtn.setVisible(manages && tab == Tab.CONTAINERS);
+        planBtn.setVisible(manages && tab == Tab.RUNS);
+        openBtn.setVisible(tab == Tab.RUNS);
+        hint.setVisible(tab == Tab.CONTAINERS);
+        hint.setText(i18n.t(manages ? "collection.import_hint" : "collection.mine"));
+
+        String[] columns = switch (tab) {
+            case VANS -> new String[]{"collection.plate", "collection.van_name", "collection.payload",
+                    "collection.in_use"};
+            case RUNS -> new String[]{"collection.day", "collection.driver", "collection.van_name",
+                    "run.state", "run.progress"};
+            case CONTAINERS -> new String[]{"collection.code", "collection.address", "collection.driver",
+                    "collection.position", "collection.note", "collection.in_use"};
+        };
         Object[] headings = new Object[columns.length];
         for (int i = 0; i < columns.length; i++) {
             headings[i] = i18n.t(columns[i]).toUpperCase(Locale.ROOT);
@@ -285,7 +384,7 @@ public final class CollectionView extends JPanel implements NavigableView {
         model.setRowCount(0);
         model.setColumnIdentifiers(headings);
         BrutalistStyle.styleTable(table);
-        if (!showingVans) {
+        if (tab == Tab.CONTAINERS) {
             // The address is what the driver reads, so it gets the room.
             int[] widths = {100, 380, 140, 160, 130, 120};
             for (int i = 0; i < widths.length; i++) {
@@ -299,13 +398,12 @@ public final class CollectionView extends JPanel implements NavigableView {
     @Override
     public void applyTheme() {
         BrutalistStyle.stylePrimaryButton(addBtn);
-        BrutalistStyle.styleSecondaryButtons(editBtn, importBtn);
-        if (showingVans) {
-            BrutalistStyle.stylePrimaryButton(vansTab);
-            BrutalistStyle.styleSecondaryButtons(containersTab);
-        } else {
-            BrutalistStyle.stylePrimaryButton(containersTab);
-            BrutalistStyle.styleSecondaryButtons(vansTab);
+        BrutalistStyle.styleSecondaryButtons(editBtn, importBtn, planBtn, openBtn);
+        BrutalistStyle.styleSecondaryButtons(containersTab, vansTab, runsTab);
+        switch (tab) {
+            case VANS -> BrutalistStyle.stylePrimaryButton(vansTab);
+            case RUNS -> BrutalistStyle.stylePrimaryButton(runsTab);
+            case CONTAINERS -> BrutalistStyle.stylePrimaryButton(containersTab);
         }
     }
 

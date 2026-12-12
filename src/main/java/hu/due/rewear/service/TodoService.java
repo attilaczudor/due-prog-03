@@ -1,5 +1,8 @@
 package hu.due.rewear.service;
 
+import hu.due.rewear.config.DatabaseManager;
+import hu.due.rewear.dao.CollectionDao;
+import hu.due.rewear.dao.DaoException;
 import hu.due.rewear.dao.DowntimeDao;
 import hu.due.rewear.dao.GradeYieldDao;
 import hu.due.rewear.dao.InventoryPackageDao;
@@ -10,6 +13,7 @@ import hu.due.rewear.dao.TodoDao;
 import hu.due.rewear.dao.WarehouseLocationDao;
 import hu.due.rewear.dao.WorkListDao;
 import hu.due.rewear.i18n.I18nManager;
+import hu.due.rewear.model.CollectionRun;
 import hu.due.rewear.model.DowntimeEvent;
 import hu.due.rewear.model.HandoverIssue;
 import hu.due.rewear.model.InventoryPackage;
@@ -17,6 +21,7 @@ import hu.due.rewear.model.Invoice;
 import hu.due.rewear.model.Order;
 import hu.due.rewear.model.PersonalTodo;
 import hu.due.rewear.model.RoleCode;
+import hu.due.rewear.model.RunState;
 import hu.due.rewear.model.ShiftHandover;
 import hu.due.rewear.model.SystemTodoItem;
 import hu.due.rewear.model.User;
@@ -24,6 +29,9 @@ import hu.due.rewear.model.WarehouseLocation;
 import hu.due.rewear.ui.MainFrame;
 import hu.due.rewear.util.BusinessClock;
 import hu.due.rewear.util.FormatUtil;
+
+import java.sql.Connection;
+import java.sql.SQLException;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -68,6 +76,8 @@ public final class TodoService {
     private final DowntimeDao downtimeDao;
     private final ShiftHandoverDao handoverDao;
     private final GradeYieldDao yieldDao;
+    private final DatabaseManager db;
+    private final CollectionDao collectionDao;
 
     public TodoService(SessionContext session, TodoDao todoDao,
                        TransportService transportService,
@@ -78,7 +88,9 @@ public final class TodoService {
                        WorkListDao workList,
                        DowntimeDao downtimeDao,
                        ShiftHandoverDao handoverDao,
-                       GradeYieldDao yieldDao) {
+                       GradeYieldDao yieldDao,
+                       DatabaseManager db,
+                       CollectionDao collectionDao) {
         this.session = session;
         this.todoDao = todoDao;
         this.transportService = transportService;
@@ -90,6 +102,8 @@ public final class TodoService {
         this.downtimeDao = downtimeDao;
         this.handoverDao = handoverDao;
         this.yieldDao = yieldDao;
+        this.db = db;
+        this.collectionDao = collectionDao;
     }
 
     /** Builds a prioritized, logically ordered list of live system tasks tailored to {@code user.roleCode()}. */
@@ -113,16 +127,61 @@ public final class TodoService {
             appendOwnBenchTodos(user, items, i18n);
         } else if (role == RoleCode.HR_PAYROLL) {
             appendPayrollTodos(items, i18n);
+        } else if (role == RoleCode.COLLECTION_DRIVER) {
+            appendCollectionDriverTodos(user, items, i18n);
         } else if (role.runsProduction()) {
             if (RoleCode.MANAGEMENT.contains(role)) {
                 appendManagementTodos(items, i18n);
                 appendForkliftBacklogSummary(items, i18n);
+                appendCollectionManagementTodos(items, i18n);
             }
             appendFloorLeadTodos(user, items, i18n);
         }
 
         items.sort(Comparator.comparingInt(SystemTodoItem::priorityRank));
         return items;
+    }
+
+    private void appendCollectionDriverTodos(User driver, List<SystemTodoItem> items, I18nManager i18n) {
+        for (CollectionRun run : driverRuns(driver.id())) {
+            if (run.state() == RunState.PLANNED || run.state() == RunState.OUT) {
+                boolean out = run.state() == RunState.OUT;
+                items.add(new SystemTodoItem(
+                        "run:" + run.id(), out ? 1 : 2, out ? "P1" : "P2",
+                        i18n.t("todo.cat.collection"),
+                        i18n.t("todo.sys.my_run", run.day().toString(), run.marked(), run.stops()),
+                        i18n.t("run.state." + run.state().name()),
+                        MainFrame.VIEW_COLLECTION));
+            }
+        }
+    }
+
+    private void appendCollectionManagementTodos(List<SystemTodoItem> items, I18nManager i18n) {
+        for (CollectionRun run : allRuns()) {
+            if (run.state() == RunState.RETURNED) {
+                items.add(new SystemTodoItem(
+                        "run:" + run.id(), 2, "P2", i18n.t("todo.cat.collection"),
+                        i18n.t("todo.sys.run_returned", run.day().toString(), run.driverName()),
+                        i18n.t("todo.sys.run_returned_detail"),
+                        MainFrame.VIEW_COLLECTION));
+            }
+        }
+    }
+
+    private List<CollectionRun> driverRuns(long driverId) {
+        try (Connection conn = db.getConnection()) {
+            return collectionDao.runsOf(conn, driverId);
+        } catch (SQLException e) {
+            throw new DaoException("Failed to read the driver's runs", e);
+        }
+    }
+
+    private List<CollectionRun> allRuns() {
+        try (Connection conn = db.getConnection()) {
+            return collectionDao.runs(conn);
+        } catch (SQLException e) {
+            throw new DaoException("Failed to read the collection runs", e);
+        }
     }
 
     private void appendForkliftTodos(User driver, List<SystemTodoItem> items, I18nManager i18n) {

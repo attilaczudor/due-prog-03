@@ -1564,5 +1564,62 @@ error.collection.import_duplicate,Line {0}: this number appears twice. Nothing w
 error.collection.import_position,Line {0}: the map position is not valid. Nothing was imported.,{0}. sor: a térképi pozíció hibás. Semmi nem került be.
 error.collection.import_driver,Line {0}: there is no active collection driver with that username. Nothing was imported.,{0}. sor: nincs ilyen felhasználónevű aktív begyűjtő sofőr. Semmi nem került be.
 collection.in_use,In use,Használatban
+collection.day,Day,Nap
+collection.runs,Runs,Körök
+run.state,State,Állapot
+run.progress,Marked,Jelölve
+run.plan,Plan run,Kör tervezése
+run.plan_title,Plan a collection run,Begyűjtő kör tervezése
+run.open,Open,Megnyitás
+run.start,Start run,Kör indítása
+run.start_confirm,Start this run? The driver sets out.,Elindítja a kört? A sofőr útnak indul.
+run.finish,Finish run,Kör lezárása
+run.cancel,Cancel run,Kör törlése
+run.cancel_confirm,Cancel this planned run?,Törli ezt a tervezett kört?
+run.mark_stop,Mark stop,Megálló rögzítése
+run.add_payment,Add payment,Fizetés rögzítése
+run.print,Print run sheet,Menetlevél nyomtatása
+run.payments,Payments,Kifizetések
+run.distance,Distance (km),Táv (km)
+run.departed,Departed,Indulás
+run.returned,Returned,Érkezés
+run.pick_stop,Choose a stop first.,Előbb válasszon megállót.
+run.need_driver_and_van,Add an active driver and van before planning a run.,Kör tervezése előtt vegyen fel aktív sofőrt és furgont.
+run.state.PLANNED,Planned,Tervezett
+run.state.OUT,On the road,Úton
+run.state.RETURNED,Returned,Visszaért
+run.state.RECEIVED,Received,Bevételezve
+run.state.CANCELLED,Cancelled,Törölve
+stop.outcome,Outcome,Eredmény
+stop.outcome.EMPTIED,Emptied,Ürítve
+stop.outcome.EMPTY,Was empty,Üres volt
+stop.outcome.OVERFLOWING,Overflowing,Túltelt
+stop.outcome.DAMAGED,Damaged,Sérült
+stop.outcome.NO_ACCESS,No access,Nem fért hozzá
+runsheet.title,Collection run sheet,Begyűjtő menetlevél
+runsheet.outcome,Outcome,Eredmény
+runsheet.bags,Bags,Zsák
+runsheet.pay,Payment,Fizetés
+runsheet.key,Outcome: emptied / empty / overflowing / damaged / no access,Eredmény: ürítve / üres / túltelt / sérült / nem fért hozzá
+payment.amount,Amount,Összeg
+payment.currency,Currency,Pénznem
+payment.paid_to,Paid to,Kinek
+payment.receipt,Receipt no.,Bizonylatszám
+common.time,Time,Idő
+todo.cat.collection,Collection,Begyűjtés
+todo.sys.my_run,Your collection run on {0} ({1}/{2} stops marked),Begyűjtő köre {0} napon ({1}/{2} megálló rögzítve)
+todo.sys.run_returned,Run returned: {0} — {1},Visszaért kör: {0} — {1}
+todo.sys.run_returned_detail,The van is back and waiting.,A furgon visszaért és vár.
+error.collection.run_gone,That run no longer exists.,Ez a kör már nem létezik.
+error.collection.run_open,The driver or the van already has a run on the road.,A sofőrnek vagy a furgonnak már van úton lévő köre.
+error.collection.run_state,The run is not in the right state for that.,A kör nincs ehhez megfelelő állapotban.
+error.collection.van_inactive,Choose an active van for the run.,Válasszon aktív furgont a körhöz.
+error.collection.no_containers,This driver has no containers to collect from yet.,Ennek a sofőrnek még nincs begyűjtendő konténere.
+error.collection.run_day,Choose the day for the run.,Válassza ki a kör napját.
+error.collection.outcome,"Choose what the driver found.","Válassza ki, mit talált a sofőr."
+error.collection.bags,The bag count cannot be negative.,A zsákok száma nem lehet negatív.
+error.collection.payment_amount,Enter the amount that was paid.,Adja meg a kifizetett összeget.
+error.collection.currency,"Use a three-letter currency code, such as HUF.","Háromjegyű pénznemkódot adjon meg, pl. HUF."
+error.collection.distance,The distance cannot be negative.,A táv nem lehet negatív.
 role.ACCOUNTANT,Accountant,Könyvelő
 error.read_only,This user type can look but not change.,"Ez a felhasználótípus megnézhet, de nem módosíthat."
