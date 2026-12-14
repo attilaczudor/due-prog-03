@@ -454,7 +454,56 @@ naplózza és jelzi. A fordítások a `translations.csv` fájlban vannak, nyelve
 A `BusinessClock` szerint 06:00 előtt a válogatás, csomagolás és állásidő az előző naphoz számít,
 így az éjszakai műszak egy munkanapként jelenik meg.
 
-## 9. Tesztelés
+## 9. Felhasználói felület
+
+A képernyőképek a demó munkaterületen, magyar nyelven, adminisztrátori fiókkal készültek
+(1400 × 900 képpont). A bal oldali sávban csak azok a modulok jelennek meg, amelyekhez a
+bejelentkezett szerepkörnek joga van; a számok a jelvények (nyitott teendők, értesítések).
+
+### 9.1 Első indítás
+
+Új telepítéskor a program megkérdezi, hogy saját céggel vagy a demó munkaterülettel induljon.
+Saját cégnél a rendszergazdai fiók adatai kötelezők, a szokásos törzsadatok és a kezdő polcrend
+igény szerint bekerülhetnek.
+
+![Első indítás: saját cég vagy demó munkaterület](img/01-telepites.png)
+
+### 9.2 Bejelentkezés
+
+Felhasználónév és jelszó; a nyelv a jobb felső sarokban váltható. A szerepkör szerinti gyors
+belépés gombjai csak a demó munkaterületen látszanak.
+
+![Bejelentkezés](img/02-bejelentkezes.png)
+
+### 9.3 Raktári áttekintés
+
+Napi mutatók (készlet, bevételezés, nyitott rendelések, állásidő, válogatás), készletsúly
+minőség és terméktípus szerint, valamint a legutóbbi készletmozgások.
+
+![Raktári áttekintés](img/03-attekintes.png)
+
+### 9.4 Raktári készlet
+
+Szűrhető csomaglista raktárhely, állapot, célcsoport, termék, minőség és csomagolás szerint;
+innen indítható az áthelyezés, a címke-újranyomtatás és a CSV-export.
+
+![Raktári készlet](img/04-keszlet.png)
+
+### 9.5 Számlák és pénzügyek
+
+Kimenő és bejövő számlák állapottal (kiállítva, fizetve), új számla, jóváírás és pénzügyi
+áttekintés.
+
+![Számlák és pénzügyi áttekintés](img/05-szamlak.png)
+
+### 9.6 Válogatás
+
+Alapanyag-bevételezés és -tételek, beszerzési tételek, válogatócsapatok, minőségi kihozatal,
+állásidő és napi célok.
+
+![Válogatás](img/06-valogatas.png)
+
+## 10. Tesztelés
 
 A tesztek JUnit 5-tel futnak (`./mvnw test`). Az adatbázist használó tesztek ideiglenes SQLite
 fájllal dolgoznak, így a valódi adatokat nem érintik. A felületi tesztek a Swing komponenseket
@@ -583,7 +632,7 @@ Csomagonként:
 | `BusinessClockTest` | 4 | `util` | segédosztályok |
 | `BusinessClockUsageTest` | 3 | `util` | segédosztályok |
 
-## 10. Fordítás és futtatás
+## 11. Fordítás és futtatás
 
 ```bash
 ./mvnw test                 # tesztek
