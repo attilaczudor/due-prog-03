@@ -120,7 +120,8 @@ folder is present, the architecture decisions (`docs/adr/`), the reports (`docs/
 
 macOS blocks scripts downloaded from the internet that are not signed by an Apple developer ("Apple could not verify
 run-mac.command"). Allow it once under System Settings → Privacy & Security → Open Anyway, or run
-`xattr -dr com.apple.quarantine <folder>`. A package built on the same Mac is not affected.
+`xattr -dr com.apple.quarantine <folder>`, or start it from Terminal with `bash run-mac.command` inside the folder
+(this also works when unzipping lost the execute permission). A package built on the same Mac is not affected.
 
 ---
 
