@@ -67,9 +67,12 @@ else
   echo "[export] WARNING: Javadoc could not be generated (it needs internet the first time); skipped."
 fi
 
-git archive --format=zip --prefix=due-prog-03-source/ -o "$OUT/due-prog-03-source.zip" HEAD
+# The full source code of the last commit, as a plain folder next to the jar.
+mkdir -p "$OUT/source"
+git archive --format=tar HEAD | tar -xf - -C "$OUT/source"
+chmod +x "$OUT/source/mvnw" "$OUT/source/run-linux.sh" "$OUT/source/run-mac.command" 2>/dev/null || true
 if [[ -n "$(git status --porcelain -- src pom.xml)" ]]; then
-  echo "[export] NOTE: src/ or pom.xml has uncommitted changes; the source zip holds the last commit only."
+  echo "[export] NOTE: src/ or pom.xml has uncommitted changes; source/ holds the last commit only."
 fi
 
 # Files made on this computer carry no download flag; clear any copied one anyway.

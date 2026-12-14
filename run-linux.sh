@@ -7,7 +7,7 @@ set -euo pipefail
 #   1. Finds Java 17 or newer. If there is none, downloads a portable Temurin JDK 17 into ./.runtime/jdk-17
 #      (nothing is installed system-wide).
 #   2. Finds due-prog-03.jar. If it is missing, or older than the source code next to it, builds it with the
-#      bundled Maven wrapper: from the project itself, or from due-prog-03-source.zip in an export folder.
+#      bundled Maven wrapper: from the project itself, or from the source/ folder of an export folder.
 #   3. Starts the application.
 # Later runs reuse what the first run set up.
 
@@ -111,7 +111,7 @@ need_jdk() {
   fi
 }
 
-# Where the source is: this folder (the project), or the source zip of an export folder.
+# Where the source is: this folder (the project), or the source/ folder (or source zip) of an export folder.
 SRC=""
 if [[ -f "$DIR/pom.xml" && -f "$DIR/mvnw" ]]; then
   SRC="$DIR"
@@ -133,13 +133,20 @@ JDK_HOME=""
 if [[ "$NEEDS_BUILD" == 1 ]]; then
   need_jdk
   if [[ -z "$SRC" ]]; then
-    [[ -f "$DIR/$APP-source.zip" ]] || fail "$APP.jar is missing and there is no source code ($APP-source.zip) to build it from."
-    say "Unpacking $APP-source.zip ..."
+    # Build from a copy, so the source/ folder of an export stays as it was handed in.
     rm -rf "$RUNTIME/source"
     mkdir -p "$RUNTIME/source"
-    (cd "$RUNTIME/source" && "$JDK_HOME/bin/jar" xf "$DIR/$APP-source.zip")
+    if [[ -f "$DIR/source/pom.xml" ]]; then
+      say "Copying the source code from source/ ..."
+      cp -R "$DIR/source" "$RUNTIME/source/$APP-source"
+    elif [[ -f "$DIR/$APP-source.zip" ]]; then
+      say "Unpacking $APP-source.zip ..."
+      (cd "$RUNTIME/source" && "$JDK_HOME/bin/jar" xf "$DIR/$APP-source.zip")
+    else
+      fail "$APP.jar is missing and there is no source code (source/ or $APP-source.zip) to build it from."
+    fi
     SRC="$RUNTIME/source/$APP-source"
-    [[ -f "$SRC/pom.xml" ]] || fail "$APP-source.zip does not hold the project."
+    [[ -f "$SRC/pom.xml" ]] || fail "The source code does not hold the project (no pom.xml)."
   fi
   say "Building the application (the first build downloads Maven and the libraries; a few minutes)..."
   (cd "$SRC" && JAVA_HOME="$JDK_HOME" sh ./mvnw -q -B -DskipTests package) \

@@ -85,7 +85,7 @@ The accounts below exist only in a demo workspace, and the login screen offers t
 
 ## Requirements
 
-- **Nothing, if you use a launcher.** `run-mac.command`, `run-linux.sh` and `run-windows.bat` find Java 17 or newer, or download a portable Temurin JDK 17 into `.runtime/` (nothing is installed system-wide). If `due-prog-03.jar` is missing, or older than the source next to it, they build it with the Maven wrapper (from the project, or from `due-prog-03-source.zip` in an export folder) and then start the application. The first run needs an internet connection and takes a few minutes; later runs start at once.
+- **Nothing, if you use a launcher.** `run-mac.command`, `run-linux.sh` and `run-windows.bat` find Java 17 or newer, or download a portable Temurin JDK 17 into `.runtime/` (nothing is installed system-wide). If `due-prog-03.jar` is missing, or older than the source next to it, they build it with the Maven wrapper (from the project, or from the `source/` folder of an export folder) and then start the application. The first run needs an internet connection and takes a few minutes; later runs start at once.
 - **Java 17+** (JDK) to build or run by hand.
 - **Apache Maven** is *not* required — the bundled wrapper (`./mvnw`, `mvnw.cmd`) downloads Maven 3.9.9 on first use. An existing Maven 3.9+ installation works too, as does opening the project directly in **Apache NetBeans** / IntelliJ IDEA.
 
@@ -113,7 +113,7 @@ run-windows.bat        # Windows
 ```
 
 The submission package holds the jar, the three launchers, this README, `SUBMISSION.txt`, `HOW-TO-OPEN-ON-MAC.txt`,
-the source zip, the project documents from `documentation/` (`docs/assignment/`), the API documentation
+the source code (`source/`), the project documents from `documentation/` (`docs/assignment/`), the API documentation
 (`docs/javadoc/`), the code graph (`docs/graphify/`, when `graphify-out/` is present) and, when the local `docs/`
 folder is present, the architecture decisions (`docs/adr/`), the reports (`docs/reports/`) and
 `docs/Project-Background.md`.

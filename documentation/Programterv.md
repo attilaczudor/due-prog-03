@@ -61,12 +61,12 @@ A táblázat azt mutatja, hány fájl hivatkozik az adott csomagból a másikra 
 
 | Csomag | Hivatkozott csomagok (fájlok száma) |
 | --- | --- |
-| `app` | `i18n` (1), `config` (1), `service` (1), `util` (1), `ui` (1) |
+| `app` | `config` (1), `i18n` (1), `service` (1), `ui` (1), `util` (1) |
 | `ui` | `i18n` (54), `config` (53), `model` (42), `service` (31), `util` (20), `dao` (10), `nav` (1) |
 | `service` | `model` (45), `i18n` (43), `dao` (31), `util` (29), `config` (24), `ui` (11), `nav` (1) |
 | `dao` | `config` (28), `model` (27), `util` (11), `i18n` (2) |
 | `config` | `dao` (20), `model` (8), `util` (7), `service` (4), `i18n` (2), `nav` (1) |
-| `model` | `i18n` (2), `util` (1), `dao` (1) |
+| `model` | `i18n` (2), `dao` (1), `util` (1) |
 | `nav` | `model` (4), `i18n` (1), `util` (1) |
 
 A fő irány a tervezett `ui → service → dao → model`. Két ismert eltérés van:

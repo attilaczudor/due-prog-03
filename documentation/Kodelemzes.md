@@ -58,7 +58,7 @@ A graphify szerint a legtöbb kapcsolattal rendelkező osztályok (ezek a rendsz
 | `service` | 59 | `model` (45), `i18n` (43), `dao` (31), `util` (29), `config` (24), `ui` (11), `nav` (1) |
 | `dao` | 34 | `config` (28), `model` (27), `util` (11), `i18n` (2) |
 | `config` | 31 | `dao` (20), `model` (8), `util` (7), `service` (4), `i18n` (2), `nav` (1) |
-| `model` | 72 | `i18n` (2), `util` (1), `dao` (1) |
+| `model` | 72 | `i18n` (2), `dao` (1), `util` (1) |
 | `nav` | 10 | `model` (4), `i18n` (1), `util` (1) |
 | `i18n` | 5 |  |
 | `util` | 2 |  |

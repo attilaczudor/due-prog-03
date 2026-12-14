@@ -174,7 +174,7 @@ A jogosultságot 13 szerepkör határozza meg (`RoleCode`). A szuperadmin a
 
 - `due-prog-03.jar` – futtatható alkalmazás minden könyvtárral.
 - `run-windows.bat`, `run-mac.command`, `run-linux.sh` – indítószkriptek.
-- `due-prog-03-source.zip` – teljes forráskód Maven-builddel.
+- `source/` – teljes forráskód Maven-builddel (`src/`, `pom.xml`, `mvnw`).
 - Dokumentáció: Projektterv, Programterv, Adatbázisterv, Kódelemzés, API-dokumentáció (Javadoc).
 
 ## 11. A projekt számokban

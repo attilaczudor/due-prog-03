@@ -7,7 +7,7 @@ REM First run on a new computer:
 REM   1. Finds Java 17 or newer. If there is none, downloads a portable Temurin JDK 17 into .\.runtime\jdk-17
 REM      (nothing is installed system-wide).
 REM   2. Finds due-prog-03.jar. If it is missing, or older than the source code next to it, builds it with the
-REM      bundled Maven wrapper: from the project itself, or from due-prog-03-source.zip in an export folder.
+REM      bundled Maven wrapper: from the project itself, or from the source\ folder of an export folder.
 REM   3. Starts the application.
 REM Later runs reuse what the first run set up.
 
@@ -58,19 +58,24 @@ if not defined JAVA_EXE set "JAVA_EXE=%JDK_HOME%\bin\javaw.exe"
 REM ---- Build ----------------------------------------------------------------------------------------
 if "%NEEDS_BUILD%"=="1" (
     if not defined SRC (
-        if not exist "%DIR%\%APP%-source.zip" (
-            echo [ReWear WMS] %APP%.jar is missing and there is no source code ^(%APP%-source.zip^) to build it from.
-            goto :failed
-        )
-        echo [ReWear WMS] Unpacking %APP%-source.zip ...
+        REM Build from a copy, so the source\ folder of an export stays as it was handed in.
         if exist "%RUNTIME%\source" rmdir /s /q "%RUNTIME%\source"
         mkdir "%RUNTIME%\source"
-        pushd "%RUNTIME%\source"
-        "%JDK_HOME%\bin\jar.exe" xf "%DIR%\%APP%-source.zip"
-        popd
+        if exist "%DIR%\source\pom.xml" (
+            echo [ReWear WMS] Copying the source code from source\ ...
+            xcopy "%DIR%\source" "%RUNTIME%\source\%APP%-source\" /e /i /q /y >nul
+        ) else if exist "%DIR%\%APP%-source.zip" (
+            echo [ReWear WMS] Unpacking %APP%-source.zip ...
+            pushd "%RUNTIME%\source"
+            "%JDK_HOME%\bin\jar.exe" xf "%DIR%\%APP%-source.zip"
+            popd
+        ) else (
+            echo [ReWear WMS] %APP%.jar is missing and there is no source code ^(source\ or %APP%-source.zip^) to build it from.
+            goto :failed
+        )
         set "SRC=%RUNTIME%\source\%APP%-source"
         if not exist "!SRC!\pom.xml" (
-            echo [ReWear WMS] %APP%-source.zip does not hold the project.
+            echo [ReWear WMS] The source code does not hold the project ^(no pom.xml^).
             goto :failed
         )
     )

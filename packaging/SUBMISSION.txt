@@ -12,8 +12,8 @@ Contents
   docs/graphify/           Code graph: GRAPH_REPORT.md and graph.html (open in a browser).
   docs/adr/, docs/reports/, docs/Project-Background.md   Design decisions, reports and background.
   docs/javadoc/index.html  API documentation generated from the source code.
-  due-prog-03-source.zip   Full source code and Maven build.
+  source/                  Full source code with the Maven build (src/, pom.xml, mvnw).
 
 Run:      java -jar due-prog-03.jar   (or double-click the run script for your system)
-Build:    unzip the source, then  ./mvnw package   (Windows: mvnw.cmd package)
+Build:    cd source, then  ./mvnw package   (Windows: mvnw.cmd package)
 Tests:    ./mvnw test
