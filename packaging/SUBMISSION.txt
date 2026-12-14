@@ -1,0 +1,16 @@
+ReWear WMS (due-prog-03) - Programozás III. submission
+Czudor Attila, Dunaújvárosi Egyetem
+
+Contents
+  due-prog-03.jar          Runnable application (all libraries included). Needs Java 17 or newer.
+  run-windows.bat          Starts the jar on Windows (downloads a portable Java 17 if none is installed).
+  run-mac.command          Starts the jar on macOS (see HOW-TO-OPEN-ON-MAC.txt if macOS blocks it).
+  run-linux.sh             Starts the jar on Linux.
+  README.md                Feature description and usage.
+  docs/assignment/         Project, program and database plans.
+  docs/javadoc/index.html  API documentation generated from the source code.
+  due-prog-03-source.zip   Full source code and Maven build.
+
+Run:      java -jar due-prog-03.jar   (or double-click the run script for your system)
+Build:    unzip the source, then  ./mvnw package   (Windows: mvnw.cmd package)
+Tests:    ./mvnw test

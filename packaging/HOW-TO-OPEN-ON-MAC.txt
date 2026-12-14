@@ -1,0 +1,18 @@
+Opening ReWear WMS on macOS
+==========================
+
+macOS may say: "run-mac.command" Not Opened - Apple could not verify it is free of malware.
+This happens to every downloaded script that is not signed by an Apple developer.
+Use ONE of these:
+
+1) System Settings
+   Click "Done", open System Settings > Privacy & Security, scroll down,
+   click "Open Anyway" next to run-mac.command, confirm, then double-click it again.
+
+2) Terminal (removes the download flag from the whole folder)
+   xattr -dr com.apple.quarantine ~/Downloads/due-prog-03
+   (change the path if the folder is somewhere else), then double-click run-mac.command.
+
+3) Run the jar directly (needs Java 17 or newer)
+   cd ~/Downloads/due-prog-03
+   java -jar due-prog-03.jar
