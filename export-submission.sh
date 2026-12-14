@@ -24,53 +24,32 @@ fi
 echo "[export] Building the application..."
 ./mvnw -q -B clean package $TESTS
 
-echo "[export] Generating the API documentation (Javadoc)..."
-JAVADOC_OK=1
-./mvnw -q -B org.apache.maven.plugins:maven-javadoc-plugin:3.11.2:javadoc \
-  -Ddoclint=none -Dshow=private -Dquiet=true -Ddocencoding=UTF-8 -Dcharset=UTF-8 \
-  "-Dwindowtitle=ReWear WMS (due-prog-03)" "-Ddoctitle=ReWear WMS (due-prog-03) - API" \
-  >/dev/null 2>&1 || JAVADOC_OK=0
-
 echo "[export] Putting the package together in exports/$NAME ..."
 rm -rf "$OUT" "$OUT.zip"
 mkdir -p "$OUT/docs"
 
-cp target/due-prog-03.jar README.md run-linux.sh run-mac.command run-windows.bat \
-   packaging/SUBMISSION.txt packaging/HOW-TO-OPEN-ON-MAC.txt "$OUT/"
+cp target/due-prog-03.jar README.md run-linux.sh run-mac.command run-windows.bat "$OUT/"
 chmod +x "$OUT/run-linux.sh" "$OUT/run-mac.command"
 
-# The submitted documents are tracked in documentation/; local extras in docs/_assignment come along too,
-# but the tracked versions win where both have a file.
-mkdir -p "$OUT/docs/assignment"
-if [[ -d docs/_assignment ]]; then
-  cp -R docs/_assignment/. "$OUT/docs/assignment/"
-  echo "[export] Added docs/_assignment."
-fi
-cp -R documentation/. "$OUT/docs/assignment/"
-echo "[export] Added the project documents from documentation/ as docs/assignment."
-if [[ -f graphify-out/GRAPH_REPORT.md ]]; then
-  mkdir -p "$OUT/docs/graphify"
-  cp graphify-out/GRAPH_REPORT.md "$OUT/docs/graphify/"
-  [[ -f graphify-out/graph.html ]] && cp graphify-out/graph.html "$OUT/docs/graphify/"
-  echo "[export] Added the graphify code graph as docs/graphify."
-fi
-for extra in adr reports Project-Background.md; do
-  if [[ -e "docs/$extra" ]]; then
-    cp -R "docs/$extra" "$OUT/docs/$extra"
-    echo "[export] Added docs/$extra."
-  fi
+# docs/ holds only the three submitted documents, as PDF.
+for doc in Projektterv Programterv Adatbazisterv; do
+  cp "documentation/pdf/$doc.pdf" "$OUT/docs/"
 done
-
-if [[ "$JAVADOC_OK" == 1 && -d target/reports/apidocs ]]; then
-  cp -R target/reports/apidocs "$OUT/docs/javadoc"
-else
-  echo "[export] WARNING: Javadoc could not be generated (it needs internet the first time); skipped."
-fi
+echo "[export] Added Projektterv, Programterv and Adatbazisterv (PDF) to docs/."
 
 # The full source code of the last commit, as a plain folder next to the jar.
 mkdir -p "$OUT/source"
 git archive --format=tar HEAD | tar -xf - -C "$OUT/source"
 chmod +x "$OUT/source/mvnw" "$OUT/source/run-linux.sh" "$OUT/source/run-mac.command" 2>/dev/null || true
+# The handed-in .gitignore lists only what a build or a run leaves behind, not the local workspace.
+awk '
+  /^#/ { skip = ($0 ~ /^# Local planning files/ || $0 ~ /^# Deep research/) }
+  skip && /^$/ { skip = 0; next }
+  skip { next }
+  /^# Documentation, reports, diagrams and handovers/ { print "# Local working folder, not tracked"; next }
+  { print }
+' "$OUT/source/.gitignore" > "$OUT/source/.gitignore.tmp"
+mv "$OUT/source/.gitignore.tmp" "$OUT/source/.gitignore"
 if [[ -n "$(git status --porcelain -- src pom.xml)" ]]; then
   echo "[export] NOTE: src/ or pom.xml has uncommitted changes; source/ holds the last commit only."
 fi

@@ -112,15 +112,14 @@ run-windows.bat        # Windows
 ./export-submission.sh               # add --with-tests to run the test suite first
 ```
 
-The submission package holds the jar, the three launchers, this README, `SUBMISSION.txt`, `HOW-TO-OPEN-ON-MAC.txt`,
-the source code (`source/`), the project documents from `documentation/` (`docs/assignment/`), the API documentation
-(`docs/javadoc/`), the code graph (`docs/graphify/`, when `graphify-out/` is present) and, when the local `docs/`
-folder is present, the architecture decisions (`docs/adr/`), the reports (`docs/reports/`) and
-`docs/Project-Background.md`.
+The submission package holds the jar, the three launchers, this README, the source code (`source/`) and, in `docs/`,
+the project plan, program design and database design as PDF (`Projektterv.pdf`, `Programterv.pdf`,
+`Adatbazisterv.pdf`).
 
 macOS blocks scripts downloaded from the internet that are not signed by an Apple developer ("Apple could not verify
 run-mac.command"). Allow it once under System Settings → Privacy & Security → Open Anyway, or run
-`xattr -dr com.apple.quarantine <folder>`. A package built on the same Mac is not affected.
+`xattr -dr com.apple.quarantine <folder>`, or start it from Terminal with `bash run-mac.command` inside the folder
+(this also works when unzipping lost the execute permission). A package built on the same Mac is not affected.
 
 ---
 
@@ -139,7 +138,7 @@ The project documents are in `documentation/`, in Hungarian, each also as a PDF 
 
 ## What each folder in the checkout is
 
-Only `src/`, `documentation/`, `packaging/`, the Maven wrapper (`mvnw`, `mvnw.cmd`, `.mvn/`), the launchers and the files at the root are
+Only `src/`, `documentation/`, the Maven wrapper (`mvnw`, `mvnw.cmd`, `.mvn/`), the launchers and the files at the root are
 tracked. Everything else is made by the build or the application, and Git ignores it.
 
 | Folder | What it holds | Made by | If you delete it |
