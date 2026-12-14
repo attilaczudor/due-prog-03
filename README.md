@@ -85,7 +85,8 @@ The accounts below exist only in a demo workspace, and the login screen offers t
 
 ## Requirements
 
-- **Java 17+** (JDK) — or run one of the bundled cross-platform launchers (`run-mac.command`, `run-linux.sh`, `run-windows.bat`) which automatically detect Java 17+ or download a local Temurin 17 JRE if needed.
+- **Nothing, if you use a launcher.** `run-mac.command`, `run-linux.sh` and `run-windows.bat` find Java 17 or newer, or download a portable Temurin JDK 17 into `.runtime/` (nothing is installed system-wide). If `due-prog-03.jar` is missing, or older than the source next to it, they build it with the Maven wrapper (from the project, or from `due-prog-03-source.zip` in an export folder) and then start the application. The first run needs an internet connection and takes a few minutes; later runs start at once.
+- **Java 17+** (JDK) to build or run by hand.
 - **Apache Maven** is *not* required — the bundled wrapper (`./mvnw`, `mvnw.cmd`) downloads Maven 3.9.9 on first use. An existing Maven 3.9+ installation works too, as does opening the project directly in **Apache NetBeans** / IntelliJ IDEA.
 
 ---
@@ -102,24 +103,36 @@ The accounts below exist only in a demo workspace, and the login screen offers t
 # Launch the application (auto-creates ./data/rewear-wms.db on first start)
 java -jar target/due-prog-03.jar
 
-# Or use the cross-platform one-click launchers:
+# Or use the one-click launchers (they set up Java and build the jar when needed):
 ./run-mac.command      # macOS
 ./run-linux.sh         # Linux
 run-windows.bat        # Windows
+
+# Put the submission package together in exports/due-prog-3-wy4ind-project (+ .zip):
+./export-submission.sh               # add --with-tests to run the test suite first
 ```
+
+The submission package holds the jar, the three launchers, this README, `SUBMISSION.txt`, `HOW-TO-OPEN-ON-MAC.txt`,
+the source zip, the API documentation (`docs/javadoc/`) and, when the local `docs/` folder is present, the assignment
+documents (`docs/assignment/`), the architecture decisions (`docs/adr/`), the reports (`docs/reports/`) and
+`docs/Project-Background.md`.
+
+macOS blocks scripts downloaded from the internet that are not signed by an Apple developer ("Apple could not verify
+run-mac.command"). Allow it once under System Settings → Privacy & Security → Open Anyway, or run
+`xattr -dr com.apple.quarantine <folder>`. A package built on the same Mac is not affected.
 
 ---
 
 ## What each folder in the checkout is
 
-Only `src/`, the Maven wrapper (`mvnw`, `mvnw.cmd`, `.mvn/`), the launchers and the files at the root are
+Only `src/`, `packaging/`, the Maven wrapper (`mvnw`, `mvnw.cmd`, `.mvn/`), the launchers and the files at the root are
 tracked. Everything else is made by the build or the application, and Git ignores it.
 
 | Folder | What it holds | Made by | If you delete it |
 | --- | --- | --- | --- |
 | `src/` | Source, SQL schema, translations, images, tests | Tracked | — |
 | `data/` | The live SQLite database, `app.properties`, the invoice, receipt and mail-attachment vaults | The application, on first start | **Everything recorded is lost.** It is the only copy; make a backup from Admin first |
-| `exports/` | CSV and PDF files a user exported | The application | Those files are gone; nothing else breaks |
+| `exports/` | CSV and PDF files a user exported, and the submission package | The application, `./export-submission.sh` | Those files are gone; nothing else breaks |
 | `logs/` | Daily application logs | The application | Only the history of past runs is lost |
 | `target/` | The built jar and the test reports | `./mvnw` | Rebuilt by the next build |
-| `.runtime/` | A local JDK 17 (a symlink, or the Temurin download of the launchers) | The launchers, or set by hand | Fetched again by the launchers; point `JAVA_HOME` elsewhere to build |
+| `.runtime/` | A local JDK 17 (a symlink, or the Temurin download of the launchers) and, in an export folder, the unpacked source the launchers built from | The launchers, or set by hand | Fetched again by the launchers; point `JAVA_HOME` elsewhere to build |
