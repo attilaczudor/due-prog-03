@@ -175,7 +175,7 @@ public final class BrutalistStyle {
         }
     }
 
-    /** Styles a label as a crisp boxed brutalist tag (like [ LIVE CDC ] or [ LLM-CPU ]). */
+    /** Styles a label as a crisp boxed brutalist tag (like [ LIVE ] or [ IN STOCK ]). */
     public static void styleBoxedTag(JLabel label, boolean inverted) {
         label.setOpaque(true);
         label.setFont(ThemeManager.monoFont(Font.BOLD, 11f));

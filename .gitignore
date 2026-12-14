@@ -62,7 +62,6 @@ PHASES_AND_TASKS.md
 /HANDOVER.md
 ASSIGNMENT_AND_DOCS_BRIEF.md
 graphify-out/
-.agents/
 
 # OS generated files
 .DS_Store
@@ -75,9 +74,13 @@ Desktop.ini
 research_notes/
 /reports/
 
-# Local tool instruction files
-/AGENTS.md
-/CLAUDE.md
+# Local notes at the top level: only the README is published
+/*.md
+!/README.md
+
+# Local hidden folders: only the Maven wrapper's is published
+/.*/
+!/.mvn/
 
 # Documentation, reports, diagrams and handovers: maintainer's local workspace, not tracked
 /docs/
