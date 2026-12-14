@@ -6,8 +6,9 @@ REM
 REM First run on a new computer:
 REM   1. Finds Java 17 or newer. If there is none, downloads a portable Temurin JDK 17 into .\.runtime\jdk-17
 REM      (nothing is installed system-wide).
-REM   2. Finds due-prog-03.jar. If it is missing, or older than the source code next to it, builds it with the
-REM      bundled Maven wrapper: from the project itself, or from the source\ folder of an export folder.
+REM   2. Looks for due-prog-03.jar next to this script. If it is missing, or older than the source code next to
+REM      it, builds it first with the bundled Maven wrapper (from the project itself, or from the source\ folder
+REM      of an export folder) and puts it next to this script.
 REM   3. Starts the application.
 REM Later runs reuse what the first run set up.
 
@@ -20,17 +21,13 @@ set "JDK_HOME="
 set "JAVA_EXE="
 set "SRC="
 
-REM ---- Where the jar is, and whether it has to be built -------------------------------------------
+REM ---- The jar always lives next to this script; does it have to be built? ------------------------
+set "JAR_PATH=%DIR%\%APP%.jar"
 if exist "%DIR%\pom.xml" if exist "%DIR%\mvnw.cmd" set "SRC=%DIR%"
-if defined SRC (
-    set "JAR_PATH=%DIR%\target\%APP%.jar"
-) else (
-    set "JAR_PATH=%DIR%\%APP%.jar"
-    if not exist "!JAR_PATH!" if exist "%DIR%\target\%APP%.jar" set "JAR_PATH=%DIR%\target\%APP%.jar"
-)
 
 set "NEEDS_BUILD=0"
 if not exist "%JAR_PATH%" (
+    echo [ReWear WMS] No %APP%.jar next to this script: it is built first, then started.
     set "NEEDS_BUILD=1"
 ) else if defined SRC (
     REM Rebuild when any source file is newer than the jar.
@@ -43,6 +40,7 @@ if not exist "%JAR_PATH%" (
 )
 
 REM ---- Java -----------------------------------------------------------------------------------------
+echo [ReWear WMS] [1/3] Looking for Java 17 or newer...
 if "%NEEDS_BUILD%"=="1" (
     call :find_jdk
     if not defined JDK_HOME call :download_jdk || goto :failed
@@ -79,7 +77,7 @@ if "%NEEDS_BUILD%"=="1" (
             goto :failed
         )
     )
-    echo [ReWear WMS] Building the application ^(the first build downloads Maven and the libraries; a few minutes^)...
+    echo [ReWear WMS] [2/3] Building %APP%.jar ^(the first build downloads Maven and the libraries; a few minutes^)...
     pushd "!SRC!"
     set "JAVA_HOME=%JDK_HOME%"
     call mvnw.cmd -q -B -DskipTests package
@@ -89,13 +87,13 @@ if "%NEEDS_BUILD%"=="1" (
         echo [ReWear WMS] The build failed. See the messages above; an internet connection is needed the first time.
         goto :failed
     )
-    if /i not "!SRC!"=="%DIR%" (
-        copy /y "!SRC!\target\%APP%.jar" "%DIR%\%APP%.jar" >nul
-        set "JAR_PATH=%DIR%\%APP%.jar"
-    )
+    copy /y "!SRC!\target\%APP%.jar" "%JAR_PATH%" >nul
+    echo [ReWear WMS]       Built !JAR_PATH!
+) else (
+    echo [ReWear WMS] [2/3] Using %APP%.jar next to this script.
 )
 
-echo [ReWear WMS] Launching ReWear WMS with %JAVA_EXE% ...
+echo [ReWear WMS] [3/3] Starting ReWear WMS with %JAVA_EXE% ...
 start "" "%JAVA_EXE%" -jar "%JAR_PATH%"
 endlocal
 exit /b 0

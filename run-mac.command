@@ -6,8 +6,9 @@ set -euo pipefail
 # First run on a new computer:
 #   1. Finds Java 17 or newer. If there is none, downloads a portable Temurin JDK 17 into ./.runtime/jdk-17
 #      (nothing is installed system-wide).
-#   2. Finds due-prog-03.jar. If it is missing, or older than the source code next to it, builds it with the
-#      bundled Maven wrapper: from the project itself, or from the source/ folder of an export folder.
+#   2. Looks for due-prog-03.jar next to this script. If it is missing, or older than the source code next to
+#      it, builds it first with the bundled Maven wrapper (from the project itself, or from the source/ folder
+#      of an export folder) and puts it next to this script.
 #   3. Starts the application.
 # Later runs reuse what the first run set up.
 
@@ -111,18 +112,17 @@ need_jdk() {
   fi
 }
 
-# Where the source is: this folder (the project), or the source/ folder (or source zip) of an export folder.
+# The jar always lives next to this script. The source is this folder (the project), or the source/ folder
+# (or the older source zip) of an export folder.
+JAR_PATH="$DIR/$APP.jar"
 SRC=""
 if [[ -f "$DIR/pom.xml" && -f "$DIR/mvnw" ]]; then
   SRC="$DIR"
-  JAR_PATH="$DIR/target/$APP.jar"
-else
-  JAR_PATH="$DIR/$APP.jar"
-  [[ ! -f "$JAR_PATH" && -f "$DIR/target/$APP.jar" ]] && JAR_PATH="$DIR/target/$APP.jar"
 fi
 
 NEEDS_BUILD=0
 if [[ ! -f "$JAR_PATH" ]]; then
+  say "No $APP.jar next to this script: it is built first, then started."
   NEEDS_BUILD=1
 elif [[ -n "$SRC" && -n "$(find "$SRC/src" "$SRC/pom.xml" -newer "$JAR_PATH" -type f -print 2>/dev/null | head -n 1)" ]]; then
   say "The source code changed since the last build."
@@ -130,6 +130,7 @@ elif [[ -n "$SRC" && -n "$(find "$SRC/src" "$SRC/pom.xml" -newer "$JAR_PATH" -ty
 fi
 
 JDK_HOME=""
+say "[1/3] Looking for Java 17 or newer..."
 if [[ "$NEEDS_BUILD" == 1 ]]; then
   need_jdk
   if [[ -z "$SRC" ]]; then
@@ -148,15 +149,14 @@ if [[ "$NEEDS_BUILD" == 1 ]]; then
     SRC="$RUNTIME/source/$APP-source"
     [[ -f "$SRC/pom.xml" ]] || fail "The source code does not hold the project (no pom.xml)."
   fi
-  say "Building the application (the first build downloads Maven and the libraries; a few minutes)..."
+  say "[2/3] Building $APP.jar (the first build downloads Maven and the libraries; a few minutes)..."
   (cd "$SRC" && JAVA_HOME="$JDK_HOME" sh ./mvnw -q -B -DskipTests package) \
     || fail "The build failed. See the messages above; an internet connection is needed the first time."
-  if [[ "$SRC" != "$DIR" ]]; then
-    cp "$SRC/target/$APP.jar" "$DIR/$APP.jar"
-    JAR_PATH="$DIR/$APP.jar"
-  fi
+  cp "$SRC/target/$APP.jar" "$JAR_PATH"
+  say "      Built $JAR_PATH"
   JAVA_BIN="$JDK_HOME/bin/java"
 else
+  say "[2/3] Using $APP.jar next to this script."
   JAVA_BIN="$(find_java || true)"
   if [[ -z "$JAVA_BIN" ]]; then
     need_jdk
@@ -164,5 +164,5 @@ else
   fi
 fi
 
-say "Launching with $JAVA_BIN ..."
+say "[3/3] Starting ReWear WMS with $JAVA_BIN ..."
 exec "$JAVA_BIN" -jar "$JAR_PATH"
