@@ -151,7 +151,7 @@ public final class RotaView extends JPanel implements NavigableView {
             head.setForeground(ThemeManager.muted());
             grid.add(head);
         }
-        int working = 0;
+        long working = 0;
         for (RotaService.Day day : days) {
             grid.add(monthCell(day, month));
             working += day.working();
@@ -198,7 +198,7 @@ public final class RotaView extends JPanel implements NavigableView {
 
         JPanel grid = new JPanel(new GridLayout(1, 7, 4, 4));
         grid.setOpaque(false);
-        int working = 0;
+        long working = 0;
         for (RotaService.Day day : days) {
             JPanel column = new JPanel(new BorderLayout(0, 4));
             column.setBorder(BorderFactory.createCompoundBorder(
