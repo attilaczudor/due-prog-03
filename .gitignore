@@ -81,3 +81,6 @@ research_notes/
 
 # Documentation, reports, diagrams and handovers: maintainer's local workspace, not tracked
 /docs/
+
+# Built submission package (recreate from a clean build)
+/submission/
