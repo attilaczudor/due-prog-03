@@ -39,12 +39,15 @@ cp target/due-prog-03.jar README.md run-linux.sh run-mac.command run-windows.bat
    packaging/SUBMISSION.txt packaging/HOW-TO-OPEN-ON-MAC.txt "$OUT/"
 chmod +x "$OUT/run-linux.sh" "$OUT/run-mac.command"
 
+# The submitted documents are tracked in documentation/; local extras in docs/_assignment come along too,
+# but the tracked versions win where both have a file.
+mkdir -p "$OUT/docs/assignment"
 if [[ -d docs/_assignment ]]; then
-  cp -R docs/_assignment "$OUT/docs/assignment"
-  echo "[export] Added docs/_assignment as docs/assignment."
-else
-  echo "[export] WARNING: docs/_assignment not found; the assignment documents are NOT in the package."
+  cp -R docs/_assignment/. "$OUT/docs/assignment/"
+  echo "[export] Added docs/_assignment."
 fi
+cp -R documentation/. "$OUT/docs/assignment/"
+echo "[export] Added the project documents from documentation/ as docs/assignment."
 if [[ -f graphify-out/GRAPH_REPORT.md ]]; then
   mkdir -p "$OUT/docs/graphify"
   cp graphify-out/GRAPH_REPORT.md "$OUT/docs/graphify/"

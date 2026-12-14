@@ -113,9 +113,10 @@ run-windows.bat        # Windows
 ```
 
 The submission package holds the jar, the three launchers, this README, `SUBMISSION.txt`, `HOW-TO-OPEN-ON-MAC.txt`,
-the source zip, the API documentation (`docs/javadoc/`), the code graph (`docs/graphify/`, when `graphify-out/` is
-present) and, when the local `docs/` folder is present, the assignment documents (`docs/assignment/`), the
-architecture decisions (`docs/adr/`), the reports (`docs/reports/`) and `docs/Project-Background.md`.
+the source zip, the project documents from `documentation/` (`docs/assignment/`), the API documentation
+(`docs/javadoc/`), the code graph (`docs/graphify/`, when `graphify-out/` is present) and, when the local `docs/`
+folder is present, the architecture decisions (`docs/adr/`), the reports (`docs/reports/`) and
+`docs/Project-Background.md`.
 
 macOS blocks scripts downloaded from the internet that are not signed by an Apple developer ("Apple could not verify
 run-mac.command"). Allow it once under System Settings → Privacy & Security → Open Anyway, or run
@@ -123,14 +124,28 @@ run-mac.command"). Allow it once under System Settings → Privacy & Security �
 
 ---
 
+## Documentation
+
+The project documents are in `documentation/`, in Hungarian, each also as a PDF in `documentation/pdf/`:
+
+- [Projektterv](documentation/Projektterv.md) – goals, scope, roles, requirements, schedule and risks
+- [Programterv](documentation/Programterv.md) – architecture, use cases, UML, state and sequence diagrams, tests
+- [Adatbázisterv](documentation/Adatbazisterv.md) – ER diagrams, normalisation, indexes and the table catalogue
+- [Kódelemzés](documentation/Kodelemzes.md) – code analysis from the code graph
+
+`DocumentationFiguresTest` checks every figure they quote, the test table and their links against the code.
+
+---
+
 ## What each folder in the checkout is
 
-Only `src/`, `packaging/`, the Maven wrapper (`mvnw`, `mvnw.cmd`, `.mvn/`), the launchers and the files at the root are
+Only `src/`, `documentation/`, `packaging/`, the Maven wrapper (`mvnw`, `mvnw.cmd`, `.mvn/`), the launchers and the files at the root are
 tracked. Everything else is made by the build or the application, and Git ignores it.
 
 | Folder | What it holds | Made by | If you delete it |
 | --- | --- | --- | --- |
 | `src/` | Source, SQL schema, translations, images, tests | Tracked | — |
+| `documentation/` | The project documents (Hungarian), as Markdown and PDF | Tracked | — |
 | `data/` | The live SQLite database, `app.properties`, the invoice, receipt and mail-attachment vaults | The application, on first start | **Everything recorded is lost.** It is the only copy; make a backup from Admin first |
 | `exports/` | CSV and PDF files a user exported, and the submission package | The application, `./export-submission.sh` | Those files are gone; nothing else breaks |
 | `logs/` | Daily application logs | The application | Only the history of past runs is lost |

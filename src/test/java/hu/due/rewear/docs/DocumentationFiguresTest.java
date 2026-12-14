@@ -54,7 +54,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <pre>- Brought the reports up to date (42 tables, 131 tests). &lt;!-- figures:historical --&gt;</pre>
  *
  * <p>{@code docs/} is the maintainer's local workspace and is not tracked, so a fresh checkout has only the
- * README. Everything that reads {@code docs/} runs when that folder is present and
+ * README and the submitted documents in {@code documentation/}. Everything that reads {@code docs/} runs when that folder is present and
  * is skipped, saying why, when it is not. Inside a present {@code docs/} folder a missing document still fails.
  */
 class DocumentationFiguresTest {
@@ -66,7 +66,12 @@ class DocumentationFiguresTest {
             "docs/ is local workspace and is not in this checkout; only the tracked documents are checked";
 
     /** Tracked documents that describe the application as it is now. */
-    private static final List<String> TRACKED_DOCUMENTS = List.of("README.md");
+    private static final List<String> TRACKED_DOCUMENTS = List.of(
+            "README.md",
+            "documentation/Projektterv.md",
+            "documentation/Programterv.md",
+            "documentation/Adatbazisterv.md",
+            "documentation/Kodelemzes.md");
 
     /** Local documents that describe the application as it is now. The pass history is not one of them. */
     private static final List<String> LOCAL_DOCUMENTS = List.of(
@@ -403,10 +408,15 @@ class DocumentationFiguresTest {
      */
     @Test
     void theProgramDesignTestTableHasEveryTestClassWithItsCount() throws IOException {
+        checkTestTable(Path.of("documentation/Programterv.md"));
         Assumptions.assumeTrue(localDocsPresent(), NO_LOCAL_DOCS);
+        checkTestTable(Path.of("docs/_assignment/Programterv.md"));
+    }
+
+    private static void checkTestTable(Path programDesign) throws IOException {
         Map<String, Long> actual = testsByClass();
         Matcher row = Pattern.compile("(?m)^\\|\\s*`(\\w+Test)`\\s*\\|\\s*(\\d+)\\s*\\|")
-                .matcher(Files.readString(Path.of("docs/_assignment/Programterv.md"), StandardCharsets.UTF_8));
+                .matcher(Files.readString(programDesign, StandardCharsets.UTF_8));
         Map<String, Long> listed = new TreeMap<>();
         List<String> wrong = new ArrayList<>();
         while (row.find()) {
@@ -427,7 +437,7 @@ class DocumentationFiguresTest {
         for (String name : missing) {
             wrong.add(name + " (" + actual.get(name) + " tests) is not in the table");
         }
-        assertTrue(wrong.isEmpty(), "docs/_assignment/Programterv.md's test table does not match the tree:\n  "
+        assertTrue(wrong.isEmpty(), programDesign + "'s test table does not match the tree:\n  "
                 + String.join("\n  ", wrong));
         assertEquals(actual.values().stream().mapToLong(Long::longValue).sum(),
                 listed.values().stream().mapToLong(Long::longValue).sum(),
@@ -444,7 +454,10 @@ class DocumentationFiguresTest {
     void everyLinkBetweenDocumentsLeadsSomewhere() throws IOException {
         Pattern link = Pattern.compile("\\[[^\\]]+\\]\\(([^)\\s]+)\\)");
         List<String> broken = new ArrayList<>();
-        List<Path> documents = new ArrayList<>(List.of(Path.of("README.md")));
+        List<Path> documents = new ArrayList<>();
+        for (String name : TRACKED_DOCUMENTS) {
+            documents.add(Path.of(name));
+        }
         if (localDocsPresent()) {
             try (Stream<Path> files = Files.walk(LOCAL_DOCS)) {
                 documents.addAll(files.filter(Files::isRegularFile)
