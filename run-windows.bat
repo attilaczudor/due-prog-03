@@ -1,48 +1,173 @@
 @echo off
 setlocal enabledelayedexpansion
 
-REM ReWear WMS (due-prog-03) — Windows Bootstrap Launcher
-REM Detects Java 17+ or downloads a portable Adoptium Temurin JDK 17 into .\.runtime\jdk-17.
+REM ReWear WMS (due-prog-03) launcher for Windows.
+REM
+REM First run on a new computer:
+REM   1. Finds Java 17 or newer. If there is none, downloads a portable Temurin JDK 17 into .\.runtime\jdk-17
+REM      (nothing is installed system-wide).
+REM   2. Finds due-prog-03.jar. If it is missing, or older than the source code next to it, builds it with the
+REM      bundled Maven wrapper: from the project itself, or from due-prog-03-source.zip in an export folder.
+REM   3. Starts the application.
+REM Later runs reuse what the first run set up.
 
 cd /d "%~dp0"
+set "DIR=%~dp0"
+if "%DIR:~-1%"=="\" set "DIR=%DIR:~0,-1%"
+set "APP=due-prog-03"
+set "RUNTIME=%DIR%\.runtime"
+set "JDK_HOME="
+set "JAVA_EXE="
+set "SRC="
 
-set "JAR_PATH=%~dp0target\due-prog-03.jar"
-if not exist "%JAR_PATH%" if exist "%~dp0due-prog-03.jar" set "JAR_PATH=%~dp0due-prog-03.jar"
-if not exist "%JAR_PATH%" (
-    echo [ReWear WMS] JAR not found at %JAR_PATH%. Run 'mvn package' first.
-    pause
-    exit /b 1
+REM ---- Where the jar is, and whether it has to be built -------------------------------------------
+if exist "%DIR%\pom.xml" if exist "%DIR%\mvnw.cmd" set "SRC=%DIR%"
+if defined SRC (
+    set "JAR_PATH=%DIR%\target\%APP%.jar"
+) else (
+    set "JAR_PATH=%DIR%\%APP%.jar"
+    if not exist "!JAR_PATH!" if exist "%DIR%\target\%APP%.jar" set "JAR_PATH=%DIR%\target\%APP%.jar"
 )
 
-set "JAVA_BIN="
-if exist "%~dp0.runtime\jdk-17\bin\javaw.exe" (
-    set "JAVA_BIN=%~dp0.runtime\jdk-17\bin\javaw.exe"
-) else (
-    for /f "tokens=3" %%v in ('java -version 2^>^&1 ^| findstr /i "version"') do (
-        set "VER=%%~v"
-        for /f "delims=." %%m in ("!VER!") do (
-            if %%m GEQ 17 set "JAVA_BIN=javaw"
+set "NEEDS_BUILD=0"
+if not exist "%JAR_PATH%" (
+    set "NEEDS_BUILD=1"
+) else if defined SRC (
+    REM Rebuild when any source file is newer than the jar.
+    for /f %%r in ('powershell -NoProfile -Command "$j=(Get-Item -LiteralPath '%JAR_PATH%').LastWriteTime; if (Get-ChildItem -LiteralPath '%DIR%\src','%DIR%\pom.xml' -Recurse -File | Where-Object { $_.LastWriteTime -gt $j } | Select-Object -First 1) { 'yes' } else { 'no' }"') do (
+        if "%%r"=="yes" (
+            echo [ReWear WMS] The source code changed since the last build.
+            set "NEEDS_BUILD=1"
         )
     )
 )
 
-if "%JAVA_BIN%"=="" (
-    echo [ReWear WMS] Java 17+ not found. Downloading portable Temurin JDK 17...
-    if not exist "%~dp0.runtime" mkdir "%~dp0.runtime"
-    powershell -NoProfile -Command ^
-        "$ProgressPreference = 'Continue'; " ^
-        "$zip = '%~dp0.runtime\temurin17.zip'; " ^
-        "Invoke-WebRequest -Uri 'https://api.adoptium.net/v3/binary/latest/17/ga/windows/x64/jdk/hotspot/normal/eclipse' -OutFile $zip; " ^
-        "$tmp = '%~dp0.runtime\extract'; " ^
-        "if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }; " ^
-        "Expand-Archive -Path $zip -DestinationPath $tmp -Force; " ^
-        "$inner = Get-ChildItem -Directory $tmp | Select-Object -First 1; " ^
-        "if (Test-Path '%~dp0.runtime\jdk-17') { Remove-Item -Recurse -Force '%~dp0.runtime\jdk-17' }; " ^
-        "Move-Item $inner.FullName '%~dp0.runtime\jdk-17'; " ^
-        "Remove-Item -Recurse -Force $tmp; Remove-Item -Force $zip"
-    set "JAVA_BIN=%~dp0.runtime\jdk-17\bin\javaw.exe"
+REM ---- Java -----------------------------------------------------------------------------------------
+if "%NEEDS_BUILD%"=="1" (
+    call :find_jdk
+    if not defined JDK_HOME call :download_jdk || goto :failed
+) else (
+    call :find_java
+    if not defined JAVA_EXE (
+        call :find_jdk
+        if not defined JDK_HOME call :download_jdk || goto :failed
+    )
+)
+if not defined JAVA_EXE set "JAVA_EXE=%JDK_HOME%\bin\javaw.exe"
+
+REM ---- Build ----------------------------------------------------------------------------------------
+if "%NEEDS_BUILD%"=="1" (
+    if not defined SRC (
+        if not exist "%DIR%\%APP%-source.zip" (
+            echo [ReWear WMS] %APP%.jar is missing and there is no source code ^(%APP%-source.zip^) to build it from.
+            goto :failed
+        )
+        echo [ReWear WMS] Unpacking %APP%-source.zip ...
+        if exist "%RUNTIME%\source" rmdir /s /q "%RUNTIME%\source"
+        mkdir "%RUNTIME%\source"
+        pushd "%RUNTIME%\source"
+        "%JDK_HOME%\bin\jar.exe" xf "%DIR%\%APP%-source.zip"
+        popd
+        set "SRC=%RUNTIME%\source\%APP%-source"
+        if not exist "!SRC!\pom.xml" (
+            echo [ReWear WMS] %APP%-source.zip does not hold the project.
+            goto :failed
+        )
+    )
+    echo [ReWear WMS] Building the application ^(the first build downloads Maven and the libraries; a few minutes^)...
+    pushd "!SRC!"
+    set "JAVA_HOME=%JDK_HOME%"
+    call mvnw.cmd -q -B -DskipTests package
+    set "BUILD_RESULT=!errorlevel!"
+    popd
+    if not "!BUILD_RESULT!"=="0" (
+        echo [ReWear WMS] The build failed. See the messages above; an internet connection is needed the first time.
+        goto :failed
+    )
+    if /i not "!SRC!"=="%DIR%" (
+        copy /y "!SRC!\target\%APP%.jar" "%DIR%\%APP%.jar" >nul
+        set "JAR_PATH=%DIR%\%APP%.jar"
+    )
 )
 
-echo [ReWear WMS] Launching ReWear WMS...
-start "" "%JAVA_BIN%" -jar "%JAR_PATH%"
+echo [ReWear WMS] Launching ReWear WMS with %JAVA_EXE% ...
+start "" "%JAVA_EXE%" -jar "%JAR_PATH%"
 endlocal
+exit /b 0
+
+:failed
+echo.
+pause
+endlocal
+exit /b 1
+
+REM ==== Helpers ========================================================================================
+
+REM Sets MAJOR to the major version of the java.exe given as %1 (0 if it cannot be read).
+:major
+set "MAJOR=0"
+for /f "tokens=3" %%v in ('""%~1" -version 2^>^&1 ^| findstr /i version"') do (
+    set "VER=%%~v"
+    for /f "delims=.-+" %%m in ("!VER!") do set "MAJOR=%%m"
+    if "!MAJOR!"=="1" for /f "tokens=2 delims=." %%m in ("!VER!") do set "MAJOR=%%m"
+    goto :eof
+)
+goto :eof
+
+REM Checks one Java home (%1): sets JDK_HOME if it is a JDK 17+, and JAVA_EXE if it can run the app.
+:check_home
+if "%~1"=="" goto :eof
+if not exist "%~1\bin\java.exe" goto :eof
+call :major "%~1\bin\java.exe"
+if !MAJOR! LSS 17 goto :eof
+if not defined JAVA_EXE if exist "%~1\bin\javaw.exe" set "JAVA_EXE=%~1\bin\javaw.exe"
+if not defined JDK_HOME if exist "%~1\bin\javac.exe" set "JDK_HOME=%~1"
+goto :eof
+
+REM Looks at JAVA_HOME, the portable JDK and the java on PATH.
+:find_candidates
+call :check_home "%JAVA_HOME%"
+call :check_home "%RUNTIME%\jdk-17"
+for /f "delims=" %%p in ('where java.exe 2^>nul') do (
+    for %%d in ("%%~dpp..") do call :check_home "%%~fd"
+)
+REM The java on PATH may be a launcher stub (e.g. Oracle's javapath); ask it where its real home is.
+for /f "tokens=1,* delims==" %%a in ('java -XshowSettings:properties -version 2^>^&1 ^| findstr /c:"java.home ="') do (
+    set "JH=%%b"
+    if "!JH:~0,1!"==" " set "JH=!JH:~1!"
+    call :check_home "!JH!"
+)
+goto :eof
+
+:find_java
+call :find_candidates
+goto :eof
+
+:find_jdk
+set "JAVA_EXE="
+call :find_candidates
+if defined JDK_HOME set "JAVA_EXE=%JDK_HOME%\bin\javaw.exe"
+goto :eof
+
+:download_jdk
+echo [ReWear WMS] Java 17+ not found. Downloading a portable Temurin JDK 17 into .runtime\ ...
+if not exist "%RUNTIME%" mkdir "%RUNTIME%"
+set "ARCH=x64"
+if /i "%PROCESSOR_ARCHITECTURE%"=="ARM64" set "ARCH=aarch64"
+powershell -NoProfile -Command ^
+    "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'; " ^
+    "$zip = '%RUNTIME%\temurin17.zip'; $tmp = '%RUNTIME%\extract'; " ^
+    "Invoke-WebRequest -UseBasicParsing -Uri 'https://api.adoptium.net/v3/binary/latest/17/ga/windows/%ARCH%/jdk/hotspot/normal/eclipse' -OutFile $zip; " ^
+    "if (Test-Path $tmp) { Remove-Item -Recurse -Force $tmp }; " ^
+    "Expand-Archive -Path $zip -DestinationPath $tmp -Force; " ^
+    "$inner = Get-ChildItem -Directory $tmp | Select-Object -First 1; " ^
+    "if (Test-Path '%RUNTIME%\jdk-17') { Remove-Item -Recurse -Force '%RUNTIME%\jdk-17' }; " ^
+    "Move-Item $inner.FullName '%RUNTIME%\jdk-17'; " ^
+    "Remove-Item -Recurse -Force $tmp; Remove-Item -Force $zip"
+if not exist "%RUNTIME%\jdk-17\bin\javac.exe" (
+    echo [ReWear WMS] Could not download Java 17. Check the internet connection, or install Java 17 or newer.
+    exit /b 1
+)
+set "JDK_HOME=%RUNTIME%\jdk-17"
+set "JAVA_EXE=%JDK_HOME%\bin\javaw.exe"
+exit /b 0

@@ -45,6 +45,12 @@ if [[ -d docs/_assignment ]]; then
 else
   echo "[export] WARNING: docs/_assignment not found; the assignment documents are NOT in the package."
 fi
+for extra in adr reports Project-Background.md; do
+  if [[ -e "docs/$extra" ]]; then
+    cp -R "docs/$extra" "$OUT/docs/$extra"
+    echo "[export] Added docs/$extra."
+  fi
+done
 
 if [[ "$JAVADOC_OK" == 1 && -d target/reports/apidocs ]]; then
   cp -R target/reports/apidocs "$OUT/docs/javadoc"

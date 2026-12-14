@@ -3,11 +3,12 @@ Czudor Attila, Dunaújvárosi Egyetem
 
 Contents
   due-prog-03.jar          Runnable application (all libraries included). Needs Java 17 or newer.
-  run-windows.bat          Starts the jar on Windows (downloads a portable Java 17 if none is installed).
-  run-mac.command          Starts the jar on macOS (see HOW-TO-OPEN-ON-MAC.txt if macOS blocks it).
-  run-linux.sh             Starts the jar on Linux.
+  run-windows.bat          Starts the app on Windows. First run: gets Java 17 and builds the jar if needed.
+  run-mac.command          Same on macOS (see HOW-TO-OPEN-ON-MAC.txt if macOS blocks it).
+  run-linux.sh             Same on Linux.
   README.md                Feature description and usage.
-  docs/assignment/         Project, program and database plans.
+  docs/assignment/         Project, program and database plans (Projektterv, Programterv, Adatbazisterv).
+  docs/adr/, docs/reports/, docs/Project-Background.md   Design decisions, reports and background.
   docs/javadoc/index.html  API documentation generated from the source code.
   due-prog-03-source.zip   Full source code and Maven build.
 
