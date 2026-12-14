@@ -48,12 +48,12 @@ Desktop Java 17 GUI warehouse, QR labeling, scanning, forklift logistics, intern
 - **Offline integrations:** Bank Integration has demo accounts in HUF, EUR, and USD. Add manual accounts in any configured active currency and record credits and debits. Balances use exact decimal arithmetic, with separate totals for manual and demo accounts.
 - **Smart folders:** Save private invoice and mail searches with a name, icon, and reusable criteria. The creator opens directly with a searchable SVG icon gallery that starts with two rows. The gear on each smart folder opens its resizable editor and removal action. Each option group starts with **All**, and selecting it clears the group’s individual choices. Invoice folders support multiple partners and currencies. Mail folders can match sender, recipient, subject, body, read status, attachments, and source mailbox.
 - **Super-Admin Module-Based RBAC (`Roles & Modules` Matrix):**
-  - All 18 sidebar menus are managed as toggleable modules (`AppModule`) persisted in SQLite (`role_module_permissions`). `SUPER_ADMIN` retains unrestricted access and can turn modules ON or OFF per role (`ADMIN`, `MANAGER`, `OPERATOR`, `SORTER`, `SORTING_HELPER`, `FORKLIFT`) live from **Admin → Roles**.
+  - All 22 sidebar menus are managed as toggleable modules (`AppModule`) persisted in SQLite (`role_module_permissions`). `SUPER_ADMIN` retains unrestricted access and can turn modules ON or OFF per role (`ADMIN`, `MANAGER`, `PRODUCTION_LEAD`, `SHIFT_LEAD`, `HR_PAYROLL`, `ACCOUNTANT`, `OPERATOR`, `SUPPLY_DRIVER`, `DELIVERY_DRIVER`, `COLLECTION_DRIVER`, `SORTER`, `SORTING_HELPER`) live from **Admin → Roles**.
   - Admin lists Users, Invoice Settings, NAV Integration, Bank Integration, Database, Translations, Log, and System. Super Admin also sees Roles above Invoice Settings and Email Settings below it. Changes to a configured external translation CSV surface in Notifications and the Admin badge.
   - Double-click an account in **Admin → Users** to open its editor and optionally reset its password. Only Super Admin can edit account email addresses.
   - The menu list scrolls when the window is short. The avatar and sidebar controls stay pinned below it in both sidebar modes.
 - **Brutalist Monochrome Light & Dark Theme & Zero-Refresh Ergonomics:** FlatLaf uses square corners, hairline borders, vector icons, and monospace typography. Admin & Maintenance, Code Dictionaries, and Payments use collapsible secondary menus styled like the Email folder rail. Table header arrows sort columns in either direction. Views load on demand and refresh automatically, with heavy work off the Swing event thread. Global shortcuts include `Cmd/Ctrl+1..9/0`, `F5`/`Cmd/Ctrl+R`, and `Esc`.
-- **CSV-Driven Bilingual UI (`EN` / `HU` + Extensible):** All **811** UI keys live in `src/main/resources/i18n/translations.csv`. Add any new language column (`de`, `sk`, etc.) and reload live from **Admin → Translations** without recompiling.
+- **CSV-Driven Bilingual UI (`EN` / `HU` + Extensible):** All **1624** UI keys live in `src/main/resources/i18n/translations.csv`. Add any new language column (`de`, `sk`, etc.) and reload live from **Admin → Translations** without recompiling.
 - **Zero-Config 3NF Embedded Database & Diagnostics:** The SQLite schema declares **69 tables** and **52 indexes** (an upgrade step adds one more: 53 indexes in a running database), records its own version and every change made to the floor's data, with foreign keys enabled. The app shows startup progress, prepares storage, runs migrations, asks on first launch whether to start your own company or the demo workspace, and provides BCrypt authentication, audit CSV export, a guarded invoice lifecycle with an audit trail, full backup and restore (database plus invoice, receipt and mail files, checksum-verified with rollback), and live diagnostics.
 
 ---
@@ -113,9 +113,9 @@ run-windows.bat        # Windows
 ```
 
 The submission package holds the jar, the three launchers, this README, `SUBMISSION.txt`, `HOW-TO-OPEN-ON-MAC.txt`,
-the source zip, the API documentation (`docs/javadoc/`) and, when the local `docs/` folder is present, the assignment
-documents (`docs/assignment/`), the architecture decisions (`docs/adr/`), the reports (`docs/reports/`) and
-`docs/Project-Background.md`.
+the source zip, the API documentation (`docs/javadoc/`), the code graph (`docs/graphify/`, when `graphify-out/` is
+present) and, when the local `docs/` folder is present, the assignment documents (`docs/assignment/`), the
+architecture decisions (`docs/adr/`), the reports (`docs/reports/`) and `docs/Project-Background.md`.
 
 macOS blocks scripts downloaded from the internet that are not signed by an Apple developer ("Apple could not verify
 run-mac.command"). Allow it once under System Settings → Privacy & Security → Open Anyway, or run

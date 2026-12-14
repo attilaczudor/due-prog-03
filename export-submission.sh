@@ -45,6 +45,12 @@ if [[ -d docs/_assignment ]]; then
 else
   echo "[export] WARNING: docs/_assignment not found; the assignment documents are NOT in the package."
 fi
+if [[ -f graphify-out/GRAPH_REPORT.md ]]; then
+  mkdir -p "$OUT/docs/graphify"
+  cp graphify-out/GRAPH_REPORT.md "$OUT/docs/graphify/"
+  [[ -f graphify-out/graph.html ]] && cp graphify-out/graph.html "$OUT/docs/graphify/"
+  echo "[export] Added the graphify code graph as docs/graphify."
+fi
 for extra in adr reports Project-Background.md; do
   if [[ -e "docs/$extra" ]]; then
     cp -R "docs/$extra" "$OUT/docs/$extra"

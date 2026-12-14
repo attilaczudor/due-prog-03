@@ -7,7 +7,9 @@ Contents
   run-mac.command          Same on macOS (see HOW-TO-OPEN-ON-MAC.txt if macOS blocks it).
   run-linux.sh             Same on Linux.
   README.md                Feature description and usage.
-  docs/assignment/         Project, program and database plans (Projektterv, Programterv, Adatbazisterv).
+  docs/assignment/         Projektterv, Programterv, Adatbazisterv and Kodelemzes (code analysis),
+                           as Markdown and as PDF (docs/assignment/pdf/).
+  docs/graphify/           Code graph: GRAPH_REPORT.md and graph.html (open in a browser).
   docs/adr/, docs/reports/, docs/Project-Background.md   Design decisions, reports and background.
   docs/javadoc/index.html  API documentation generated from the source code.
   due-prog-03-source.zip   Full source code and Maven build.
